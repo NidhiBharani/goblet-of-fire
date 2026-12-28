@@ -2,6 +2,7 @@
 import type { SettingsReview } from '@goblet/api/plan-settings';
 import type { ResultsWorkedOut } from '@goblet/api/results';
 import AppCard from '../ui/AppCard.vue';
+import { midSentence } from '../ui/words';
 import TrialsLink from './TrialsLink.vue';
 import { describeReviews } from './verdict-words';
 
@@ -9,6 +10,8 @@ import { describeReviews } from './verdict-words';
 defineProps<{
   limitations: SettingsReview['limitations'];
   overrides: SettingsReview['overrides'];
+  /** How many of the planned trials have a score, in words. */
+  scored: string | undefined;
   reviews: ResultsWorkedOut['reviews'];
   /** The official score version, and the tasks it leaves out of every config. */
   score: { version: number; taskSet: string | null; leftOut: { name: string; reason: string }[] };
@@ -31,12 +34,13 @@ defineProps<{
         <dl class="values">
           <template v-for="one in overrides" :key="one.setting">
             <dt>{{ one.name }}</dt>
-            <dd>{{ one.value }}, default {{ one.default }}</dd>
+            <dd>{{ one.value }}, default {{ midSentence(one.default) }}</dd>
           </template>
         </dl>
       </div>
       <div>
         <h3>Scoring</h3>
+        <p v-if="scored">{{ scored }}</p>
         <p>Official score version {{ score.version }}</p>
         <p v-if="score.taskSet">{{ score.taskSet }}</p>
         <p v-for="{ name, reason } in score.leftOut" :key="name">

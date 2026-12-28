@@ -40,6 +40,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
     /No main task/,
     /Set a spending cap/,
   ]);
+  await expect(page.getByText('Not ready: 6 open readiness checks on Plan.')).toBeVisible();
+  await expect(page.getByText('Only its owner,')).toBeHidden();
 
   const configs = region(page, 'Configs');
   await configs.getByLabel('Baseline').selectOption('House config v1');

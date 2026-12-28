@@ -40,6 +40,7 @@ const {
   data: versions,
   failure: historyFailure,
   readAgain: history,
+  retry: retryVersions,
 } = useAnswer(() => path.value + '/versions', modelVersionSchema.array());
 const { busy: pending, failure: error, run } = useAction();
 const manage = computed(
@@ -254,7 +255,7 @@ const actions = { disable, restore, web: draft };
         />
       </template>
       <AppCard title="Version history">
-        <ErrorNote v-if="historyFailure">{{ historyFailure }}</ErrorNote>
+        <ErrorNote v-if="historyFailure" :retry="retryVersions">{{ historyFailure }}</ErrorNote>
         <LoadingState v-else-if="!versions" />
         <div class="rows">
           <details v-for="v in versions" :key="v.id">

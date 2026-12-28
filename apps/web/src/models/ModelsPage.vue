@@ -153,7 +153,7 @@ function openAdding(open: boolean) {
       >Sync models from the proxy link.</EmptyState
     >
     <AppCard v-else title="Discovered models">
-      <DataTable :min-width="760">
+      <DataTable :min-width="860">
         <thead>
           <tr>
             <th scope="col">Proxy name</th>

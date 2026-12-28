@@ -35,8 +35,8 @@ const confirming = ref(false);
     </button>
     <ModalDialog v-if="confirming" title="Cancel run" @close="confirming = false">
       <p>
-        This stops the experiment for good. Trials without a result are cancelled, and the ones that
-        are going end now. Finished trials can still be read, but there is no verdict.
+        This stops the experiment for good. Trials without a result are cancelled, and running
+        trials stop now. Finished trials can still be read, but there is no verdict.
       </p>
       <template #actions="{ close }">
         <button class="button" type="button" @click="close()">Go back</button>

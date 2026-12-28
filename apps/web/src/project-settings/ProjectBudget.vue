@@ -19,7 +19,12 @@ import { counted, inWords } from '../ui/words';
 /** What the project may spend in a month, and what it went on. */
 const props = defineProps<{ projectId: string }>();
 const path = () => '/projects/' + props.projectId + '/budget';
-const { data: budget, failure: readFailure, readAgain } = useAnswer(path, projectBudgetSchema);
+const {
+  data: budget,
+  failure: readFailure,
+  readAgain,
+  retry,
+} = useAnswer(path, projectBudgetSchema);
 const { run, busy, failure, notice } = useAction();
 const amount = ref<number | ''>('');
 watch(
@@ -75,7 +80,7 @@ const unused = computed(() =>
 <template>
   <AppCard title="Budget">
     <template v-if="budget" #aside>{{ showMonth(budget.month) }}, UTC</template>
-    <ErrorNote v-if="readFailure">{{ readFailure }}</ErrorNote>
+    <ErrorNote v-if="readFailure" :retry>{{ readFailure }}</ErrorNote>
     <LoadingState v-else-if="!budget" />
     <template v-if="budget">
       <div class="usage">

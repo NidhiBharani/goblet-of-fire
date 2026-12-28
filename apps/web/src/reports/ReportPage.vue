@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { experimentSchema } from '@goblet/api/experiment';
 import type { ReportText } from '@goblet/api/report';
+import { hashKey } from '@tanstack/vue-query';
 import { computed, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { holds, useSession } from '../access/session';
@@ -44,9 +45,11 @@ const { choice, query } = useAwaitingDiagnosis();
 const address = computed(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
 );
+/** The published version asked for, `draft`, or nothing: then the page chooses. */
 const version = computed(() =>
   typeof route.query.version === 'string' ? route.query.version : '',
 );
+const numbered = computed(() => (version.value === 'draft' ? '' : version.value));
 const form = computed(() => '?awaiting-diagnosis=' + choice.value);
 const base = computed(() => address.value + '/report');
 const {
@@ -64,7 +67,7 @@ const {
 } = useAnswer(
   () =>
     base.value +
-    (version.value ? '/versions/' + encodeURIComponent(version.value) : '') +
+    (numbered.value ? '/versions/' + encodeURIComponent(numbered.value) : '') +
     form.value,
   reportAnswer,
 );
@@ -104,6 +107,48 @@ provide(
 const awaiting = computed(() => results.value?.awaitingDiagnosis ?? 0);
 const latest = computed(() => report.value?.latestVersion ?? report.value?.number ?? 0);
 const isDraft = computed(() => report.value?.number === null);
+const {
+  data: published,
+  failure: publishedFailure,
+  retry: retryPublished,
+} = useAnswer(
+  () =>
+    isDraft.value && latest.value
+      ? base.value + '/versions/' + String(latest.value) + form.value
+      : undefined,
+  reportAnswer,
+);
+/** What the draft, with what is entered here, has that the latest published version does not. */
+const changed = computed((): 'text' | 'results' | 'nothing' | undefined => {
+  const now = report.value,
+    last = published.value;
+  if (!isDraft.value || !fresh.value || !now || last?.number !== latest.value) return undefined;
+  if (hashKey(written(draft.value ?? now)) !== hashKey(written(last))) return 'text';
+  return hashKey([now.results]) === hashKey([last.results]) ? 'nothing' : 'results';
+});
+function written({ recommendation, conclusion, notes, chosenTrialIds }: ReportText) {
+  return [...[recommendation, conclusion, notes].map((s) => s.trim()), chosenTrialIds.toSorted()];
+}
+const sinceLatest = computed(() => {
+  const since = ' since version ' + String(latest.value);
+  if (!latest.value) return 'Report, version 1';
+  if (!changed.value) return '';
+  return (
+    { text: 'Changed', results: 'Results changed', nothing: 'No changes' }[changed.value] + since
+  );
+});
+/** Without a version in the address, the page opens the draft only when it has something new. */
+const choosing = computed(() => isDraft.value && !version.value);
+watch(
+  [choosing, fresh, changed, latest],
+  async () => {
+    if (!choosing.value || !fresh.value || (latest.value && !changed.value)) return;
+    await router.replace({
+      query: { ...query.value, version: changed.value === 'nothing' ? latest.value : 'draft' },
+    });
+  },
+  { immediate: true },
+);
 const writing = computed(() => isDraft.value && mayEdit.value && !preview.value);
 
 const trialsNeeded = computed(() => Math.min(2, report.value?.n.trials ?? 2));
@@ -112,6 +157,15 @@ const conditions = computed(() => {
   const text = draft.value;
   const trials = text?.chosenTrialIds.length ?? 0;
   return [
+    ...(latest.value
+      ? [
+          {
+            met: !!changed.value && changed.value !== 'nothing',
+            words: sinceLatest.value,
+            missing: 'Changes since version ' + String(latest.value),
+          },
+        ]
+      : []),
     {
       met: experiment.value?.state === 'completed' && !!results.value,
       words: 'Experiment completed, with results',
@@ -164,7 +218,7 @@ const publish = () =>
       ><RouterLink :to="'/projects/' + projectId + '/experiments'">Experiments</RouterLink> /
       {{ report?.name ?? experiment?.name ?? 'Report' }}</template
     >
-    <template v-if="report" #state
+    <template v-if="report && !choosing" #state
       ><StateBadge v-if="experiment?.demo" tone="neutral" sign="locked"
         >Demo · canned model</StateBadge
       ><StateBadge v-if="report.number" tone="neutral" sign="locked"
@@ -174,11 +228,13 @@ const publish = () =>
     <span v-if="report?.publishedAt" class="muted"
       >{{ showMoment(report.publishedAt) }}, by {{ report.publishedBy }}</span
     >
-    <span v-else-if="report" class="muted">Report, version {{ latest + 1 }}</span>
+    <span v-else-if="report && !choosing" class="muted">{{ sinceLatest }}</span>
     <template #actions>
-      <div v-if="report" class="page-actions">
+      <div v-if="report && !choosing" class="page-actions">
         <template v-if="report.number">
-          <RouterLink v-if="mayEdit" class="button" :to="{ query }">Edit draft</RouterLink>
+          <RouterLink v-if="mayEdit" class="button" :to="{ query: { ...query, version: 'draft' } }"
+            >Edit draft</RouterLink
+          >
           <ShareDialog
             :key="report.number"
             :project-id
@@ -209,13 +265,16 @@ const publish = () =>
   >
   <ExperimentTabs :project-id :experiment-id started />
   <ActionNote :failure="saveError" :notice />
-  <EmptyState v-if="refused && !version && !problem" title="No published report yet"
+  <EmptyState v-if="refused && !numbered && !problem" title="No published report yet"
     >The report will appear here when the owner publishes it.</EmptyState
   >
-  <ErrorNote v-else-if="failure || problem" what="Report" :retry="[retry, retryExperiment]">{{
-    failure || problem
-  }}</ErrorNote>
-  <LoadingState v-else-if="!report || !experiment || !labels" />
+  <ErrorNote
+    v-else-if="failure || problem || publishedFailure"
+    what="Report"
+    :retry="[retry, retryExperiment, retryPublished]"
+    >{{ failure || problem || publishedFailure }}</ErrorNote
+  >
+  <LoadingState v-else-if="!report || !experiment || !labels || choosing" />
   <template v-else>
     <div class="toolbar screen-only">
       <AwaitingDiagnosisFilter link-trials :count="awaiting" />
@@ -230,7 +289,9 @@ const publish = () =>
           >Version {{ n }}</RouterLink
         >
       </nav>
-      <RouterLink v-if="version && !mayEdit" class="link" :to="{ query }">Latest report</RouterLink>
+      <RouterLink v-if="numbered && !mayEdit" class="link" :to="{ query }"
+        >Latest report</RouterLink
+      >
     </div>
     <AppNote v-if="awaiting && choice === 'left-out'"
       >{{ counted(awaiting, 'trial') }} awaiting diagnosis {{ awaiting === 1 ? 'is' : 'are' }} left

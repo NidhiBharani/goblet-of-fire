@@ -55,7 +55,7 @@ const add = () =>
     queryClient.removeQueries({
       predicate: ({ queryKey }) => String(queryKey[1]).startsWith(path),
     });
-    await router.push(report.value);
+    await router.push({ ...report.value, query: { version: 'draft' } });
   });
 </script>
 

@@ -10,6 +10,7 @@ import { projectInAddress } from '../projects/projects.controller.js';
 import { Database } from '../database/database.js';
 import { Emails } from '../email/emails.js';
 import { typedText } from '../typed-text.js';
+import { requireBuild } from '../adapters/builds.js';
 import { AdapterSettings } from '../configs/adapter-settings.js';
 import { storeLockedConfig, versionContent } from '../configs/create-config.js';
 import { isId } from '../is-id.js';
@@ -17,6 +18,7 @@ import {
   agent,
   ChatConfigs,
   liveUsage,
+  current,
   fail,
   missing,
   snapshot,
@@ -64,10 +66,12 @@ export class LiveController {
   @Post('agents/:agentId/api-keys')
   @Needs('api.manage', projectInAddress)
   async issue(
+    @CurrentCaller() caller: Caller,
     @Param() { projectId, agentId }: Address,
     @Body({ schema: keySchema }) input: z.infer<typeof keySchema>,
   ) {
     await agent(this.db, projectId, agentId);
+    if (input.details) checkTarget(caller, 'chat.details', { projectId });
     const key = 'gof_' + randomBytes(32).toString('hex');
     const row = await this.db.apiKey.create({
       data: { ...input, agentId, hash: digest(key) },
@@ -147,7 +151,9 @@ export class LiveController {
       include: { config: true, harnessBuild: true, modelEntry: true },
     });
     const settings = snapshot.shape.settings.parse(v.settings);
-    const reason = await this.configs.reason(this.db, { ...v, settings });
+    const reason = v.config.archivedAt
+      ? 'Restore this archived config first.'
+      : await this.configs.reason(this.db, { ...v, settings });
     return {
       configVersionId: id,
       name: v.config.name,
@@ -164,10 +170,11 @@ export class LiveController {
   async history(@Param() { projectId, agentId }: Address) {
     await agent(this.db, projectId, agentId);
     const rows = await this.db.liveConfig.findMany({ where: { agentId }, orderBy: { id: 'desc' } });
+    const currentId = await current(this.db, agentId);
     return Promise.all(
       rows.map(async (row, i) => ({
         ...row,
-        state: i ? 'previous' : 'live',
+        state: i === 0 && row.configVersionId === currentId ? 'live' : 'previous',
         changedBy: (await this.db.account.findUniqueOrThrow({ where: { id: row.changedById } }))
           .name,
         config: await this.version(projectId, row.configVersionId),
@@ -185,6 +192,7 @@ export class LiveController {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR UPDATE`;
       const a = await agent(tx, projectId, agentId);
+      if (a.archivedAt) missing();
       const id = change.chatId
         ? await this.save(tx, address, change.chatId, caller)
         : change.configVersionId;
@@ -269,15 +277,13 @@ export class LiveController {
     const config = snapshot.parse(chat.config);
     const version = {
       settings: config.settings,
-      harnessBuild: await tx.harnessBuild.findUniqueOrThrow({
-        where: { id: config.harnessBuildId },
-      }),
+      harnessBuild: await requireBuild(tx, config.harnessBuildId),
       modelEntry: await tx.modelEntry.findUniqueOrThrow({ where: { id: config.modelEntryId } }),
       note: 'Saved from chat',
     };
     const known = await tx.configVersion.findFirst({
       where: {
-        config: { projectId },
+        config: { projectId, archivedAt: null },
         contentHash: versionContent(version).contentHash,
         harnessBuildId: config.harnessBuildId,
         modelEntryId: config.modelEntryId,

@@ -15,10 +15,11 @@ const session = useSession();
 const router = useRouter();
 const mayStart = computed(() => holds(session.value, 'experiment.run', props.projectId));
 
-const { data: configs, failure: noConfigs } = useAnswer(
-  () => `/projects/${props.projectId}/configs`,
-  configListSchema,
-);
+const {
+  data: configs,
+  failure: noConfigs,
+  retry,
+} = useAnswer(() => `/projects/${props.projectId}/configs`, configListSchema);
 const chosen = ref<string>();
 const configVersionId = computed({
   get: () => chosen.value ?? configs.value?.[0]?.versionId,
@@ -59,6 +60,6 @@ async function start(): Promise<void> {
       </button>
     </form>
 
-    <ErrorNote v-if="refusal ?? noConfigs">{{ refusal ?? noConfigs }}</ErrorNote>
+    <ErrorNote v-if="refusal ?? noConfigs" :retry>{{ refusal ?? noConfigs }}</ErrorNote>
   </div>
 </template>
