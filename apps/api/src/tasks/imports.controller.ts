@@ -59,8 +59,9 @@ export class ImportsController {
       const drafts = [];
       for (const { meta, content } of parsed) {
         const task =
-          (await tx.task.findUnique({ where: { projectId_key: { projectId, key: meta.key } } })) ??
-          (await makeTask(tx, projectId, accountId, meta));
+          (await tx.task.findUnique({
+            where: { taskSetId_key: { taskSetId: projectId, key: meta.key } },
+          })) ?? (await makeTask(tx, projectId, accountId, meta));
         const taskId = task.id;
         const last = await tx.taskVersion.findFirst({
           where: { taskId },

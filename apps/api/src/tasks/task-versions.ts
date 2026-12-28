@@ -21,6 +21,7 @@ export async function readTaskVersions(
       task: {
         select: {
           name: true,
+          taskSetId: true,
           reviewMode: true,
           focus: true,
           measures: true,
@@ -36,10 +37,11 @@ export async function readTaskVersions(
       state,
       criteria,
       source,
-      task: { reviewMode, name, agent, focus, measures },
+      task: { taskSetId, reviewMode, name, agent, focus, measures },
       ...version
     }) => ({
       ...version,
+      taskSetId,
       hasRubric: Array.isArray(criteria) && criteria.length > 0,
       review: versionLabel(source, reviewMode, state),
       versionId: id,
