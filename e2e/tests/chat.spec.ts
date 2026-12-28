@@ -361,17 +361,29 @@ test('an engineer saves each private change without altering a pinned deployment
       'Edit script · v2',
     );
   }
+  // Start again from v1 after saving v2. The library must show v1 as the source of v3.
+  await page.getByLabel('Harness config version').selectOption(pair.harnessConfigVersionId);
+  await page.getByLabel('Step budget', { exact: true }).fill('17');
+  await button(page, 'Save harness version').click();
+  const save = page.getByRole('dialog');
+  await expect(save).toContainText('The latest version is v2');
+  await save.getByLabel('Change note').fill('Try seventeen steps from the original');
+  await save.getByRole('button', { name: 'Save version', exact: true }).click();
+  await expect(saved(page).locator('option:checked')).toContainText('Edit script · v3');
   await link(page, 'Deploy to API').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Model config version').locator('option:checked')).toContainText(
     'Edit script · v2',
   );
   await expect(dialog.getByLabel('Harness config version').locator('option:checked')).toContainText(
-    'Edit script · v2',
+    'Edit script · v3',
   );
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await page.goto(root + '/chat-deployments');
   await expect(page.getByRole('row').filter({ hasText: 'Original' })).toContainText(
     'Edit script v1 / Edit script v1',
   );
+  await page.goto(root + '/harness-configs');
+  await page.getByRole('link', { name: 'Edit script', exact: true }).click();
+  await expect(page.getByText('Based on', { exact: true }).locator('+ dd')).toHaveText('Version 1');
 });
