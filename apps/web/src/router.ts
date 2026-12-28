@@ -171,10 +171,15 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'chat.use' } },
     },
     {
-      path: '/projects/:projectId/deployments',
-      alias: '/projects/:projectId/api',
+      path: '/projects/:projectId/chat-deployments',
       component: page(() => import('./chat/DeploymentsPage.vue')),
-      props: true,
+      props: (route) => ({ ...route.params, channel: 'chat' }),
+      meta: { opensTo: { permission: 'deployment.view' } },
+    },
+    {
+      path: '/projects/:projectId/api-deployments',
+      component: page(() => import('./chat/DeploymentsPage.vue')),
+      props: (route) => ({ ...route.params, channel: 'api' }),
       meta: { opensTo: { permission: 'deployment.view' } },
     },
     {
