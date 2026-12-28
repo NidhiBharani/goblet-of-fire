@@ -21,6 +21,7 @@ const purposes = [
   'pilot_run',
   'model_test',
   'web_draft',
+  'playground',
   'chat',
   'api_call',
 ];

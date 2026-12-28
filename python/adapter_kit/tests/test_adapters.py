@@ -241,6 +241,17 @@ def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> 
         (1, None, "Reference is blue.")
     ]
 
+    # Replaying a prompt in a new conversation uses its own initial memory.
+    recall = trials.spec(marker("recall-reference"))
+    recall.chat_turn = 1
+    recall.memory.on = True
+    recall.memory.files = [StartingFile(path="MEMORY.md", content="Reference is blue.")]
+    (original,) = trials.chat(harness.manifest, [recall])
+    recall.memory.files = []
+    (replay,) = trials.chat(harness.manifest, [recall])
+    assert original.output and original.output.final_answer == "Blue."
+    assert replay.output and replay.output.final_answer == "Unknown."
+
 
 def test_chat_continues_until_a_new_session(harness: Harness, trials: Trials) -> None:
     first = trials.spec(marker("chat-turns"))

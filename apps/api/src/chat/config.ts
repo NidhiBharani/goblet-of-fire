@@ -88,12 +88,14 @@ export class ChatConfigs {
   async resolve(
     tx: Tx,
     projectId: string,
-    agentId: string,
+    agentId: string | null,
     versionId?: string,
     setup?: Setup,
     status = 422,
   ) {
-    const id = setup ? undefined : (versionId ?? (await current(tx, agentId)));
+    const id = setup
+      ? undefined
+      : (versionId ?? (agentId ? await current(tx, agentId) : undefined));
     if (!id && !setup) fail(409, 'no_live_config', 'This agent has no live config.');
     const saved = id
       ? ((await tx.configVersion.findFirst({
@@ -117,7 +119,7 @@ export class ChatConfigs {
       versions: { modelEntryVersionId, pairEntryId },
     } = checked;
     const { settings } = input;
-    if (setup || settings.profiles.mode !== 'each_agents_own')
+    if (!agentId || setup || settings.profiles.mode !== 'each_agents_own')
       await lockProfiles(tx, projectId, settings.profiles, build);
     const profiles = settings.profiles;
     const profileVersionId =
