@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { reusablePlatform } from '../tools/platform.js';
-import { publishedAddress } from './compose.js';
+import { expect } from '@playwright/test';
+import { leftBehind, publishedAddress, query } from './compose.js';
 import { startPlatform } from './start-platform.js';
 
 /** Starts the platform with the canned model, and with the accounts and tasks made for tests. */
-export default function globalSetup(): (() => void) | undefined {
+export default function globalSetup(): (() => Promise<void>) | undefined {
   Object.assign(process.env, {
     // A developer's own .env must not change what is tested.
     COMPOSE_DISABLE_ENV_FILE: '1',
@@ -33,5 +34,16 @@ export default function globalSetup(): (() => void) | undefined {
     process.env['PLATFORM_URL'] = publishedAddress();
     return;
   }
-  return startPlatform('e2e');
+  const stop = startPlatform('e2e');
+  return async () => {
+    try {
+      // Each part has a different stack. The dedicated cleanup spec cannot
+      // inspect attempts on a stack another part has already removed.
+      if (query('SELECT "id" FROM "Attempt" LIMIT 1').length) {
+        await expect.poll(leftBehind, { timeout: 90_000 }).toEqual([]);
+      }
+    } finally {
+      stop();
+    }
+  };
 }

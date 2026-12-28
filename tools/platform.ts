@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 function git(...args: string[]) {
@@ -89,8 +89,7 @@ function inputs(tasks: string) {
     'egress-proxy': /^apps\/egress-proxy\//,
     'canned-model': /^(apps\/canned-model\/|python\/harnesses\/[^/]+\/scripts\/)/,
     grading: /^python\/(grading\/|contracts\/|Dockerfile|pyproject.toml|uv.lock|.dockerignore)/,
-    runners:
-      /^python\/(runner\/|contracts\/|harnesses\/|Dockerfile|run_checks.py|pyproject.toml|uv.lock|.dockerignore)/,
+    'test-runner': /^python\/(Dockerfile|run_checks\.py|\.dockerignore)$/,
     seed: /^(tasks\/|compose.yaml|apps\/api\/test\/compose.yaml)/,
   };
   const common =
@@ -99,13 +98,31 @@ function inputs(tasks: string) {
     .split('\0')
     .filter((f) => (f && !/(?:^|\/)(test|tests)\//.test(f)) || f === 'apps/api/test/compose.yaml')
     .sort();
+  const harnesses = files
+    .filter(
+      (file) =>
+        /^python\/harnesses\/[^/]+\/manifest\.json$/.test(file) && existsSync(join(root, file)),
+    )
+    .map((file) => dirname(file));
+  // The runner base is shared. Each adapter image has its own context. Test
+  // questions, scripts and kit results belong to the API and canned model.
+  for (const path of harnesses) {
+    groups[path] =
+      /^python\/(runner\/|contracts\/|Dockerfile|pyproject\.toml|uv\.lock|\.dockerignore)/;
+  }
   const hashes: Record<string, string> = {};
   for (const [name, rule] of Object.entries(groups)) {
     const hash = createHash('sha256');
     if (name === 'seed') hash.update(tasks);
+    const adapter = harnesses.includes(name);
     for (const file of files) {
-      if (!rule.test(file) && (['grading', 'runners', 'seed'].includes(name) || !common.test(file)))
-        continue;
+      const adapterFile =
+        adapter &&
+        file.startsWith(name + '/') &&
+        !/\/(scripts\/|test-tasks\.json|kit-results\.json|README\.md)/.test(file);
+      const shared =
+        !adapter && !['grading', 'test-runner', 'seed'].includes(name) && common.test(file);
+      if (!rule.test(file) && !adapterFile && !shared) continue;
       if (existsSync(join(root, file)))
         hash
           .update(file)
@@ -183,8 +200,11 @@ export function reusablePlatform(
   }
   if (action === 'down') {
     if (!existsSync(path)) return env;
-    compose('down', '--volumes', '--remove-orphans', '--rmi', 'local', '--timeout', '5');
+    // Stop the only service able to launch a new trial before removing
+    // the trial containers and the networks on which Compose depends.
+    compose('stop', '-t', '0', 'orchestrator');
     removeTrials();
+    compose('down', '--volumes', '--remove-orphans', '--rmi', 'local', '--timeout', '5');
     const images = docker('image', 'ls', '--format', '{{.Repository}}:{{.Tag}}')
       .split('\n')
       .filter((i) => i.endsWith(':' + state.project));
@@ -197,27 +217,59 @@ export function reusablePlatform(
   const hashes = inputs(env.TEST_TASKS);
   const changed = Object.keys(hashes).filter((key) => hashes[key] !== state.hashes[key]);
   const initialize =
-    changed.some((key) => ['seed', 'runners', 'api'].includes(key)) ||
-    !compose('ps', '-q', 'postgres');
+    changed.some((key) => ['seed', 'api'].includes(key)) ||
+    !compose('ps', '-q', 'postgres') ||
+    // Rebuilding the stack in an interruption test replaces the migration
+    // log. Only the original log has the password link for the snapshot.
+    state.hashes['migrateId'] !== compose('ps', '-aq', 'migrate');
   const save = () => {
     writeFileSync(path, JSON.stringify(state), { mode: 0o600 });
   };
   save();
-  if (initialize && Object.keys(state.hashes).length) {
-    compose('down', '--volumes', '--remove-orphans', '--timeout', '5');
+  if (initialize && compose('ps', '-aq')) {
+    compose('stop', '-t', '0', 'orchestrator');
     removeTrials();
+    compose('down', '--volumes', '--remove-orphans', '--timeout', '5');
   }
-  const services = changed.filter((key) => !['runners', 'seed'].includes(key));
+  const adapters = changed
+    .filter((key) => key.startsWith('python/harnesses/'))
+    .map((key) => key.split('/')[2] ?? '');
+  const services = changed.filter(
+    (key) => !key.includes('/') && !['test-runner', 'seed'].includes(key),
+  );
   if (services.includes('api')) services.push('migrate', 'orchestrator');
   if (services.includes('web')) services.push('stand-in-sites');
   const buildStart = performance.now();
   if (services.length) timed('build ' + services.join(' '), () => compose('build', ...services));
-  if (services.length) observe?.('build', buildStart, performance.now());
+  if (changed.includes('test-runner'))
+    timed('build test-runner', () =>
+      docker(
+        'build',
+        '--target',
+        'test-runner',
+        '--tag',
+        'test-runner:' + state.project,
+        'python/',
+      ),
+    );
+  if (adapters.length)
+    timed('build runners ' + adapters.join(' '), () =>
+      execFileSync('python/runner/build-images', [state.project, ...adapters], {
+        cwd: root,
+        stdio: 'pipe',
+        maxBuffer: 50000000,
+      }),
+    );
+  if (services.length || adapters.length || changed.includes('test-runner'))
+    observe?.('build', buildStart, performance.now());
   const start = performance.now();
   timed(initialize ? 'start' : 'reset', () => {
     if (initialize) {
-      compose('up', '--wait', '--wait-timeout', '180');
-      compose('stop', '-t', '0', 'api', 'orchestrator');
+      // Only the API and its dependencies are needed for the snapshot.
+      // Starting the orchestrator with dependencies would ask the Compose
+      // provider to rebuild every runner again.
+      compose('up', '--wait', '--wait-timeout', '180', 'api');
+      compose('stop', '-t', '0', 'api');
       sql('CREATE DATABASE pristine TEMPLATE goblet');
     } else {
       // No queue consumer or SQL connection can observe the restore. Restart the
@@ -257,6 +309,7 @@ export function reusablePlatform(
     );
   });
   observe?.('start', start, performance.now());
+  hashes['migrateId'] = compose('ps', '-aq', 'migrate');
   state.hashes = hashes;
   save();
   return env;
