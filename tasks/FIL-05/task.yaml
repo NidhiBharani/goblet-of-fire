@@ -11,12 +11,20 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: The earlier correction scales the sum of 18.5 and 4 by one thousand.
-checks:
-  - type: final_answer_equals
-    name: Requested reply
-    expected: '22500'
-criteria: []
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: "1000"
+  - session: 2
+    reset_workspace: true
+    reasoning: The earlier correction scales the sum of 18.5 and 4 by one thousand.
+    checks:
+      - type: final_answer_equals
+        name: Requested reply
+        expected: '22500'
+    criteria: []
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass

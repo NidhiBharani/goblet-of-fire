@@ -62,12 +62,17 @@ test.each(keys)(
     const task = sample(key);
     const result = await validate(task);
     expect(result.state, task.key).toBe('passed');
-    expect(result.checks.slice(0, 2), task.key).toMatchObject([
-      { name: 'reference_solution', outcome: 'passed', grade: { passed: true } },
-      { name: 'untouched_workspace', outcome: 'passed', grade: { passed: false } },
-    ]);
+    for (let step = 1; step <= task.sessionCount; step++) {
+      expect(result.checks.filter((c) => c.step === step).slice(0, 2), task.key).toMatchObject([
+        { name: 'reference_solution', outcome: 'passed', grade: { passed: true } },
+        { name: 'untouched_workspace', outcome: 'passed', grade: { passed: false } },
+      ]);
+    }
     if (task.graderTypes.includes('rubric'))
-      expect(result.checks.slice(2, 4), task.key).toMatchObject([
+      expect(
+        result.checks.filter((c) => c.step === task.sessionCount).slice(2, 4),
+        task.key,
+      ).toMatchObject([
         { name: 'good_replies', outcome: 'passed', judgeCalibrated: false },
         { name: 'bad_replies', outcome: 'passed', judgeCalibrated: false },
       ]);
