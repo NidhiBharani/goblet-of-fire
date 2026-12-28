@@ -8,6 +8,7 @@ import type { Experiments } from '../experiments/experiments.js';
 import type { Db } from '../trail/sources.js';
 import { fewTasks, limitations } from './limitations.js';
 import { snapshotSchema, type ReportSnapshot, type ReportText } from './report.schema.js';
+import { reportVersions } from './versions.js';
 import { figures } from './runs.js';
 
 export async function validateChosen(db: Db, id: string, text: ReportText) {
@@ -41,26 +42,26 @@ export async function makeReport(
     where: { projectId, id: { in: plan.agentIds ?? [] } },
     select: { id: true, name: true },
   });
-  const tasks = e.state === 'completed' ? await experiments.taskResults(projectId, id) : [];
-  const trials = tasks.flatMap((t) =>
-    t.configs.flatMap((c) =>
-      c.trials.map(({ id, index, result }) => ({
-        id,
-        index,
-        result,
-        configVersionId: c.configVersionId,
-        name: t.name,
-        taskVersionId: t.taskVersionId,
-      })),
-    ),
-  );
-  const chosenTrials = text.chosenTrialIds.flatMap((id) => trials.find((t) => t.id === id) ?? []);
-  const unscored = trials.filter((t) => t.result.startsWith('not_scored_')).length;
+  const taskVersions = await reportVersions(db, projectId, id, plan);
+  // Published comparisons are the original verdicts. Follow their recorded trials
+  // even after a different score version becomes official.
+  const trials =
+    e.state === 'completed'
+      ? await experiments.readTrials(projectId, id, { scoring: 'recorded', scoreVersion: 1 })
+      : [];
+  const chosenTrials = text.chosenTrialIds.flatMap((id) => {
+    const trial = trials.find((t) => t.id === id);
+    return trial ? [{ ...trial, name: trial.taskName }] : [];
+  });
+  const unscored = trials.filter((t) => t.result?.startsWith('not_scored_')).length;
   const overrides: ReportSnapshot['overrides'] = [...review.overrides];
   const byAgent: ReportSnapshot['byAgent'] = { countedAsFailures: [], leftOut: [] };
   if (results.state === 'worked out') {
     const otherGrouping = plan.analysis.groupBy !== 'agent';
-    const request = otherGrouping ? await readComparisonRequest(db, id) : null;
+    const request =
+      agents.length && otherGrouping
+        ? await readComparisonRequest(db, id, undefined, null, true)
+        : null;
     const versions = request
       ? await db.taskVersion.findMany({
           where: { id: { in: request.tasks.map((t) => t.task) } },
@@ -101,6 +102,7 @@ export async function makeReport(
     hypothesis: plan.hypothesis,
     setup: plan,
     configs,
+    taskVersions,
     agents,
     n: { mainTasks: review.mainTaskCount, tasks: plan.tasks.length, trials: review.trialCount },
     results,

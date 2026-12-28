@@ -6,13 +6,14 @@ import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { checkTypeNames } from '../tasks/check-types';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import { harnessBuild, inWords } from '../ui/words';
+import { harnessBuild, inWords, configVersionName } from '../ui/words';
 import type { Detail } from './runs';
 
 /** The exact versions a run used, however many came after. */
 const props = defineProps<{ run: Detail; projectId: string }>();
 const session = useSession();
 const { query } = useAwaitingDiagnosis();
+const historical = computed(() => props.run.taskVersions.some((t) => t.agent));
 const checkNames: Partial<Record<string, string>> = checkTypeNames;
 const tasks = computed(() =>
   props.run.taskVersions.toSorted(
@@ -92,7 +93,8 @@ const tasks = computed(() =>
           <tr>
             <th scope="col">Task</th>
             <th scope="col">Part</th>
-            <th scope="col">Agent</th>
+            <th scope="col">Profile</th>
+            <th v-if="historical" scope="col">Agent</th>
             <th scope="col">Checks</th>
             <th scope="col">Rubric</th>
           </tr>
@@ -107,7 +109,16 @@ const tasks = computed(() =>
               >
             </th>
             <td>{{ t.main ? 'Main' : 'Other' }}</td>
-            <td>{{ t.agent?.name ?? 'None' }}</td>
+            <td>
+              {{
+                t.profile === undefined
+                  ? 'Not recorded'
+                  : t.profile
+                    ? configVersionName(t.profile)
+                    : 'No profile'
+              }}
+            </td>
+            <td v-if="historical">{{ t.agent?.name ?? 'None' }}</td>
             <td>
               <p v-for="c in t.checks" :key="c.name">
                 {{ c.name }}

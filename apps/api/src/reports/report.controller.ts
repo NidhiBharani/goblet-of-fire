@@ -23,6 +23,7 @@ import { experimentInAddress } from '../experiments/experiments.controller.js';
 import { Experiments } from '../experiments/experiments.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { runQuery } from '../trail/trail.schema.js';
+import { reportVersions } from './versions.js';
 import { makeReport, present, publishable, validateChosen } from './report.js';
 import { reportText, snapshotSchema, type ReportText } from './report.schema.js';
 type Address = { projectId: string; experimentId: string };
@@ -67,8 +68,15 @@ export class ReportController {
       orderBy: { number: 'desc' },
     });
     if (!row) throw new NotFoundException();
+    const snapshot = snapshotSchema.parse(row.snapshot);
+    snapshot.taskVersions ??= await reportVersions(
+      this.db,
+      p.projectId,
+      p.experimentId,
+      snapshot.setup,
+    );
     return present(
-      snapshotSchema.parse(row.snapshot),
+      snapshot,
       row.number,
       await this.publication(row),
       left(q),

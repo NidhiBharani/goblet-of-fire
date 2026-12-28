@@ -7,11 +7,13 @@ const emit = defineEmits<{ close: [] }>();
 const dialog = useTemplateRef<HTMLDialogElement>('dialog');
 onMounted(() => dialog.value?.showModal());
 function close(): void {
+  // The native close event is queued. Clear the opener's state before it can reopen.
   dialog.value?.close();
+  emit('close');
 }
 </script>
 <template>
-  <dialog ref="dialog" :aria-labelledby="props.title ? id : labelledBy" @close="emit('close')">
+  <dialog ref="dialog" :aria-labelledby="props.title ? id : labelledBy" @cancel.prevent="close()">
     <h2 v-if="title" :id="id">{{ title }}</h2>
     <slot :close />
     <div v-if="$slots.actions" class="page-actions"><slot name="actions" :close /></div>
