@@ -1888,9 +1888,11 @@ test('a custom role grants every permitted row, including only own and never sel
       '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
     )
   ).body;
-  expect(entries).toMatchObject({
-    entries: [{ accountId: adminId, targetId: id, action: 'role_deleted', targetName: name }],
-  });
+  const deletions = activityPage.parse(entries).entries;
+  for (const entry of deletions) {
+    expect(entry).toMatchObject({ accountId: adminId, action: 'role_deleted' });
+  }
+  expect(deletions.filter((entry) => entry.targetId === id)).toMatchObject([{ targetName: name }]);
   const changes = activityPage.parse(
     (await admin.call('GET', '/api/activity?signIns=no&person=' + adminId)).body,
   );

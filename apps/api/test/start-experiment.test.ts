@@ -650,7 +650,7 @@ test('publishing a smaller set leaves a run pinned and excludes outside versions
 
 test('a duration estimate cannot use more places than the workers have', async () => {
   const draft = await makeDraft(engineer, project, {
-    ...small,
+    main: ['Order total'],
     execution: { concurrentTrials: 8 },
   });
   const { estimate } = await readExperiment(engineer, draft);

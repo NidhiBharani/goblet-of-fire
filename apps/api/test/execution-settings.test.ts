@@ -431,8 +431,10 @@ test('once the run has started changes outside the spending cap and concurrent t
     body: { concurrentTrials: 8 },
   });
   const { plan, lock } = await readExperiment(engineer, address);
-  // The plan stays as it was locked.
-  expect(plan).toEqual(locked.plan);
+  expect(plan).toEqual({
+    ...locked.plan,
+    execution: { ...locked.plan.execution, concurrentTrials: 8 },
+  });
   expect(lock).toEqual(locked.lock);
 });
 

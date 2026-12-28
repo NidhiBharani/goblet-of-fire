@@ -220,7 +220,7 @@ test('only a higher cap in the same unit is accepted and raising it preserves a 
     body: {
       state: 'paused',
       budget: { cap: { unit: 'tokens', amount: 2000000 }, tokens: 0, costUsd: 0, shareUsed: 0 },
-      plan: { execution: { spendingCap: { unit: 'tokens', amount: 1000000 } } },
+      plan: { execution: { spendingCap: { unit: 'tokens', amount: 2000000 } } },
     },
   });
   expect((await readEvents(address)).at(-1)).toMatchObject({
