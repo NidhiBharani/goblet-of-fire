@@ -16,8 +16,8 @@ test('Validity is unavailable while an Engineer prepares a draft', async ({ page
   await configs.getByLabel('Config version').selectOption('Second model v1');
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('The second model remembers more.');
-  await region('Agents').getByLabel('Shop assistant').check();
   const tasks = region('Tasks');
+  await tasks.getByLabel('Tag', { exact: true }).selectOption('Customer memory');
   await tasks.getByRole('checkbox', { name: 'Main all shown' }).check();
   await tasks.getByLabel('Trials per main task').fill('1');
   await page.getByLabel('Spending cap in tokens').fill('1000000');

@@ -2,7 +2,7 @@ import { registryPrices } from './registry-prices.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { available } from '../adapters/builds.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { configSettingsSchema, profilesSchema } from '../configs/config.schema.js';
 import { storeLockedConfig, versionContent } from '../configs/create-config.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { toJson } from '../database/to-json.js';
@@ -109,6 +109,17 @@ export async function buildGrid(
   const configs: GridAnswer['configs'] = [];
   const leftOut: GridAnswer['leftOut'] = [];
   const seen = new Set<string>();
+  const profileIds = (grid.settings.profiles ?? []).flatMap((value) => {
+    const choice = profilesSchema.safeParse(value).data;
+    return choice?.mode === 'named' ? [choice.profileVersionId] : [];
+  });
+  const named = profileIds.length
+    ? await db.behaviourProfileVersion.findMany({
+        where: { id: { in: profileIds }, profile: { projectId } },
+        select: { id: true, number: true, profile: { select: { name: true } } },
+      })
+    : [];
+  const labels = new Map(named.map((p) => [p.id, p.profile.name + ' v' + String(p.number)]));
   plan.prices = await registryPrices(db, plan.prices);
   for (const harnessBuildId of new Set(grid.harnessBuildIds))
     for (const modelEntryId of new Set(grid.modelEntryIds)) {
@@ -143,9 +154,14 @@ export async function buildGrid(
         configs.push({ composition: selected, configVersionId });
         const versionId = configVersionId ?? contentHash;
         versions.push({ versionId, modelEntryId });
+        const choice = selected.settings.profiles;
+        const profile =
+          choice.mode === 'named' ? labels.get(choice.profileVersionId) : 'No profile';
+        const label =
+          grid.settings.profiles && profile ? profile + ' · ' + modelEntry.name : modelEntry.name;
         plan.compared.push({
           configVersionId: versionId,
-          label: `${String(configs.length)}. ${modelEntry.name}`.slice(0, 80),
+          label: `${String(configs.length)}. ${label}`.slice(0, 80),
         });
       }
     }

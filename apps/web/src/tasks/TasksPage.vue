@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import LowSignalTasks from '../experiments/LowSignalTasks.vue';
+import ItemActions from '../project-settings/ItemActions.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
@@ -153,6 +154,15 @@ async function imported() {
     <SetSummary v-for="{ key, path, name } in shownSets" :key="key" :path :name />
     <template #actions>
       <div class="page-actions">
+        <ItemActions
+          v-if="!rubrics && selected && selected.id !== projectId"
+          :id="selected.id"
+          kind="task_set"
+          :project-id
+          :name="selected.name"
+          list
+          @removed="taskSetId = ''"
+        />
         <button v-if="mayEdit" class="button" @click="creatingSet = true">New task set</button>
         <button v-if="mayEdit" class="button" :disabled="!sets" @click="adding = true">
           New task

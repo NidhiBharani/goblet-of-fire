@@ -59,13 +59,15 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
 
   await page.getByLabel('Expected outcome').fill('Twenty steps are enough.');
 
-  // By agent: all of its tasks.
-  const agents = region(page, 'Agents');
-  await agents.getByLabel('File analyst').check();
-  await agents.getByLabel('Platform tester').check();
+  await expect(region(page, 'Agents')).toHaveCount(0);
+  const publication = page.getByLabel('Task set version', { exact: true });
+  await expect(publication.locator('option:checked')).toHaveText(/Project tasks v\d+/);
+  const selected = await publication.inputValue();
   const tasks = region(page, 'Tasks');
   const used = (name: string) => tasks.getByRole('checkbox', { name: `Use ${name}`, exact: true });
   const main = (name: string) => tasks.getByRole('checkbox', { name: `Main ${name}`, exact: true });
+  await used('Order total').check();
+  await used('Wrong answer').check();
   await expect(used('Order total')).toBeChecked();
   await expect(used('Wrong answer')).toBeChecked();
   // By tag: only the tasks with it are shown, and one tick is for all of them.
@@ -127,7 +129,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(estimate.getByLabel('Input')).toHaveValue('2');
   await expect(estimate.getByLabel('Output')).toHaveValue('5');
   await expect(page.getByLabel('Expected outcome')).toHaveValue('Twenty steps are enough.');
-  await expect(agents.getByLabel('Platform tester')).toBeChecked();
+  await expect(publication).toHaveValue(selected);
   await expect(used('Order total')).toBeChecked();
   await expect(main('Order total')).toBeChecked();
   await expect(used('Wrong answer')).toBeChecked();

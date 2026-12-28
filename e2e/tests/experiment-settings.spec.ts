@@ -124,7 +124,6 @@ test('an engineer tunes one experiment, sees each source, and resets', async ({ 
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Tuned');
   await page.getByRole('button', { name: 'Create draft' }).click();
-  await region(page, 'Agents').getByLabel('Platform tester').check();
   await region(page, 'Tasks').getByLabel('Trials per main task').fill('8');
   await expect(region(page, 'Overrides')).toContainText('8, was 5');
 
@@ -155,7 +154,7 @@ test('an engineer tunes one experiment, sees each source, and resets', async ({ 
     '90%, was 95%',
     '3 points, was none',
     '10%, was 5%',
-    'Grader, was agent',
+    'Grader, was what a task measures',
   ]);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
@@ -196,10 +195,9 @@ test('the tasks used are chosen by what they measure, and reset to all of them',
   await page.getByRole('button', { name: 'Create draft' }).click();
   await tab(page, 'Settings').click();
   const tasks = setting(page, 'Tasks used');
-  await expect(tasks).toContainText('No agent chosen');
+  await tasks.getByRole('button', { name: /^All/ }).click();
 
   await tab(page, 'Plan').click();
-  await region(page, 'Agents').getByLabel('Platform tester').check();
   const used = region(page, 'Tasks').getByRole('checkbox', { name: 'Use Wrong answer' });
   await used.uncheck();
   await tab(page, 'Settings').click();

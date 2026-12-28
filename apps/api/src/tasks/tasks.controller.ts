@@ -143,7 +143,7 @@ export async function makeTask(
 ) {
   const { key, name, tags, reviewMode, taskSetId } = input;
   const rows =
-    await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${taskSetId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
+    await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${taskSetId}::uuid AND "projectId"=${projectId}::uuid AND "archivedAt" IS NULL FOR UPDATE`;
   if (!rows) throw new NotFoundException('No such task set in this project.');
   if (await tx.task.findUnique({ where: { taskSetId_key: { taskSetId, key } } }))
     throw new ConflictException('Task key already in use.');

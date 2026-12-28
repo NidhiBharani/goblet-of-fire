@@ -5,14 +5,12 @@ import EarlierExperiments from './EarlierExperiments.vue';
 import AppNote from '../ui/AppNote.vue';
 import { modelSchema } from '@goblet/api/models';
 import LoadingState from '../ui/LoadingState.vue';
-import { agentListSchema } from '@goblet/api/agent';
 import { configVersionListSchema, harnessBuildListSchema } from '@goblet/api/config';
 import { experimentSchema } from '@goblet/api/experiment';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import { isObstacle, reviewPlan } from '@goblet/api/plan-review';
 import type { Plan } from '@goblet/api/plan';
 import type { Permission } from '@goblet/api/permissions';
-import { tasksToPlan } from '@goblet/api/plan-settings';
 import { taskVersionListSchema } from '@goblet/api/task';
 import { computed, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -57,23 +55,17 @@ const {
   failure: noModels,
   retry: retryModels,
 } = useAnswer(() => '/model-entries', modelSchema.array());
-const {
-  data: agents,
-  failure: noAgents,
-  retry: retryAgents,
-} = useAnswer(() => inProject('agents'), agentListSchema);
+const draft = computed(() => drafts.draftOf(props.experimentId));
+const selectedSet = computed(() => draft.value?.plan.taskSetVersionId);
 const {
   data: taskVersions,
   failure: noTasks,
   retry: retryTasks,
 } = useAnswer(
   () =>
-    inProject(
-      'task-versions' +
-        (experiment.value?.plan.taskSetVersionId
-          ? '?taskSetVersionId=' + experiment.value.plan.taskSetVersionId
-          : ''),
-    ),
+    selectedSet.value
+      ? inProject('task-versions?taskSetVersionId=' + selectedSet.value)
+      : undefined,
   taskVersionListSchema,
 );
 const {
@@ -82,12 +74,7 @@ const {
   retry: retryLimits,
   readAgain: readLimitsAgain,
 } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
-/** By the saved plan, so that a task taken out and put back keeps its version. */
-const tasks = computed(() =>
-  experiment.value && taskVersions.value
-    ? tasksToPlan(experiment.value.plan, taskVersions.value)
-    : undefined,
-);
+const tasks = computed(() => (selectedSet.value ? taskVersions.value : []));
 
 watch(
   experiment,
@@ -96,7 +83,6 @@ watch(
   },
   { immediate: true },
 );
-const draft = computed(() => drafts.draftOf(props.experimentId));
 const {
   data: budget,
   failure: noBudget,
@@ -169,14 +155,13 @@ const parts = computed(() =>
   configVersions.value &&
   harnessBuilds.value &&
   modelEntries.value &&
-  agents.value &&
   tasks.value &&
   limits.value
     ? {
         configVersions: configVersions.value,
         harnessBuilds: harnessBuilds.value,
         modelEntries: modelEntries.value,
-        agents: agents.value,
+        taskSetChoices: experiment.value.taskSetChoices,
         tasks: tasks.value,
         defaultJudgeId: experiment.value.defaultJudgeId,
         limits: limits.value,
@@ -208,7 +193,13 @@ const savedChecksHold = computed(() => {
     const { baselineId, compared, tasks, analysis } = plan;
     const configs = [baselineId, ...compared.map(({ configVersionId }) => configVersionId)];
     const { judgeModelEntryId, rubricPassMark } = analysis;
-    return JSON.stringify([configs, tasks, judgeModelEntryId, rubricPassMark]);
+    return JSON.stringify([
+      configs,
+      plan.taskSetVersionId,
+      tasks,
+      judgeModelEntryId,
+      rubricPassMark,
+    ]);
   };
   return (
     !!experiment.value &&
@@ -244,18 +235,6 @@ const review = computed(() => {
   };
 });
 
-// Changing tasks on either tab can remove an agent's eligibility before the lock.
-watch(
-  () => review.value?.eligibleAgentIds,
-  (eligible) => {
-    if (!eligible || !mayChange.value || !draft.value) return;
-    for (const config of draft.value.plan.compared) {
-      const ids = config.verdictAgentIds;
-      if (ids?.some((id) => !eligible.includes(id)))
-        config.verdictAgentIds = ids.filter((id) => eligible.includes(id));
-    }
-  },
-);
 const busy = ref(false);
 const refusal = ref<string>();
 
@@ -310,7 +289,6 @@ const unread = computed(() =>
     { what: 'Configs', reason: noConfigs.value, retry: retryConfigs.value },
     { what: 'Harness builds', reason: noBuilds.value, retry: retryBuilds.value },
     { what: 'Models', reason: noModels.value, retry: retryModels.value },
-    { what: 'Agents', reason: noAgents.value, retry: retryAgents.value },
     { what: 'Tasks', reason: noTasks.value, retry: retryTasks.value },
     { what: 'Limits', reason: noLimits.value, retry: retryLimits.value },
     { what: 'Project budget', reason: noBudget.value, retry: retryBudget.value },

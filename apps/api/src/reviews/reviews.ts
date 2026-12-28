@@ -136,7 +136,10 @@ async function person(db: Db, id: string) {
 export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<ReviewSummary> {
   const { task, number } = await db.taskVersion.findUniqueOrThrow({
     where: { id: r.versionId },
-    select: { number: true, task: { select: { key: true, name: true } } },
+    select: {
+      number: true,
+      task: { select: { key: true, name: true, taskSet: { select: { id: true, name: true } } } },
+    },
   });
   const {
     id,
@@ -161,7 +164,10 @@ export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<Re
     outcome,
     number,
     assignedAt: recordSchema.parse(r.record).reassignedAt ?? createdAt.toISOString(),
-    ...task,
+    key: task.key,
+    name: task.name,
+    taskSetId: task.taskSet.id,
+    taskSetName: task.taskSet.name,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     author: await person(db, authorId),

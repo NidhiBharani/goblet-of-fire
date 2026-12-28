@@ -793,3 +793,58 @@ test('reassignment respects a custom reviewer’s answer scope and email choices
     await admin.call('DELETE', '/api/roles/' + role.id);
   }
 });
+
+test('a copy of an approved task starts a separate review with no carried answers', async () => {
+  const reviewer = await platform.reviewer();
+  const source = await create('COPY-REVIEW', 'human_only');
+  const reviewerId = await reviewerFor(source.task);
+  await validate(source.version);
+  const original = await send(source.version, reviewerId);
+  expect((await approve(reviewer, original)).body).toMatchObject({ outcome: 'accepted' });
+  const set = id.parse(
+    (await admin.call('POST', base + '/task-sets', { name: 'Review copies' })).body,
+  );
+  const { taskId } = z.object({ taskId: z.guid() }).parse(
+    (
+      await admin.call('POST', source.version + '/copy', {
+        projectId: platform.project,
+        taskSetId: set.id,
+      })
+    ).body,
+  );
+  const task = base + '/tasks/' + taskId;
+  await admin.call('PATCH', task, { reviewMode: 'human_only' });
+  const copy = await admin.call('POST', task + '/versions', {
+    basedOnVersionId: null,
+    note: 'Copy',
+  });
+  expect(copy.body).toMatchObject({ state: 'draft', number: 1, inUseVersionId: null });
+  const { versionId } = z.object({ versionId: z.guid() }).parse(copy.body);
+  const version = base + '/task-versions/' + versionId;
+  await validate(version);
+  const review = await send(version, reviewerId);
+  expect((await reviewer.call('GET', review)).body).toMatchObject({
+    taskSetId: set.id,
+    taskSetName: 'Review copies',
+    previousId: null,
+    answers: [],
+    state: 'open',
+  });
+  expect((await reviewer.call('GET', original)).body).toMatchObject({
+    taskSetId: platform.project,
+    taskSetName: 'Project tasks',
+    outcome: 'accepted',
+  });
+  expect((await approve(reviewer, review)).body).toMatchObject({ outcome: 'accepted' });
+  const publication = await admin.call('POST', base + '/task-sets/' + set.id + '/versions', {
+    note: 'Independent',
+  });
+  expect(publication.body).toMatchObject({ taskVersionIds: [versionId] });
+  expect((await admin.call('DELETE', base + '/items/task/' + taskId)).status).toBe(409);
+  expect((await admin.call('POST', base + '/items/task/' + taskId + '/archive')).status).toBe(201);
+  await admin.call('POST', base + '/items/task_set/' + set.id + '/archive');
+  expect((await admin.call('GET', base + '/task-sets/' + set.id + '/versions')).body).toMatchObject(
+    [{ taskVersionIds: [versionId] }],
+  );
+  expect((await admin.call('GET', source.version)).body).toMatchObject({ state: 'accepted' });
+});

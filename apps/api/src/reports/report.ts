@@ -38,7 +38,7 @@ export async function makeReport(
     },
   });
   const agents = await db.agent.findMany({
-    where: { projectId, id: { in: plan.agentIds } },
+    where: { projectId, id: { in: plan.agentIds ?? [] } },
     select: { id: true, name: true },
   });
   const tasks = e.state === 'completed' ? await experiments.taskResults(projectId, id) : [];
