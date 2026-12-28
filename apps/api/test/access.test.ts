@@ -94,6 +94,40 @@ const files = [
     content: '---\nname: monthly-report\ndescription: Produce a report\n---\nCount the rows.',
   },
 ];
+function componentRoutes(kind: 'model' | 'harness'): Record<string, Access> {
+  const path = kind + '-configs';
+  const versions = kind + '-config-versions';
+  const project = '/api/projects/:projectId/';
+  const view = 'config.view';
+  const edit = 'config.edit';
+  return {
+    ['GET ' + project + path]: { permission: view, at: inProject(() => path) },
+    ['GET ' + project + versions]: { permission: view, at: inProject(() => versions) },
+    ['GET ' + project + path + '/:configId']: {
+      permission: view,
+      at: inProject(() => path + '/' + randomUUID()),
+      refusedWith: 404,
+    },
+    ['GET ' + project + versions + '/:versionId']: {
+      permission: view,
+      at: inProject(() => versions + '/' + randomUUID()),
+      refusedWith: 404,
+    },
+    ['POST ' + project + path]: {
+      permission: edit,
+      at: inProject(() => path),
+      body: () => ({}),
+      refusedWith: 400,
+    },
+    ['POST ' + project + path + '/:configId/versions']: {
+      permission: edit,
+      at: inProject(() => path + '/' + randomUUID() + '/versions'),
+      body: () => ({}),
+      refusedWith: 400,
+    },
+  };
+}
+
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/dashboard': {
@@ -487,6 +521,14 @@ const routes: Record<string, Access> = {
     permission: 'project.view',
     at: ({ id }: Project) => `/api/projects/${id}`,
   },
+  'POST /api/projects/:projectId/resolve-config': {
+    permission: 'config.view',
+    at: inProject(() => 'resolve-config'),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  ...componentRoutes('model'),
+  ...componentRoutes('harness'),
   'GET /api/projects/:projectId/configs/:configId': {
     permission: 'config.view',
     at: inProject(({ configId }) => 'configs/' + configId),
