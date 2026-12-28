@@ -264,3 +264,58 @@ test('a follow-up looks for the gap on the side where it was observed', async ()
   const { plan } = await readExperiment(admin, address.replace(id, next.id));
   expect(plan.sampleSize?.request.expected_pass_rate).toBeCloseTo(0.85);
 });
+
+test('three planned pairs share the same three runs, with exact trial links and no exploratory replay', async () => {
+  const address = await start({
+    main: ['Recall 01, second model only'],
+    compared: ['Second model', 'Second build'],
+    comparisons: [['Second model', 'Second build']],
+  });
+  const { countedAsFailures, leftOut } = await waitForResults(address);
+  const { plan, lock, estimate } = await readExperiment(platform.admin, address);
+  const [b, c] = plan.compared;
+  if (!b || !c) throw new Error('Missing configs');
+  const reference = b.configVersionId,
+    config = c.configVersionId;
+  expect(lock?.plannedComparisons).toBe(3);
+  expect(lock?.runs).toHaveLength(3);
+  expect(lock?.trials.finished).toBe(3);
+  expect(estimate?.configs).toHaveLength(3);
+  for (const result of [countedAsFailures, leftOut]) {
+    expect(result.method.comparisons).toBe(3);
+    expect(result.configs).toHaveLength(3);
+    expect(result.comparisons).toMatchObject([
+      { reference: plan.baselineId, config: reference, main_tasks: { points: 100 } },
+      { reference: plan.baselineId, config, main_tasks: { points: 0 } },
+      { reference, config, main_tasks: { points: -100 } },
+    ]);
+  }
+  for (const [from, to] of [
+    [reference, config],
+    [config, reference],
+  ] as const) {
+    expect(
+      (
+        await platform.admin.call(
+          'GET',
+          address + '/results/exploratory?baselineId=' + from + '&configVersionId=' + to,
+        )
+      ).status,
+    ).toBe(400);
+  }
+  const trials = z
+    .array(z.object({ id: z.string(), configVersionId: z.string() }))
+    .parse((await platform.admin.call('GET', address + '/trials')).body);
+  const url =
+    address +
+    '/tasks/' +
+    (plan.tasks[0]?.taskVersionId ?? '') +
+    '/trial-pair?referenceId=' +
+    reference +
+    '&configVersionId=' +
+    config;
+  expect((await platform.admin.call('GET', url)).body).toEqual({
+    left: trials.find((v) => v.configVersionId === reference)?.id,
+    right: trials.find((v) => v.configVersionId === config)?.id,
+  });
+});

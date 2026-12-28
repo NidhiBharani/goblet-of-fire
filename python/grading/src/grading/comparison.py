@@ -1,4 +1,4 @@
-"""Compares each pair of configs from the same experiment’s trial results.
+"""Compares each pair of configs from the same experiment's trial results.
 
 The method is docs/prd/rules.md, Verdict method, steps 3 to 10. The task is the unit of analysis:
 repeated trials say more about a task and are never further tasks (ADR-0005).

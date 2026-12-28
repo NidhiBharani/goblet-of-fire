@@ -7,6 +7,7 @@ import type { Visitor } from './platform.js';
 export interface NamedPlan {
   baseline?: string;
   compared?: string[];
+  comparisons?: [string, string][];
   main: string[];
   other?: string[];
   trialsPerTask?: { main: number; other: number };
@@ -31,6 +32,7 @@ async function planOf(
   {
     baseline = 'House config',
     compared = ['Second model'],
+    comparisons,
     main,
     other = [],
     trialsPerTask = { main: 1, other: 1 },
@@ -50,6 +52,10 @@ async function planOf(
   return {
     baselineId: config(baseline),
     compared: compared.map((name) => ({ configVersionId: config(name), label: name })),
+    comparisons: comparisons?.map(([reference, other]) => ({
+      referenceId: config(reference),
+      configVersionId: config(other),
+    })),
     hypothesis: 'The second passes more often.',
     taskSetVersionId: set,
     tasks: used.map(({ versionId, name }) => ({
