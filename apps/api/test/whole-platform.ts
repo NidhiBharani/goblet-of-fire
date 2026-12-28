@@ -100,15 +100,10 @@ export class WholePlatform {
     await visitor.signIn('reviewer@test.example', this.testAccountsPassword);
     return visitor;
   }
-  async chatEvidence(agentId: string) {
-    return this.useDatabase(async (db) => ({
-      trials: await db.trial.count(),
-      calls: await db.chatModelCall.findMany({
-        where: { reply: { agentId } },
-        select: { purpose: true },
-      }),
-      keys: await db.apiKey.findMany({ where: { agentId }, select: { hash: true } }),
-    }));
+  async keyHashes(deploymentId: string) {
+    return this.useDatabase((db) =>
+      db.apiKey.findMany({ where: { deploymentId }, select: { hash: true } }),
+    );
   }
   private async newVisitor(cookie = ''): Promise<Visitor> {
     const visitor = new Visitor(`http://${await this.address('api', 3000)}`);

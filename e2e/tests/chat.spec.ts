@@ -33,7 +33,8 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
   const deployment = page.getByRole('row').filter({ hasText: 'Orders API' });
   const accessLink = deployment.getByRole('link', { name: 'API access' });
   const path = await accessLink.getAttribute('href');
-  if (!path) throw new Error('Missing API address');
+  const deploymentId = path?.split('/').at(-2);
+  if (!deploymentId) throw new Error('Missing API address');
   const role = '00000000-0000-4000-8000-000000000001';
   await page.route('**/api/roles', (route) =>
     route.fulfill({
@@ -72,7 +73,7 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
   await expect(page.getByRole('heading', { name: 'API access' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Config' })).toHaveCount(0);
   const address = page.locator('code.mono');
-  await expect(address).toContainText('/api/v1/deployments/' + path.split('/').at(-2) + '/chat');
+  await expect(address).toContainText('/api/v1/deployments/' + deploymentId + '/chat');
   await expect(page.locator('pre').first()).not.toContainText('"config"');
   await expect(page.locator('pre').first()).toContainText('curl');
   for (const [language, text] of [

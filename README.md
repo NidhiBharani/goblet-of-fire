@@ -66,7 +66,11 @@ curl "$GOBLET_URL" \
 
 Omit `session` for a single reply. Each response identifies the actual `config.name` and `config.version`. For a returned file, replace the final `/chat` in the address with `/sessions/{session}/files/{path}` and use GET with the same key. Only keys with reply details receive steps and usage.
 
-**Upgrading existing clients**. Existing `/api/v1/agents/{slug}/chat` addresses and active keys still work for their migrated API deployment. Remove `config` from requests, even if it matches the selected version. Overrides return HTTP 422 with `config_override` before any work starts. The new address is `/api/v1/deployments/{deploymentId}/chat`. It stays the same across version changes and restores. A follow-up after a version change returns HTTP 409 with `deployment_changed`. Start a new session. Disabled deployments reject messages, including follow-ups, with `deployment_disabled`. Previously inactive deployments remain disabled until explicitly configured and enabled. Migrated Chat and API deployments also retain their shared allowance.
+### Upgrade existing clients
+
+Existing `/api/v1/agents/{slug}/chat` addresses and active keys still work for their migrated API deployment. Remove `config` from requests, even if it matches the selected version. Overrides return HTTP 422 with `config_override` before any work starts.
+
+The new address is `/api/v1/deployments/{deploymentId}/chat`. It stays the same across version changes and restores. A follow-up after a version change returns HTTP 409 with `deployment_changed`. Start a new session. Disabled deployments reject messages, including follow-ups, with `deployment_disabled`. Previously inactive deployments remain disabled until explicitly configured and enabled. Migrated Chat and API deployments also retain their shared allowance.
 
 ## Add a harness
 
