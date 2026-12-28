@@ -2,7 +2,7 @@ import { reviewsSchema, labelSchema } from '../reviews/label.schema.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { z } from 'zod';
-import { trialResultSchema } from '../trials/trial.schema.js';
+import { trialResultSchema, trialSchema } from '../trials/trial.schema.js';
 import { estimateSchema } from './estimate.js';
 import { comparisonSchema } from './review-plan.js';
 
@@ -68,8 +68,17 @@ export const exploratoryResultsSchema = z.strictObject({
 });
 export type ExploratoryResults = z.infer<typeof exploratoryResultsSchema>;
 
-/** The evidence for a task, shared by the two forms and by exploratory pairs. The rates,
- * changes and scored counts are in the chosen comparison, keyed by task version. */
+const taskFiguresSchema = z.object({
+  passed: z.number(),
+  scored: z.number(),
+  notScored: z.number(),
+  durationMs: z.number().nullable(),
+  tokens: z.number().nullable(),
+  costUsd: z.number().nullable(),
+});
+
+/** The evidence for a task, shared by the two forms and by exploratory pairs. Each form
+ * has counts and totals, while pass rates and changes stay in the chosen comparison. */
 export const taskResultsSchema = z.array(
   z.object({
     taskVersionId: z.string(),
@@ -78,6 +87,11 @@ export const taskResultsSchema = z.array(
     configs: z.array(
       z.object({
         configVersionId: z.string(),
+        // Earlier demo recordings have only the trial list.
+        config: trialSchema.shape.config.optional(),
+        profile: trialSchema.shape.profile,
+        countedAsFailures: taskFiguresSchema.optional(),
+        leftOut: taskFiguresSchema.optional(),
         notScored: z.number(),
         awaitingDiagnosis: z.number(),
         trials: z.array(

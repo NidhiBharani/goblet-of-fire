@@ -80,6 +80,24 @@ def test_a_pass_rate_is_passed_trials_divided_by_scored_trials() -> None:
     ]
 
 
+def test_five_repetitions_of_three_profile_choices_still_count_as_one_task() -> None:
+    refund = task("Apply a changed refund limit", "pfffn", "ppppp", "pppfn")
+    # Profiles are part of the config identity. Only the outcomes enter the calculation.
+    shop, analyst = refund["configs"]
+    shop["config"], analyst["config"] = "shop-assistant-v1", "file-analyst-v1"
+    result = answer(experiment(refund, baseline="no-profile", maximum_unscored=0.2))
+    assert result["method"]["comparisons"] == 2
+    shop_result, analyst_result = result["comparisons"]
+    assert shop_result["tasks"][0]["difference"] == 0.75
+    assert analyst_result["tasks"][0]["difference"] == 0.5
+    for comparison in result["comparisons"]:
+        assert comparison["main_tasks"]["tasks"] == 1
+        assert comparison["verdict"] == "no_verdict"
+        [rule] = comparison["stopped_by"]
+        assert rule["rule"] == "too_few_main_tasks"
+        assert rule["needed"] == 10
+
+
 def test_a_task_with_half_or_fewer_of_its_trials_scored_in_one_config_is_left_out_of_both() -> None:
     result = compare(
         # Two of four scored is half, which is not more than half.
