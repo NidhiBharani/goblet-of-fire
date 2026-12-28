@@ -20,6 +20,7 @@ import {
 import { z } from 'zod';
 import { CurrentCaller, usageScope, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
 import { editModelSchema, restoreSchema, type ModelAnswer } from './models.schema.js';
@@ -106,10 +107,7 @@ export class ModelsController {
   @Needs('model.view')
   async detail(@Param('id') id: string, @CurrentCaller() caller: Caller): Promise<ModelDetail> {
     const entry = await this.read(id);
-    const configs = await this.database.config.findMany({
-      where: { ...usageScope(caller, 'config.view'), versions: { some: { modelEntryId: id } } },
-      select: { name: true, id: true, projectId: true },
-    });
+    const configs = await configsUsing(this.database, id, usageScope(caller, 'config.view'));
     const runs = await this.database.run.findMany({
       where: { ...usageScope(caller, 'experiment.view'), configVersion: { modelEntryId: id } },
       select: { id: true, number: true, projectId: true, experimentId: true },
@@ -145,10 +143,7 @@ export class ModelsController {
       if (model.state === 'retired')
         throw new ConflictException('A retired model is already unavailable.');
       await tx.modelEntry.update({ where: { id }, data: { state: 'disabled' } });
-      const configs = await tx.config.findMany({
-        where: { versions: { some: { modelEntryId: id } } },
-        select: { name: true, id: true, projectId: true },
-      });
+      const configs = await configsUsing(tx, id, {});
       return { configs };
     });
   }
@@ -253,4 +248,21 @@ export class ModelsController {
       );
     });
   }
+}
+
+async function configsUsing(
+  tx: Prisma.TransactionClient,
+  modelEntryId: string,
+  scope: ReturnType<typeof usageScope>,
+) {
+  const select = { name: true, id: true, projectId: true } as const;
+  const configs = await tx.modelConfig.findMany({
+    where: { ...scope, versions: { some: { modelEntryVersion: { modelEntryId } } } },
+    select,
+  });
+  const legacy = await tx.config.findMany({
+    where: { ...scope, versions: { some: { modelEntryId, modelConfigVersionId: null } } },
+    select,
+  });
+  return [...configs, ...legacy];
 }

@@ -20,7 +20,7 @@ import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
-import { trialVersions } from '../capabilities/check-config.js';
+import { trialVersions } from '../configs/resolve-config.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
 import {

@@ -2,7 +2,11 @@ import { BadRequestException, HttpException, Inject, Injectable } from '@nestjs/
 import { z } from 'zod';
 import { available } from '../adapters/builds.js';
 import { inspectConfig } from '../capabilities/check-config.js';
-import { configSettingsSchema, profilesSchema } from '../configs/config.schema.js';
+import {
+  configSettingsSchema,
+  profilesSchema,
+  harnessSettingsSchema,
+} from '../configs/config.schema.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
@@ -22,6 +26,7 @@ export const deploymentSetup = setupSchema.extend({
 });
 export type Setup = z.infer<typeof setupSchema>;
 export const snapshot = setupSchema.extend({
+  harnessSettings: harnessSettingsSchema.optional(),
   name: z.string(),
   version: z.number().nullable(),
   slug: z.string().nullable(),

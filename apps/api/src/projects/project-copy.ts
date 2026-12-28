@@ -121,7 +121,7 @@ export class ProjectCopy {
       include: { versions: { ...newest, include: versionParts } },
     });
     const version = item?.versions[0];
-    if (!item || !version) throw new NotFoundException();
+    if (!item || !version || version.modelConfigVersionId) throw new NotFoundException();
     const { harnessBuild, modelEntry } = version;
     const settings = configSettingsSchema.parse(version.settings);
     await lockProfiles(this.database, this.source, settings.profiles, harnessBuild);

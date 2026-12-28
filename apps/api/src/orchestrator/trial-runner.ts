@@ -1,12 +1,12 @@
 import { admitSpend } from '../experiments/project-budget.js';
 import { Inspection } from './inspection.js';
 import { parseTrialOutput } from '@goblet/contracts';
-import { filesSchema } from '../profiles/profile.schema.js';
+import { harnessInput } from './harness-input.js';
 import { limitsSchema, versionContent } from '../tasks/task.schema.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { configSettingsSchema, harnessSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { opens } from '../experiment-limits/tidy-address.js';
@@ -31,7 +31,6 @@ const withVersions = {
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
   modelEntryVersion: { select: { capabilities: true } },
   pairEntry: { select: { entry: true } },
-  profileVersion: { include: { seedMemoryVersion: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
 } satisfies Prisma.TrialInclude;
@@ -253,14 +252,12 @@ async function describeAttempt(
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
   if (terms.memoryPilot) settings.memoryMode = 'off';
-  const profile = trial.profileVersion;
-  const skillIds = settings.skills === 'off' ? [] : (profile?.skillVersionIds ?? []);
-  const skills = await database.skillVersion.findMany({
-    where: { id: { in: skillIds } },
-    include: { skill: true },
-  });
-  const seeded = settings.memoryMode === 'on_from_seed' || settings.memoryMode === 'shared';
-  const seed = seeded && profile?.seedMemoryVersion?.text;
+  const input = await harnessInput(
+    database,
+    settings,
+    harnessSettingsSchema.nullable().parse(configVersion.harnessSettings),
+    trial.profileVersionId,
+  );
   // Only a previous result in this run can contribute. A fault being retried has
   // neither a grade nor a completed attempt and leaves this snapshot untouched.
   const previous =
@@ -296,24 +293,8 @@ async function describeAttempt(
         .parse(taskVersion.sessions)
         .slice(1)
         .map(({ prompt }) => prompt),
-      instructions: profile?.instructions ?? '',
-      tools: settings.tools,
-      memory: {
-        on: settings.memoryMode !== 'off',
-        files: carried ?? (seed ? [{ path: 'MEMORY.md', content: seed }] : []),
-      },
-      skills: {
-        mode: settings.skills,
-        profile: skillIds.map((skillId) => {
-          const version = skills.find((item) => item.id === skillId);
-          if (!version) throw new Error('Missing skill version');
-          return {
-            name: version.skill.name,
-            version: version.number,
-            files: filesSchema.parse(version.files),
-          };
-        }),
-      },
+      ...input,
+      memory: { ...input.memory, files: carried ?? input.memory.files },
       starting_files: readTaskParts(taskVersion).startingFiles,
       settings: {
         model: configVersion.modelEntry.name,
