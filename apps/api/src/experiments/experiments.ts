@@ -1144,14 +1144,14 @@ function withVersions(
   const versionOf = (id?: string | null) => versions.find(({ versionId }) => versionId === id);
   return {
     ...plan,
-    comparisons:
-      plan.comparisons &&
-      uniqueComparisons(plan.baselineId, plan.comparisons).map(
+    ...(plan.comparisons && {
+      comparisons: uniqueComparisons(plan.baselineId, plan.comparisons).map(
         ({ referenceId, configVersionId }) => ({
           referenceId: madeFrom.get(referenceId) ?? referenceId,
           configVersionId: madeFrom.get(configVersionId) ?? configVersionId,
         }),
       ),
+    }),
     baselineId: madeFrom.get(plan.baselineId ?? '') ?? plan.baselineId,
     compared: plan.compared.map((one) => {
       const made = versionOf(madeFrom.get(one.configVersionId));
