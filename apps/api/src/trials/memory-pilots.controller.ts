@@ -1,3 +1,5 @@
+import { configPairSchema as choice } from '../configs/config.schema.js';
+import { resolveConfig } from '../configs/resolve-config.js';
 import {
   Body,
   ConflictException,
@@ -17,7 +19,6 @@ import { projectInAddress } from '../projects/projects.controller.js';
 import { readContent } from '../tasks/versions.js';
 import { Trials } from './trials.js';
 
-const choice = z.strictObject({ configVersionId: z.guid() });
 const confirmation = choice.extend({ estimateId: z.string().min(1) });
 const address = z.object({ projectId: z.guid(), versionId: z.guid() });
 type Address = z.infer<typeof address>;
@@ -44,28 +45,32 @@ export class MemoryPilotsController {
   @Needs('task.edit', projectInAddress)
   async estimate(
     @Param({ schema: address }) p: Address,
-    @Body({ schema: choice }) { configVersionId }: z.infer<typeof choice>,
+    @Body({ schema: choice }) pair: z.infer<typeof choice>,
   ): Promise<MemoryPilotEstimate> {
     const { projectId, versionId } = p;
     const version = await this.db.taskVersion.findFirst({
       where: { id: versionId, task: { projectId } },
     });
-    const config = await this.db.configVersion.findFirst({
-      where: { id: configVersionId, config: { projectId } },
-      include: { modelEntry: { include: { currentVersion: true } } },
-    });
-    if (!version || !config) throw new NotFoundException();
+    if (!version) throw new NotFoundException();
+    const config = await this.db.$transaction((tx) =>
+      resolveConfig(tx, projectId, {
+        ...pair,
+        overrides: { memoryMode: 'off', seedMemoryVersionId: null },
+      }),
+    );
     const { sessions, criteria } = readContent(version);
     if (sessions.length < 2) throw new ConflictException('A memory check needs several sessions.');
     const judge = criteria.length ? requireJudge(await judgeChoice(this.db)) : null;
     const grading = judgingCost(judge, judge ? count : 0);
     // One call per session, with the same token assumptions as a judge estimate.
     const calls = count * sessions.length;
-    const model = config.modelEntry.currentVersion;
+    const model = await this.db.modelEntryVersion.findUniqueOrThrow({
+      where: { id: config.modelEntryVersionId },
+    });
     const inputTokens = calls * 1000,
       outputTokens = calls * 500;
     const costUsd =
-      model?.inputPricePerMillion == null ||
+      model.inputPricePerMillion == null ||
       model.outputPricePerMillion === null ||
       grading.costUsd === null
         ? null
@@ -86,8 +91,8 @@ export class MemoryPilotsController {
       estimateId: contentHash({
         projectId,
         versionId,
-        configVersionId,
-        model: model?.id,
+        pair,
+        model: model.id,
         grading,
         estimate,
       }),
@@ -97,17 +102,17 @@ export class MemoryPilotsController {
   @Needs('task.edit', projectInAddress)
   async run(
     @Param({ schema: address }) p: Address,
-    @Body({ schema: confirmation }) { configVersionId, estimateId }: z.infer<typeof confirmation>,
+    @Body({ schema: confirmation }) { estimateId, ...pair }: z.infer<typeof confirmation>,
     @CurrentCaller() caller: Caller,
   ): Promise<MemoryPilots> {
-    const estimate = await this.estimate(p, { configVersionId });
+    const estimate = await this.estimate(p, pair);
     if (estimate.estimateId !== estimateId)
       throw new ConflictException('Review the current pilot cost first.');
     const trialIds: string[] = [];
     for (let i = 0; i < count; i++) {
       const trial = await this.trials.start(
         p.projectId,
-        { configVersionId, taskVersionId: p.versionId, memoryPilot: true },
+        { ...pair, taskVersionId: p.versionId, memoryPilot: true },
         caller.id,
         true,
       );
