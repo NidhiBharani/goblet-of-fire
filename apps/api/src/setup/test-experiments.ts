@@ -1,3 +1,5 @@
+import { createHarnessConfig, createModelConfig } from '../configs/components.js';
+import { prepareModels, lockedModel } from '../models/versions.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { createConfig } from '../configs/create-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -99,6 +101,22 @@ async function createMissingConfigs(
   ];
   const stored = await database.config.findMany({ where: { projectId }, select: { name: true } });
   const names = new Set(stored.map(({ name }) => name));
+  if (!names.has('Second model')) {
+    await prepareModels(database);
+    const { currentVersion } = await lockedModel(database, secondModel.id);
+    const reason = 'Made by setup for tests';
+    await createModelConfig(database, projectId, adminId, {
+      name: 'Second model',
+      reason,
+      modelEntryVersionId: currentVersion.id,
+    });
+    await createHarnessConfig(database, projectId, adminId, {
+      name: 'Second build',
+      reason,
+      harnessBuildId: secondBuild.id,
+      settings: { memoryMode: 'on' },
+    });
+  }
   for (const config of configs.filter(({ name }) => !names.has(name))) {
     await createConfig(database, {
       ...config,

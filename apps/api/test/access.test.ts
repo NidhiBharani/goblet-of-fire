@@ -121,6 +121,13 @@ function componentRoutes(kind: 'model' | 'harness'): Record<string, Access> {
       body: () => ({}),
       refusedWith: 400,
     },
+    ['POST ' + project + path + '/:id/copy']: {
+      permission: view,
+      also: edit,
+      at: inProject(() => path + '/' + randomUUID() + '/copy'),
+      body: ({ id }) => ({ projectId: id }),
+      refusedWith: 404,
+    },
     ['POST ' + project + path + '/:configId/versions']: {
       permission: edit,
       at: inProject(() => path + '/' + randomUUID() + '/versions'),
@@ -1201,6 +1208,16 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/items': {
     permission: 'item.archive',
     at: inProject(() => 'items?show=archived'),
+  },
+  'GET /api/projects/:projectId/library/:kind/:versionId/usage': {
+    permission: 'config.view',
+    at: inProject(
+      ({ channel }) => 'library/model-configs/' + channel.modelConfigVersionId + '/usage',
+    ),
+  },
+  'GET /api/projects/:projectId/library/:kind/archived': {
+    permission: 'config.view',
+    at: inProject(() => 'library/model-configs/archived'),
   },
   'POST /api/projects/:projectId/:kind/:id/archive': {
     permission: 'item.archive',
