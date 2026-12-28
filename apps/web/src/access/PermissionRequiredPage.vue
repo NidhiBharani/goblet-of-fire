@@ -9,7 +9,7 @@ import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { contacts } from './answers';
 const route = useRoute();
-const { data: admins, failure: loadError } = useAnswer(() => '/access-contacts', contacts);
+const { data: admins, failure: loadError, retry } = useAnswer(() => '/access-contacts', contacts);
 const { run, busy, failure, notice } = useAction();
 function ask() {
   return run(async () => {
@@ -35,7 +35,7 @@ function ask() {
         <a v-if="admin.email" class="link" :href="'mailto:' + admin.email">{{ admin.email }}</a>
       </li>
     </ul>
-    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <ErrorNote v-if="loadError" :retry>{{ loadError }}</ErrorNote>
     <ActionNote :failure="failure" :notice="notice" />
     <div class="page-actions">
       <button class="button primary" :disabled="busy || !!notice" @click="ask">

@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { reusablePlatform } from './platform.ts';
+import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
@@ -8,9 +9,10 @@ import {
   rmSync,
   renameSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { affected, inventory, modules, roles, isTest } from './test-map.js';
+import { selectChanges, inventory, modules, roles, isTest } from './test-map.js';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
@@ -71,25 +73,9 @@ function select() {
       ...git('diff', '--no-renames', '--name-only', '-z', base, '--').split('\0'),
       ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0'),
     ]);
-    for (const file of paths) {
-      if (!file) continue;
-      const hit = affected(file, tests);
-      console.log(
-        file,
-        '→',
-        hit?.includes('*')
-          ? 'shared across ' + modules.join(', ')
-          : (hit?.join(', ') ?? 'unknown, run everything'),
-      );
-      if (!hit || hit.includes('*')) {
-        checks = true;
-        for (const name of modules) tags.add(name);
-      } else for (const name of hit) tags.add(name);
-    }
-    if (modules.filter((name) => tags.has(name)).length > 1) {
-      console.log('Crosses modules, include all role journeys');
-      for (const name of roles) tags.add(name);
-    }
+    const change = selectChanges(paths, tests, console.log);
+    checks = change.checks;
+    for (const tag of change.tags) tags.add(tag);
   } else if (mode === 'failed') {
     const failed = records().filter((r) => r.status === 'failed');
     return parts
@@ -149,7 +135,17 @@ function commands(part, files) {
     ];
   if (part === 'node')
     return [...new Set(files.map((f) => f.split('/')[1]))].map((name) =>
-      pnpm('--filter', '@goblet/' + name, 'test'),
+      pnpm(
+        '--filter',
+        '@goblet/' + name,
+        'exec',
+        'vitest',
+        'run',
+        '--reporter=verbose',
+        '--maxWorkers',
+        '2',
+        ...files.filter((file) => file.split('/')[1] === name).map((file) => resolve(file)),
+      ),
     );
   if (part.startsWith('browser') || part === 'journeys') {
     return [
@@ -188,11 +184,12 @@ function summary() {
   for (const part of parts) {
     const outcomes = results.filter((r) => r.part === part);
     if (!outcomes.length) console.log(part, 'unrun');
-    for (const { status, files, seconds } of outcomes) {
+    for (const { status, files, seconds, queued } of outcomes) {
       console.log(
         part,
         status,
         seconds + 's',
+        queued === undefined ? '' : '(queued ' + queued + 's)',
         files.length === filesOf(part).length ? 'full' : 'selection ' + files.join(', '),
       );
     }
@@ -201,10 +198,27 @@ function summary() {
 
 // This subprocess holds one lane across all commands of a part.
 function execute(part, files) {
+  // Each trials part owns a new platform. A fresh database and service state
+  // separate files. The interruption test owns its image and volume lifecycle.
+  const reuse = part.startsWith('trials') && !files.includes('apps/api/test/interrupted.test.ts');
+  const scope = reuse ? randomBytes(10).toString('hex') : '';
+  try {
+    return executeCommands(part, files, scope);
+  } finally {
+    if (scope) reusablePlatform('down', {}, scope);
+  }
+}
+function executeCommands(part, files, scope) {
   for (const [exe, ...argv] of commands(part, files)) {
     const result = spawnSync(exe, argv, {
       stdio: 'inherit',
-      env: { ...process.env, GOF_REUSE: '', RECORD_DEMO: '', GOF_TIMES: '1' },
+      env: {
+        ...process.env,
+        GOF_REUSE: scope ? 'part' : '',
+        GOF_PLATFORM_SCOPE: scope,
+        RECORD_DEMO: '',
+        GOF_TIMES: '1',
+      },
     });
     if (result.error) console.error(result.error.message);
     if (result.status !== 0) return false;
@@ -217,6 +231,9 @@ function run() {
     const [part, ...selection] = args;
     if (!parts.includes(part) || selection.some((file) => !filesOf(part).includes(file)))
       throw Error('Invalid selection');
+    // The gate inherits this pipe from the parent. Report acquisition time
+    // separately from the time spent actually running this part.
+    if (process.env.GOF_LANE_CLOCK === '1') writeSync(3, String(Date.now()));
     if (!execute(part, selection)) process.exitCode = 1;
     return;
   }
@@ -234,10 +251,12 @@ function run() {
   const record = clean();
   if (!record) console.log('Dirty tree, results will not be recorded.');
   for (const { part, files } of plan) {
-    const start = Date.now();
+    const requested = Date.now();
+    let start = requested;
     function save(status) {
       const seconds = Math.round((Date.now() - start) / 100) / 10;
-      console.log(part, status, seconds + 's');
+      const queued = Math.round((start - requested) / 100) / 10;
+      console.log(part, status, seconds + 's', '(queued ' + queued + 's)');
       if (!record || !clean()) return;
       mkdirSync(store, { recursive: true });
       const path = resultPath(part, files);
@@ -253,17 +272,23 @@ function run() {
           }
         }
       const temp = path + '.' + process.pid;
-      writeFileSync(temp, JSON.stringify({ commit, part, files, status, seconds }));
+      writeFileSync(temp, JSON.stringify({ commit, part, files, status, seconds, queued }));
       renameSync(temp, path);
     }
     const gate = process.env.GOF_LANE;
-    const ok = gate
-      ? spawnSync(
-          gate,
-          ['--lane', part, process.execPath, process.argv[1], '--execute', part, ...files],
-          { stdio: 'inherit' },
-        ).status === 0
-      : execute(part, files);
+    let ok;
+    if (gate) {
+      const child = spawnSync(
+        gate,
+        ['--lane', part, process.execPath, process.argv[1], '--execute', part, ...files],
+        {
+          stdio: ['inherit', 'inherit', 'inherit', 'pipe'],
+          env: { ...process.env, GOF_LANE_CLOCK: '1' },
+        },
+      );
+      start = Number(child.output?.[3]?.toString()) || Date.now();
+      ok = child.status === 0;
+    } else ok = execute(part, files);
     save(ok ? 'passed' : 'failed');
     if (!ok) process.exitCode = 1;
   }

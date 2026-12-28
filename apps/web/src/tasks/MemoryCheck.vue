@@ -19,10 +19,11 @@ const props = defineProps<{
   running: boolean;
 }>();
 const emit = defineEmits<{ started: [] }>();
-const { data: configs, failure: configError } = useAnswer(
-  () => props.configsPath,
-  configListSchema,
-);
+const {
+  data: configs,
+  failure: configError,
+  retry,
+} = useAnswer(() => props.configsPath, configListSchema);
 const estimateAnswer = estimateSchema
   .omit({ modelEntryId: true })
   .extend({ estimateId: z.string(), count: z.number() });
@@ -70,7 +71,7 @@ function next() {
   <button class="button" :disabled="busy || running || !configVersionId" @click="next">
     {{ estimate ? 'Start memory check' : 'Estimate memory check cost' }}
   </button>
-  <ErrorNote v-if="failure || configError">{{ failure || configError }}</ErrorNote>
+  <ErrorNote v-if="failure || configError" :retry>{{ failure || configError }}</ErrorNote>
 </template>
 
 <style scoped>

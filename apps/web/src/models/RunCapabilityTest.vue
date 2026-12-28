@@ -20,10 +20,11 @@ import { counted } from '../ui/words';
 const props = defineProps<{ path: string; dirty: boolean }>();
 const projectId = defineModel<string | undefined>({ required: true });
 const session = useSession();
-const { data: estimate, failure: noEstimate } = useAnswer(
-  () => props.path + '/estimate',
-  capabilityEstimateSchema,
-);
+const {
+  data: estimate,
+  failure: noEstimate,
+  retry,
+} = useAnswer(() => props.path + '/estimate', capabilityEstimateSchema);
 const { readAgain } = useAnswer(() => props.path, capabilityTestsSchema);
 const { run, busy, failure } = useAction();
 const open = ref(false);
@@ -50,13 +51,7 @@ function close() {
 </script>
 
 <template>
-  <button
-    type="button"
-    class="button"
-    :disabled="!estimate"
-    :title="noEstimate"
-    @click="open = true"
-  >
+  <button type="button" class="button" :disabled="!estimate && !noEstimate" @click="open = true">
     {{ estimate ? `Run ${counted(estimate.calls, 'test call')} (${price})` : 'Run test calls' }}
   </button>
   <ModalDialog v-if="open" v-slot="{ close: dismiss }" title="Capability test" @close="close">
@@ -73,10 +68,11 @@ function close() {
           </option>
         </select>
       </FormField>
+      <ErrorNote v-if="noEstimate" what="The cost" :retry>{{ noEstimate }}</ErrorNote>
       <LoadingState v-if="busy">Waiting for the model. This can take a few minutes.</LoadingState>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <div class="page-actions">
-        <button class="button primary" :disabled="busy || !projectId">Run test</button>
+        <button class="button primary" :disabled="busy || !projectId || !estimate">Run test</button>
         <button type="button" class="button" :disabled="busy" @click="dismiss">Cancel</button>
       </div>
     </form>

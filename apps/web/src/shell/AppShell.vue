@@ -416,6 +416,8 @@ main {
 
   .item {
     min-height: 44px;
+    /* The row scrolls, so it would cut off an outline around the item. */
+    outline-offset: -2px;
   }
 
   .me {

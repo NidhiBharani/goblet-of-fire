@@ -54,14 +54,16 @@ const emit = defineEmits<{ saved: [id: string] }>();
 const root = '/projects/' + props.projectId;
 const session = useSession();
 const editable = computed(() => holds(session.value, 'profile.edit', props.projectId));
-const { data: detail, failure: noDetail } = useAnswer(
-  () => root + '/profiles/' + props.source.id,
-  profileDetailSchema,
-);
+const {
+  data: detail,
+  failure: noDetail,
+  retry,
+} = useAnswer(() => root + '/profiles/' + props.source.id, profileDetailSchema);
 const {
   data: adapters,
   failure: noAdapters,
   refused: mayNotSeeAdapters,
+  retry: retryAdapters,
 } = useAnswer(() => '/adapters', adapterListSchema);
 const { data: available, readAgain } = useAnswer(() => root + '/skills', skillListSchema);
 const installed = computed(
@@ -128,7 +130,11 @@ watch(
   },
 );
 
-const { data: drafts, failure: noDrafts } = useAnswer(
+const {
+  data: drafts,
+  failure: noDrafts,
+  retry: retryDrafts,
+} = useAnswer(
   () => root + '/drafts',
   z.array(
     z.object({
@@ -454,7 +460,9 @@ function save() {
       >
     </div>
   </div>
-  <ErrorNote v-if="noDetail || noDrafts">{{ noDetail || noDrafts }}</ErrorNote>
+  <ErrorNote v-if="noDetail || noDrafts" :retry="[retry, retryDrafts]">{{
+    noDetail || noDrafts
+  }}</ErrorNote>
   <AppNote v-if="pending" tone="warn">
     A private draft already exists.
     <template #actions>
@@ -627,7 +635,7 @@ function save() {
         </div>
       </AppCard>
       <AppCard v-if="!mayNotSeeAdapters" title="Harness support">
-        <ErrorNote v-if="noAdapters">{{ noAdapters }}</ErrorNote>
+        <ErrorNote v-if="noAdapters" :retry="retryAdapters">{{ noAdapters }}</ErrorNote>
         <LoadingState v-else-if="!support && !noDetail" />
         <DataTable v-else-if="support?.length"
           ><thead>

@@ -26,7 +26,7 @@ defineEmits<{ close: [] }>();
 const form = useId();
 const route = useRoute(),
   router = useRouter();
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/config-versions',
   configVersionListSchema,
 );
@@ -70,7 +70,7 @@ function submit() {
     <p class="muted">
       The same task version runs on other configs. These trials count in no verdict.
     </p>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!configs" />
     <p v-else-if="!configs.length">No other config versions available.</p>
     <form v-else :id="form" class="stack" @submit.prevent="submit">

@@ -12,7 +12,7 @@ import { counted } from '../ui/words';
 /** The tasks on which every config did the same, in one experiment or in the whole library. */
 const props = defineProps<{ projectId: string; experimentId?: string }>();
 const session = useSession();
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () =>
     '/projects/' +
     props.projectId +
@@ -24,7 +24,7 @@ const mayOpen = computed(() => holds(session.value, 'task.view', props.projectId
 </script>
 
 <template>
-  <ErrorNote v-if="failure">Low-signal tasks could not be read. {{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>Low-signal tasks could not be read. {{ failure }}</ErrorNote>
   <AppCard v-else-if="data?.length" title="Low-signal tasks">
     <template #aside>{{ data.length }}</template>
     <p class="muted">

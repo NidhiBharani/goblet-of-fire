@@ -49,7 +49,7 @@ function send() {
         <input v-bind="field" v-model="email" type="email" required />
       </FormField>
       <FormField v-slot="{ field }" label="Role" :hint="hints[role]">
-        <select v-bind="field" v-model="role">
+        <select v-bind="field" v-model="role" :disabled="!roles.length">
           <option v-for="{ id: key, name } in roles" :key="key" :value="key">
             {{ name }}
           </option>
@@ -72,7 +72,7 @@ function send() {
         </select>
       </FormField>
       <ActionNote :failure="failure" :notice="notice" />
-      <button class="button" :disabled="busy">Send invitation</button>
+      <button class="button" :disabled="busy || !roles.length">Send invitation</button>
     </form>
   </AppCard>
 </template>

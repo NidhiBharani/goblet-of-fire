@@ -31,6 +31,7 @@ const {
   data: rows,
   failure: listError,
   readAgain,
+  retry: retryRows,
 } = useAnswer(
   () => '/emails',
   emails,
@@ -61,7 +62,7 @@ function retry(id: string) {
         {{ all ? `Newest ${NEWEST}` : `All ${rows.length}` }}
       </button>
     </template>
-    <ErrorNote v-if="listError">{{ listError }}</ErrorNote>
+    <ErrorNote v-if="listError" :retry="retryRows">{{ listError }}</ErrorNote>
     <LoadingState v-else-if="!rows" />
     <p v-else-if="!rows.length" class="muted">No emails yet</p>
     <ActionNote :failure="failure" :notice="notice" />

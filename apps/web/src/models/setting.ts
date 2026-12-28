@@ -1,3 +1,4 @@
+import { settingNames } from '@goblet/api/config';
 import type { Setting } from '@goblet/api/capabilities';
 import { inWords } from '../ui/words';
 
@@ -25,4 +26,10 @@ export function values(setting: Setting, name = ''): string {
   return setting.applied_by === 'gateway'
     ? 'Set by the model gateway'
     : (setting.reason ?? 'Supported');
+}
+
+/** An adapter spells a setting in code: "memory_mode" has the name it has in a config, "Memory". */
+export function settingName(code: string): string {
+  const key = code.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return Object.entries(settingNames).find(([known]) => known === key)?.[1] ?? inWords(code);
 }
