@@ -676,3 +676,61 @@ test('catalog pins quote independently, including an unpriced pin and a private 
     await set(original.content);
   }
 });
+
+test('resume waits for the disabled model of a locked matrix without changing its pins', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request, modelEntryId } = await choices();
+  await make(address + '/matrix', { ...request, settings: { stepBudget: [10, 20] } });
+  await make(address + '/start', {});
+  const before = await read(address + '/config-versions');
+  expect((await admin.call('POST', address + '/pause')).status).toBe(200);
+  const model = '/api/model-entries/' + modelEntryId;
+  await make(model + '/disable', {});
+  try {
+    expect(await admin.call('POST', address + '/resume')).toMatchObject({
+      status: 409,
+      body: { message: expect.stringMatching(/disabled.*new experiment/i) },
+    });
+    expect(await read(address)).toMatchObject({
+      state: 'paused',
+      lock: { trials: { waiting: 2 } },
+    });
+  } finally {
+    await make(model + '/approve', {});
+  }
+  expect((await admin.call('POST', address + '/resume')).status).toBe(200);
+  expect(await read(address + '/config-versions')).toEqual(before);
+});
+
+test('a valid matrix cell cannot carry foreign or missing pins into the saved plan', async () => {
+  const address = await draft();
+  const before = await read(address);
+  const { request } = await choices();
+  const other =
+    '/api/projects/' + named.parse(await make('/api/projects', { name: 'Other pins' })).id;
+  const version = z.object({ versionId: z.guid() });
+  const [entry] = modelSchema.array().parse(await read('/api/model-entries'));
+  const foreign = version.parse(
+    await make(other + '/model-configs', {
+      name: 'Elsewhere',
+      reason: 'Other work',
+      modelEntryVersionId: entry?.currentVersion.id,
+    }),
+  );
+  for (const choice of [
+    { modelConfigVersionIds: [...request.modelConfigVersionIds, foreign.versionId] },
+    { harnessConfigVersionIds: [...request.harnessConfigVersionIds, randomUUID()] },
+    { settings: { skillVersionIds: [[], [randomUUID()]] } },
+    { settings: { seedMemoryVersionId: [null, randomUUID()] } },
+  ]) {
+    const mixed = { ...request, ...choice };
+    const preview = matrixAnswerSchema.parse(await make(address + '/matrix/preview', mixed));
+    expect(preview.runs).toBe(1);
+    expect(preview.matrix.cells[1]?.reason).toMatch(/project/i);
+    expect((await admin.call('POST', address + '/matrix', mixed)).status).toBe(400);
+    expect(await read(address)).toEqual(before);
+  }
+});

@@ -118,6 +118,30 @@ function* additionalPairs({ request, dimensions, cells }: Matrix): Generator<Com
   }
 }
 
+/** The whole request is retained, including omitted and incompatible cells. */
+async function requireProjectPins(db: Db, projectId: string, request: MatrixRequest) {
+  const config = { projectId };
+  const models = [...new Set(request.modelConfigVersionIds)];
+  const harnesses = [...new Set(request.harnessConfigVersionIds)];
+  const skills = [...new Set(request.settings?.skillVersionIds?.flat())];
+  const seeds = [...new Set(request.settings?.seedMemoryVersionId?.filter((id) => id !== null))];
+  if (
+    (await db.modelConfigVersion.count({ where: { id: { in: models }, config } })) !==
+      models.length ||
+    (await db.harnessConfigVersion.count({ where: { id: { in: harnesses }, config } })) !==
+      harnesses.length ||
+    (skills.length &&
+      (await db.skillVersion.count({ where: { id: { in: skills }, skill: config } })) !==
+        skills.length) ||
+    (seeds.length &&
+      (await db.seedMemoryVersion.count({ where: { id: { in: seeds }, seedMemory: config } })) !==
+        seeds.length)
+  )
+    throw new BadRequestException(
+      'Choose only config, skill and seed memory versions from this project.',
+    );
+}
+
 export async function selectMatrix(
   db: Db,
   projectId: string,
@@ -126,6 +150,7 @@ export async function selectMatrix(
   ownerId?: string,
 ) {
   const { selections, dimensions } = combinations(request);
+  if (ownerId) await requireProjectPins(db, projectId, request);
   const selected = request.selected && new Set(request.selected);
   const cells: MatrixCell[] = [];
   for (const [index, selection] of selections.entries()) {
