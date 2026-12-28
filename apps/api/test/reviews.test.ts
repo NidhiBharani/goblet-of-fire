@@ -478,6 +478,42 @@ test('AI plus human leaves each finding for the reviewer', async () => {
     undecided: ['scoring'],
   });
 });
+test('an author tests a step rubric without a task assessment', async () => {
+  await assignModel();
+  const { task, version, versionId } = await create('STEP-RUBRIC', 'none', {
+    steps: [
+      {
+        prompt: 'Give 42 [canned-model: judge-total]',
+        answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
+        criteria: [{ id: 'sum', text: 'Give 42', passExample: '42', failExample: '41' }],
+      },
+    ],
+  });
+  const result = await admin.call('POST', base + '/rubric-tries', {
+    versionId,
+    step: 1,
+    reply: '42',
+  });
+  expect(result.body).toMatchObject({ rubric: { passed: true } });
+  await validate(version);
+  await admin.call('POST', task + '/test-replies', {
+    replies: ['42', '42 is right', 'Total 42', '42.0', '41'].map((reply) => ({
+      reply,
+      good: reply !== '41',
+    })),
+  });
+  const tests = version + '/rubric-tests';
+  expect((await admin.call('POST', tests + '/estimate', { step: 2 })).status).toBe(400);
+  const estimate = z
+    .object({ estimateId: z.string(), calls: z.literal(15) })
+    .parse((await admin.call('POST', tests + '/estimate', { step: 1 })).body);
+  expect(
+    (await admin.call('POST', tests, { step: 1, estimateId: estimate.estimateId })).status,
+  ).toBe(201);
+  await expect
+    .poll(async () => (await admin.call('GET', tests)).body, { timeout: 90000 })
+    .toMatchObject([{ step: 1, state: 'completed' }]);
+});
 test('author tries a rubric, estimates and tests uploaded and pilot replies, and sends the findings for review', async () => {
   await assignModel();
   const rubric = {

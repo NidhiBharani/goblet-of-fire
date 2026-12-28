@@ -52,6 +52,7 @@ const {
 const tests = z.array(
   z.object({
     state: z.string(),
+    step: z.number().nullable(),
     judgeCalibrated: z.boolean(),
     warnings: z.string().array(),
     consistency: z.object({ label: z.string(), inconsistent: z.string().array() }).nullable(),
@@ -67,7 +68,19 @@ const {
   tests,
   (j) => (j?.some((t) => pending(t.state)) ? 1500 : false),
 );
-const last = computed(() => jobs.value?.[0]);
+const rubrics = computed(() =>
+  [
+    ...props.task.steps.map((step, i) => ({
+      index: i + 1,
+      criteria: step.criteria,
+      label: 'Step ' + String(i + 1),
+    })),
+    { index: 0, criteria: props.task.criteria, label: 'Task assessment' },
+  ].filter((r) => r.criteria.length),
+);
+const step = ref(rubrics.value[0]?.index ?? 0);
+const criteria = computed(() => rubrics.value.find((r) => r.index === step.value)?.criteria ?? []);
+const last = computed(() => jobs.value?.find((j) => (j.step ?? 0) === step.value));
 const good = computed(() => data.value?.replies.filter((r) => r.good).length ?? 0);
 const bad = computed(() => (data.value?.replies.length ?? 0) - good.value);
 const pilots = computed(() =>
@@ -120,16 +133,20 @@ function collect() {
     await readAgain();
   });
 }
+watch(step, () => {
+  price.value = undefined;
+});
 function test() {
   return run(async () => {
     const url = version() + '/rubric-tests';
+    const scope = step.value ? { step: step.value } : {};
     if (!price.value) {
-      price.value = await callApi('POST', url + '/estimate', { answer: estimate, body: {} });
+      price.value = await callApi('POST', url + '/estimate', { answer: estimate, body: scope });
       return;
     }
     await callApi('POST', url, {
       answer: z.object({ id: z.string() }),
-      body: { estimateId: price.value.estimateId },
+      body: { ...scope, estimateId: price.value.estimateId },
     });
     price.value = undefined;
     await reload();
@@ -199,16 +216,21 @@ function test() {
     </ul>
 
     <h3>Rubric test</h3>
+    <FormField v-slot="{ field }" label="Rubric to test">
+      <select v-bind="field" v-model="step" :disabled="busy">
+        <option v-for="r in rubrics" :key="r.index" :value="r.index">{{ r.label }}</option>
+      </select>
+    </FormField>
     <template v-if="last">
       <div class="page-actions">
         <StateTag :state="workState(last.state)" />
         <span v-if="last.consistency">{{ last.consistency.label }} marked the same each time</span>
       </div>
       <StateLine v-for="id in last.consistency?.inconsistent" :key="id" tone="warn"
-        >Marked both ways: {{ task.criteria.find((c) => c.id === id)?.text ?? id }}</StateLine
+        >Marked both ways: {{ criteria.find((c) => c.id === id)?.text ?? id }}</StateLine
       >
       <StateLine v-for="w in last.warnings" :key="w" tone="warn">{{
-        nameCriteria(w, task.criteria)
+        nameCriteria(w, criteria)
       }}</StateLine>
       <StateLine v-if="!last.judgeCalibrated" tone="warn">The judge is not calibrated.</StateLine>
     </template>

@@ -32,3 +32,11 @@ export function* references(task: VersionContent) {
       },
     };
 }
+
+/** An omitted step addresses only the optional assessment of the entire version. */
+export function rubricAt(task: VersionContent, step?: number | null) {
+  for (const item of references(task)) {
+    if (item.step === (step ?? undefined) && item.content.criteria.length) return item.content;
+  }
+  return undefined;
+}
