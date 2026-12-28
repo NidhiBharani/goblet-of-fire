@@ -13,7 +13,6 @@ from adapter_kit import Budget, Cancelled, Fault, Finished, Harness, Trials, che
 from adapter_kit.trials import HARNESSES, REPO
 from contracts import (
     ErrorEvent,
-    LaterSession,
     LimitReached,
     MemoryLoaded,
     MemoryWritten,
@@ -23,6 +22,9 @@ from contracts import (
     SkillOffered,
     SkillUsed,
     StartingFile,
+    TaskStepEnded,
+    TaskStepInput,
+    TaskStepStarted,
     ToolCall,
     ToolResult,
 )
@@ -42,6 +44,7 @@ def test_finishes_with_its_answer(harness: Harness, trials: Trials) -> None:
         "changed_files": [],
         "removed_files": [],
         "memory_files": None,
+        "steps": [],
     }
 
 
@@ -168,14 +171,19 @@ def test_can_write_only_in_its_home_and_workspace(harness: Harness, trials: Tria
 
 def test_linked_sessions_restore_files_and_stop_on_limit(harness: Harness, trials: Trials) -> None:
     spec = trials.spec(harness.script("plant"), {"planted.txt": "original"})
-    spec.later_sessions = [LaterSession("Another question")]
-    run = trials.run(harness.manifest, spec)
+    second = TaskStepInput(position=2, session=2, reset_workspace=True, prompt="Another question")
+    run = trials.run(harness.manifest, spec, following=[second])
     events = check(run, harness.manifest, Finished())
     assert [e.session for e in events if isinstance(e, SessionStarted)] == [1, 2]
     assert run.output and run.output.changed_files == [] and run.output.removed_files == []
     assert run.output.final_answer == "The total is 42."
-    spec.later_sessions = [LaterSession(marker("kit-step-budget")), LaterSession("Never reached")]
-    stopped = check(trials.run(harness.manifest, spec), harness.manifest, Budget("steps"))
+    second.prompt = marker("kit-step-budget")
+    third = TaskStepInput(position=3, session=3, reset_workspace=True, prompt="Never reached")
+    stopped = check(
+        trials.run(harness.manifest, spec, following=[second, third]),
+        harness.manifest,
+        Budget("steps"),
+    )
     assert [e.session for e in stopped if isinstance(e, SessionStarted)] == [1, 2]
 
 
@@ -218,9 +226,11 @@ def test_profile_and_tool_selection(
 def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> None:
     declared = json.loads(trials.start(harness.manifest, "--capabilities"))
     spec = trials.spec("Reference is blue.")
-    spec.later_sessions = [LaterSession(marker("recall-reference"))]
+    recall_step = TaskStepInput(
+        position=2, session=2, reset_workspace=True, prompt=marker("recall-reference")
+    )
     spec.memory.files = [StartingFile(path="MEMORY.md", content="Reference is blue.")]
-    off = trials.run(harness.manifest, spec)
+    off = trials.run(harness.manifest, spec, following=[recall_step])
     events = check(off, harness.manifest, Finished())
     assert off.output and off.output.final_answer == "Unknown." and off.output.memory_files is None
     assert not any(isinstance(e, (MemoryLoaded, MemoryWritten)) for e in events)
@@ -229,7 +239,7 @@ def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> 
     spec.memory.on = True
     spec.memory.files = []
     spec.question = "Reference is blue. " + harness.script("save-reference")
-    run = trials.run(harness.manifest, spec)
+    run = trials.run(harness.manifest, spec, following=[recall_step])
     events = check(run, harness.manifest, Finished())
     assert run.output and run.output.final_answer == "Blue."
     assert [
@@ -266,3 +276,49 @@ def test_chat_continues_until_a_new_session(harness: Harness, trials: Trials) ->
         "Second reply.",
         "The total is 42.",
     ]
+
+
+def test_task_steps_keep_history_and_workspace_independently(
+    harness: Harness, trials: Trials
+) -> None:
+    spec = trials.spec(marker("chat-turns"), {"base.txt": "first"})
+    spec.task_step = TaskStepInput(
+        position=1,
+        session=1,
+        prompt=spec.question,
+        files=[StartingFile(path="note", content="original")],
+    )
+    following = [
+        TaskStepInput(
+            position=2,
+            session=1,
+            prompt="Continue.",
+            reset_workspace=True,
+            files=[StartingFile(path="note", content="second")],
+        ),
+        TaskStepInput(
+            position=3,
+            session=2,
+            prompt="Start again.",
+            files=[StartingFile(path="note", content="incoming")],
+        ),
+    ]
+    run = trials.run(harness.manifest, spec, following=following)
+    events = check(run, harness.manifest, Finished())
+    assert [e.session for e in events if isinstance(e, SessionStarted)] == [1, 2]
+    assert [e.position for e in events if isinstance(e, TaskStepStarted)] == [1, 2, 3]
+    assert [e.position for e in events if isinstance(e, TaskStepEnded)] == [1, 2, 3]
+    assert run.output and run.output.steps
+    assert [step.final_answer for step in run.output.steps] == [
+        "First reply.",
+        "Second reply.",
+        "The total is 42.",
+    ]
+    assert [[f.content for f in step.changed_files] for step in run.output.steps] == [
+        ["original"],
+        ["second"],
+        ["second"],
+    ]
+    prompts = [e.text for e in events if isinstance(e, MessageEvent) and e.sender == "user"]
+    assert "incoming" in prompts[2] and "note" in prompts[2]
+    assert "incoming" not in "".join(prompts[:2])

@@ -35,9 +35,18 @@ export const termsSchema = z.strictObject({
 
 export type Terms = z.infer<typeof termsSchema>;
 
+/** Only the orchestrator can advance the TaskStep on the control network. */
+export const taskStepSchema = z.strictObject({
+  position: z.int().positive(),
+  step_budget: z.int().positive().nullable(),
+  token_budget: z.int().positive().nullable(),
+});
+export type TaskStepLimits = z.infer<typeof taskStepSchema>;
+
 /** What `GET /attempts/:attempt` answers, while the attempt runs and after. */
 export interface AttemptRecord {
   replyId?: string;
+  task_step?: { position: number; started_at: number; waited_ms: number; over_budget: boolean };
   /** Model calls made. One refused over a budget is not made. */
   steps: number;
   tokens: number;

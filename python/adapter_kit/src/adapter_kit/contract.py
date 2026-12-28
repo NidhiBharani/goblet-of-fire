@@ -18,6 +18,9 @@ from contracts import (
     SessionStarted,
     SkillOffered,
     SkillUsed,
+    TaskStepEnded,
+    TaskStepSkipped,
+    TaskStepStarted,
     ToolCall,
     ToolResult,
     TraceEvent,
@@ -28,6 +31,9 @@ from contracts import (
 type Event = (
     SessionStarted
     | SessionEnded
+    | TaskStepStarted
+    | TaskStepEnded
+    | TaskStepSkipped
     | MessageEvent
     | ModelCall
     | ToolCall
@@ -114,21 +120,20 @@ def _read_events(lines: Sequence[str]) -> list[Event]:
 
 
 def _check_frame(run: Run, manifest: HarnessManifest, events: list[Event]) -> None:
-    if run.spec.later_sessions:
+    if run.spec.task_step:
         start = 0
-        for number, question in enumerate(
-            [run.spec.question, *(q.root for q in run.spec.later_sessions)], 1
-        ):
+        for number, session in enumerate([e for e in events if isinstance(e, SessionStarted)], 1):
             end = next(
                 (i for i in range(start, len(events)) if isinstance(events[i], SessionEnded)), None
             )
             if end is None:
                 _breach("missing session end")
             part = events[start : end + 1]
-            single = run.spec.model_copy(update={"later_sessions": [], "question": question})
+            if session.session != number:
+                _breach("wrong session number")
+            single = run.spec.model_copy(update={"task_step": None})
             one = Run(single, run.lines, run.exit_code, run.output)
             _check_frame(one, manifest, part)
-            _check_conversation(one, part)
             if any(
                 e.session != number
                 for e in part
@@ -149,7 +154,7 @@ def _check_frame(run: Run, manifest: HarnessManifest, events: list[Event]) -> No
             last = part[-1]
             if isinstance(last, SessionEnded) and last.reason != "finished":
                 break
-        if start != len(events):
+        if not start or start != len(events):
             _breach("unexpected session")
         return
     started = [event for event in events if isinstance(event, SessionStarted)]

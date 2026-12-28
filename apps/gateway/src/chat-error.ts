@@ -22,7 +22,10 @@ export function invalidRequest(message: string): ChatError {
 
 // The words matter: a harness must not take this for a passed context limit, and shorten the
 // conversation, or for an error that goes away.
-export function budgetReached(budget: 'steps' | 'tokens', terms: Terms): ChatError {
+export function budgetReached(
+  budget: 'steps' | 'tokens',
+  terms: Pick<Terms, 'step_budget' | 'token_budget'>,
+): ChatError {
   const [code, message] =
     budget === 'steps'
       ? ['step_budget_reached', `step budget of ${String(terms.step_budget)} model calls`]

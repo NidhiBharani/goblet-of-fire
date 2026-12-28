@@ -301,6 +301,10 @@ export interface TaskStepInput {
   position: number;
   session: number;
   prompt: string;
+  /**
+   * Pause after saving evidence for a private decision. The last step can exit without waiting.
+   */
+  await_decision?: boolean;
   reset_workspace?: boolean;
   files?: StartingFile[];
   step_budget?: number | null;

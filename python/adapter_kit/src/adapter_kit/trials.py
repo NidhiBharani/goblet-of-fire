@@ -17,12 +17,17 @@ from contracts import (
     HarnessManifest,
     Settings,
     StartingFile,
+    StepDecision,
+    StepOutput,
+    TaskStepEnded,
+    TaskStepInput,
+    TraceEvent,
     TrialMemory,
     TrialOutput,
     TrialSkills,
     TrialSpec,
 )
-from runner import OUTPUT_FILE, SPEC_FILE
+from runner import HOME, OUTPUT_FILE, SPEC_FILE
 
 REPO = Path(__file__).parents[4]
 HARNESSES = REPO / "python" / "harnesses"
@@ -128,7 +133,6 @@ class Trials:
     def spec(self, question: str, starting_files: dict[str, str] | None = None) -> TrialSpec:
         files = (starting_files or {}).items()
         return TrialSpec(
-            later_sessions=[],
             instructions="",
             memory=TrialMemory(on=False, files=[]),
             skills=TrialSkills(mode="own_and_profile", profile=[]),
@@ -202,6 +206,7 @@ class Trials:
         *,
         cancel_when: Callable[[str], bool] | None = None,
         limits: Sequence[str] = (),
+        following: Sequence[TaskStepInput] = (),
     ) -> Run:
         """Runs one trial. `cancel_when` sees each line printed, and says when to stop the run."""
         container = f"{self._name}-{uuid4().hex[:8]}"
@@ -211,22 +216,56 @@ class Trials:
             *("--pids-limit", "256", "--memory", "2g", *limits),
             self.image(harness),
         )
+        if following and not spec.task_step:
+            spec = spec.model_copy(
+                update={"task_step": TaskStepInput(position=1, session=1, prompt=spec.question)}
+            )
+        saved: list[StepOutput] = []
+
+        def decide(line: str) -> None:
+            if not spec.task_step:
+                return
+            event = TraceEvent.model_validate_json(line).root
+            if not isinstance(event, TaskStepEnded) or event.reason != "finished":
+                return
+            answer = self._output(container)
+            if not answer or not answer.steps:
+                raise RuntimeError("No TaskStep evidence")
+            saved.extend(answer.steps)
+            position = event.position
+            decision = StepDecision(
+                position=position,
+                following=following[position - 1] if position <= len(following) else None,
+            )
+            with tempfile.TemporaryDirectory() as folder:
+                file = Path(folder) / f"decision-{position}.json"
+                file.write_text(decision.model_dump_json())
+                docker("cp", str(file), f"{container}:{HOME / file.name}")
+
         try:
             with tempfile.TemporaryDirectory() as folder:
                 file = Path(folder) / "spec.json"
                 file.write_text(spec.model_dump_json())
                 docker("cp", str(file), f"{container}:{SPEC_FILE}")
             docker("start", container)
-            lines = self._follow(container, cancel_when)
+            lines = self._follow(container, cancel_when, decide)
             code = int(docker("wait", container).stdout)
             # Nothing else kills the runner itself: it did not end in the time it had.
             ended = None if code == _KILLED else code
             log = docker("logs", container).stderr
-            return Run(spec, lines, ended, self._output(container), log)
+            output = self._output(container)
+            if output and saved:
+                output.steps = [*saved, *(s for s in output.steps if s.position > len(saved))]
+            return Run(spec, lines, ended, output, log)
         finally:
             docker("rm", "--force", "--volumes", container)
 
-    def _follow(self, container: str, cancel_when: Callable[[str], bool] | None) -> list[str]:
+    def _follow(
+        self,
+        container: str,
+        cancel_when: Callable[[str], bool] | None,
+        decide: Callable[[str], None],
+    ) -> list[str]:
         """Reads the lines until the container ends, which it always does: see _LONGEST_SECONDS."""
         lines: list[str] = []
         too_long = threading.Timer(_LONGEST_SECONDS, docker, ["kill", container])
@@ -240,6 +279,7 @@ class Trials:
             assert logs.stdout  # noqa: S101
             for line in logs.stdout:
                 lines.append(line.removesuffix("\n"))
+                decide(line)
                 if cancel_when and cancel_when(line):
                     cancel_when = None
                     # As the orchestrator does: a stop signal, and a kill when the grace is over.

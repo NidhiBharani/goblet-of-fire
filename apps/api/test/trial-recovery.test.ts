@@ -281,11 +281,13 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     expect(lastAttempt(trial).output).toMatchObject({ finalAnswer: 'The total is 42.' });
     expect(typesIn(lastAttempt(trial))).toEqual([
       'session_started',
+      'task_step_started',
       'message',
       'skill_offered',
       'message',
       'model_call',
       'message',
+      'task_step_ended',
       'session_ended',
     ]);
     await platform.waitUntilClean();
