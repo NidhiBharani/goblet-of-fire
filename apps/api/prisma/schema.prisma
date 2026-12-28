@@ -1155,6 +1155,8 @@ model LiveConfig {
 }
 
 model ApiKey {
+  /// The archived address already denied access to this key before migration.
+  legacyArchivedAt DateTime? @db.Timestamptz(3)
   deploymentId    String?       @db.Uuid
   deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
   id        String    @id @default(uuid(7)) @db.Uuid
