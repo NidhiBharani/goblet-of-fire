@@ -32,6 +32,7 @@ import { measureTime, showCost, showCount, showDuration } from './trace-figures'
 import TrialTermsCard from './TrialTermsCard.vue';
 import TrialFiles from './TrialFiles.vue';
 import TrialSuggestions from './TrialSuggestions.vue';
+import TrialSteps from './TrialSteps.vue';
 import TrialTimeline from './TrialTimeline.vue';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
@@ -70,6 +71,7 @@ const shown = computed(() => {
   const attempts = trial.value?.attempts ?? [];
   return attempts.find(({ number }) => number === chosen.value) ?? attempts.at(-1);
 });
+const combined = computed(() => (trial.value?.grading.assessments?.length ?? 0) > 1);
 const changedFiles = computed(() => {
   const output = shown.value?.output;
   if (!output || trial.value?.leftOut.some(({ what }) => what === 'changed_files'))
@@ -194,7 +196,7 @@ const context = computed(() => {
     <div class="trial">
       <!-- The verdict on the trial comes first where there is one column. -->
       <div class="column result">
-        <CheckResults :project-id :trial="trial" />
+        <CheckResults :trial :combined />
         <AppCard v-if="trial.category" title="Failure category">
           <p v-if="selection || trial.demo">{{ categoryNames[trial.category] }}</p>
           <FailureCategory
@@ -231,7 +233,14 @@ const context = computed(() => {
           :attempts="trial.attempts"
           @update:shown="chosen = $event"
         />
-        <AppCard v-if="shown?.output?.finalAnswer" title="Final answer">
+        <TrialSteps
+          v-if="combined"
+          :key="trialId + '-' + String(shown?.number)"
+          :trial
+          :attempt="shown"
+          :trace
+        />
+        <AppCard v-else-if="shown?.output?.finalAnswer" title="Final answer">
           <LongText :text="shown.output.finalAnswer" />
         </AppCard>
         <div id="trace" ref="tracePanel">
