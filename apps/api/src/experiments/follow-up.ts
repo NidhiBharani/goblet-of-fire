@@ -7,7 +7,7 @@ import { LONGEST_NAME, type ExperimentAnswer } from './experiment.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import type { FollowUp, FollowUpAnswer } from './options.schema.js';
 import { reusedPlan } from './draft-profile.js';
-import { effectivePlan, plannedComparisons, planSchema } from './plan.js';
+import { comparisonLabel, effectivePlan, plannedComparisons, planSchema } from './plan.js';
 import type { SampleSizePlanner } from './sample-size-planner.js';
 
 async function verdicts(
@@ -135,8 +135,9 @@ export function describeEarlier(
     id: attempt.id,
     name: attempt.name,
     verdicts: comparisons.map((c) => ({
+      referenceId: c.reference,
       configVersionId: c.config,
-      label: plan.compared.find((v) => v.configVersionId === c.config)?.label ?? c.config,
+      label: comparisonLabel(plan, c.reference, c.config),
       verdict: c.verdict,
       mainTasks: c.main_tasks?.tasks ?? null,
     })),

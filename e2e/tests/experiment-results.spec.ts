@@ -445,3 +445,44 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   await expect(verdict).toBeVisible();
   await expect(filter(page)).toContainText('Awaiting diagnosis: 3');
 });
+
+test('a third planned pair retains its reference in results, trials and the report', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  const { address, comparedId } = await startExperiment(page, 'Three planned comparisons', {
+    main: ['Recall 01, second model only'],
+    compareSecondBuild: true,
+    trialsPerTask: { main: 1, other: 1 },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page, 60_000);
+  const extra = page
+    .getByRole('group', { name: 'Compared config' })
+    .getByRole('button', { name: /New build against Qwen/ });
+  await expect(extra).toBeVisible();
+  await extra.click();
+  await expect(page).toHaveURL(/reference=/);
+  const url = new URL(page.url());
+  expect(url.searchParams.get('reference')).toBe(comparedId);
+  const pair = [comparedId, url.searchParams.get('config')].join(',');
+  await page.reload();
+  await expect(extra).toHaveAttribute('aria-pressed', 'true');
+  const verdict = region(page, 'Verdict');
+  await expect(verdict).toContainText('New build against Qwen');
+  await expect(verdict).toContainText('Harness version, model');
+  await expect(page.getByRole('button', { name: 'Exploratory comparison' })).toHaveCount(0);
+  const evidence = region(page, 'Main tasks').getByRole('link', { name: '−100' });
+  expect(
+    new URL((await evidence.getAttribute('href')) ?? '', page.url()).searchParams.get('pair'),
+  ).toBe(pair);
+  await page
+    .getByRole('navigation', { name: 'Experiment' })
+    .getByRole('link', { name: 'Report', exact: true })
+    .click();
+  const section = region(page, 'New build against Qwen');
+  const reportEvidence = section.getByRole('link', { name: '−100 points' });
+  expect(
+    new URL((await reportEvidence.getAttribute('href')) ?? '', page.url()).searchParams.get('pair'),
+  ).toBe(pair);
+});

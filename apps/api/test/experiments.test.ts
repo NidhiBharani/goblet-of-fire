@@ -323,6 +323,11 @@ test('a config, task or publication of another project is refused', async () => 
   ];
   const theirs = idOf(theirConfigs, 'House config');
 
+  expect(
+    await refusalOf({
+      comparisons: [{ referenceId: theirs, configVersionId: config('Fewer steps') }],
+    }),
+  ).toBe('Choose both sides of each comparison from the selected configs.');
   expect(await refusalOf({ baselineId: theirs })).toBe(
     'The plan names a config version that this project does not have.',
   );
