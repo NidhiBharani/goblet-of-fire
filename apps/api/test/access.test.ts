@@ -793,6 +793,11 @@ const routes: Record<string, Access> = {
     at: inProject(() => 'agents/' + randomUUID()),
     refusedWith: 404,
   },
+  'GET /api/projects/:projectId/task-imports/workbook': {
+    permission: 'task.edit',
+    also: 'answer.view',
+    at: inProject((p) => `task-imports/workbook?taskSetId=${p.id}`),
+  },
   'POST /api/projects/:projectId/task-imports/shipped': {
     permission: 'task.edit',
     at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
