@@ -270,7 +270,7 @@ test('project values become reset targets, task review starts there and a disabl
   const tasks = path() + '/tasks';
   await admin.call('POST', tasks, {
     key: 'DEFAULT-1',
-    agentId: plan.agentIds[0],
+    taskSetId: project,
     name: 'Starting review',
     tags: { focus: 'Analysis', measures: 'skill' },
   });

@@ -52,7 +52,7 @@ const task = z.object({
   versionId: id,
   name: z.string(),
   number: z.number(),
-  agent: named,
+  agent: named.nullable(),
   main: z.boolean(),
 });
 const row = measures.extend({
@@ -130,7 +130,9 @@ export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
   const all = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
   const tasks = [...all.values()].filter((t) => isShared(runs, t.taskId));
   const counted = tasks.filter((t) => !reasons.has(t.taskId));
-  const agents = new Map(counted.map((t) => [t.agent.id, t.agent.name]));
+  const agents = new Map(
+    counted.flatMap(({ agent }) => (agent ? [[agent.id, agent.name] as const] : [])),
+  );
   return {
     unshared: all.size - tasks.length,
     groups: [

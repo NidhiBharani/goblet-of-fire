@@ -107,7 +107,11 @@ export class Trials {
       this.database.taskVersion.findUnique({
         where: {
           id: taskVersionId,
-          task: { projectId, archivedAt: null, agent: { archivedAt: null } },
+          task: {
+            projectId,
+            archivedAt: null,
+            OR: [{ agentId: null }, { agent: { archivedAt: null } }],
+          },
         },
         select: { criteria: true, networkPolicy: true, limits: true, sessions: true, state: true },
       }),

@@ -770,7 +770,7 @@ const routes: Record<string, Access> = {
     permission: 'task.edit',
     at: inProject(() => `tasks`),
     body: (p) => ({
-      agentId: p.agentId,
+      taskSetId: p.id,
       key: 'ACCESS-' + randomUUID().toUpperCase(),
       name: 'Access',
       tags: { focus: 'A', measures: 'control' },
@@ -849,7 +849,8 @@ const routes: Record<string, Access> = {
   'PUT /api/projects/:projectId/task-sets/:setId/tasks': {
     permission: 'task.edit',
     at: inProject((p) => `task-sets/${p.id}/tasks`),
-    body: (p) => ({ taskIds: [p.taskId] }),
+    body: () => ({ taskIds: [] }),
+    refusedWith: 409,
   },
   'GET /api/projects/:projectId/task-sets/:setId/changes': {
     permission: 'task.view',
@@ -1717,12 +1718,12 @@ function routesOf(api: NestExpressApplication): string[] {
 }
 
 test('private drafts, stale saves, independent hashes and hidden answers', async () => {
-  const { id, agentId } = engineersProject;
+  const { id } = engineersProject;
   const base = `/api/projects/${id}`;
   const { body } = await admin.call('POST', base + '/tasks', {
     key: 'PRIVATE',
     name: 'Private',
-    agentId,
+    taskSetId: id,
     tags: { focus: 'Files', measures: 'control' },
   });
   const { taskId } = z.object({ taskId: z.string() }).parse(body);
@@ -1813,7 +1814,6 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   });
   const empty = await admin.call('POST', base + '/task-sets', {
     name: 'Nothing ready',
-    taskIds: [taskId],
   });
   const emptyId = z.object({ id: z.guid() }).parse(empty.body).id;
   expect(

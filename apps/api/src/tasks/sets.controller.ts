@@ -22,18 +22,18 @@ import { noteSchema, type changesSchema } from './task.schema.js';
 const members = z.object({
   taskIds: z.array(z.guid()).refine((ids) => new Set(ids).size === ids.length),
 });
-const newSet = members.extend({
-  taskIds: members.shape.taskIds.default([]),
+const newSet = z.strictObject({
   name: z.string().trim().min(1),
+  taskIds: z.array(z.guid()).max(0).default([]),
 });
-const publish = z.object({ note: noteSchema });
+const publish = z.object({
+  note: noteSchema,
+  taskVersionIds: z.array(z.guid()).optional(),
+  incompleteReviewIds: z.array(z.guid()).optional(),
+});
 type Address = { projectId: string; setId: string };
-async function checkMembers(db: Database, projectId: string, taskIds: string[]) {
-  if (
-    (await db.task.count({ where: { projectId, archivedAt: null, id: { in: taskIds } } })) !==
-    taskIds.length
-  )
-    throw new NotFoundException();
+function sameOrder(a: string[], b: string[]) {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 async function findSet(db: Prisma.TransactionClient, { projectId, setId: id }: Address) {
   const set = isId(id) && (await db.taskSet.findUnique({ where: { id, projectId } }));
@@ -60,7 +60,7 @@ async function changes(db: Prisma.TransactionClient, p: Address) {
       validation: { state: 'passed' },
     });
   const active = await db.task.findMany({
-    where: { projectId: p.projectId, id: { in: set.taskIds }, archivedAt: null },
+    where: { projectId: p.projectId, taskSetId: set.id, archivedAt: null },
     select: {
       id: true,
       versions: {
@@ -76,6 +76,7 @@ async function changes(db: Prisma.TransactionClient, p: Address) {
   const diff: z.infer<typeof changesSchema> = {
     taskVersionIds: [],
     blocked: [],
+    reordered: false,
     added: [],
     changed: [],
     removed: before.filter((v) => !versions.get(v.taskId)).map((v) => v.id),
@@ -95,6 +96,8 @@ async function changes(db: Prisma.TransactionClient, p: Address) {
     if (!old) diff.added.push(current.id);
     else if (old !== current.id) diff.changed.push({ from: old, to: current.id });
   }
+  if (last && !diff.added.length && !diff.removed.length && !diff.changed.length)
+    diff.reordered = !sameOrder(last.taskVersionIds, diff.taskVersionIds);
   return { diff, number: (last?.number ?? 0) + 1, startedFromId: last?.id ?? null };
 }
 @Controller('projects/:projectId/task-sets')
@@ -118,7 +121,6 @@ export class SetsController {
     @Param('projectId') projectId: string,
     @Body({ schema: newSet }) input: z.infer<typeof newSet>,
   ) {
-    await checkMembers(this.db, projectId, input.taskIds);
     if (await this.db.taskSet.findFirst({ where: { projectId, name: input.name } }))
       throw new ConflictException();
     return this.db.taskSet.create({ data: { ...input, projectId } });
@@ -126,9 +128,25 @@ export class SetsController {
   @Put(':setId/tasks')
   @Needs('task.edit', projectInAddress)
   async update(@Param() p: Address, @Body({ schema: members }) input: z.infer<typeof members>) {
-    await findSet(this.db, p);
-    await checkMembers(this.db, p.projectId, input.taskIds);
-    return this.db.taskSet.update({ where: { id: p.setId }, data: input });
+    if (!isId(p.setId)) throw new NotFoundException();
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
+      const set = await findSet(tx, p);
+      const tasks = await tx.task.findMany({
+        where: { taskSetId: p.setId, projectId: p.projectId, archivedAt: null },
+        select: { id: true },
+      });
+      const active = new Set(tasks.map((t) => t.id));
+      if (input.taskIds.length !== active.size || input.taskIds.some((id) => !active.has(id)))
+        throw new ConflictException('Include every active task in this set exactly once.');
+      // Archived tasks keep their place for a future restore.
+      let index = 0;
+      const taskIds = set.taskIds.map((id) =>
+        active.has(id) ? (input.taskIds[index++] ?? id) : id,
+      );
+      await tx.taskSet.update({ where: { id: set.id }, data: { taskIds } });
+      return { ...set, taskIds: input.taskIds };
+    });
   }
   @Get(':setId/versions')
   @Needs('task.view', projectInAddress)
@@ -158,6 +176,13 @@ export class SetsController {
       await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
       const { diff, number, startedFromId } = await changes(tx, p);
       const { taskVersionIds, incompleteReviewIds, blocked } = diff;
+      if (
+        (input.taskVersionIds && !sameOrder(input.taskVersionIds, taskVersionIds)) ||
+        (input.incompleteReviewIds && !sameOrder(input.incompleteReviewIds, incompleteReviewIds))
+      )
+        throw new ConflictException(
+          'The set changed. Review the new publication order before publishing.',
+        );
       if (!taskVersionIds.length)
         throw new ConflictException({
           message: 'At least one task needs a ready version.',
