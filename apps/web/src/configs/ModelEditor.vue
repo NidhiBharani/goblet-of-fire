@@ -73,6 +73,7 @@ const content = computed(() => ({
   <ErrorNote v-else-if="!approved.length">Ask an admin to approve a model entry first.</ErrorNote>
   <SaveConfig
     v-else
+    :pin="model&&version?model.name+' v'+version.number:'Unavailable'"
     :root
     :source
     :latest
