@@ -9,10 +9,13 @@ import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import FormField from '../ui/FormField.vue';
+import SettingChanges from './SettingChanges.vue';
 import { detailSchema, versionSchema, type Version, type Errors } from './library';
 
 const props = defineProps<{
   root: string;
+  projectId?:string;
+  pin:string;
   source: Version | undefined;
   latest: Version | undefined;
   content:
@@ -85,6 +88,9 @@ function save() {
         <slot name="pin" />
       </AppCard>
       <slot :errors="{ ...errors, ...refused }" />
+      <AppCard v-if="source" :title="'Changes from version '+(newer??source).number">
+        <SettingChanges :project-id :from="newer??source" :to="{settings:content.settings,pin}"/>
+      </AppCard>
     </div>
     <div class="column">
       <AppCard :title="source ? 'New version' : 'Version 1'">

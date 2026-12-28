@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed,ref } from 'vue';
 import { holds, useSession } from '../access/session';
 import { showMoment } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
@@ -7,6 +7,10 @@ import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import { useResources } from './resources';
+import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import SettingChanges from './SettingChanges.vue';
 import { harnessName } from '../ui/words';
 import { harnessValues, modelValues, pin, titles, type Version, type Library } from './library';
 
@@ -16,6 +20,9 @@ const props = defineProps<{
   version: Version;
   versions: Version[];
 }>();
+const { resourceName, failure, retry } = useResources(props.projectId, 'harness' in props.version);
+const comparison = ref(props.versions.find(v=>v.versionId!==props.version.versionId)?.versionId);
+const compared=computed(()=>props.versions.find(v=>v.versionId===comparison.value));
 const session = useSession();
 const project = '/projects/' + props.projectId;
 const root = project + '/' + props.kind;
@@ -55,6 +62,7 @@ const selection = computed(() =>
     >
   </PageHead>
   <AppNote v-if="version.warning" tone="warn">{{ version.warning }}</AppNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <div class="columns">
     <AppCard v-if="'model' in version" title="Model settings">
       <dl class="values">
@@ -77,7 +85,7 @@ const selection = computed(() =>
         <dt>Harness version</dt>
         <dd>{{ version.harness.version }}</dd>
         <template
-          v-for="(value, label) in harnessValues(version.settings, () => 'Unavailable')"
+          v-for="(value, label) in harnessValues(version.settings, resourceName)"
           :key="label"
           ><dt>{{ label }}</dt>
           <dd>{{ value }}</dd></template
@@ -119,6 +127,16 @@ const selection = computed(() =>
         </tr>
       </tbody>
     </DataTable>
+  </AppCard>
+  <AppCard v-if="versions.length>1" title="Compare versions">
+    <template #aside>
+      <FormField v-slot="{field}" label="Compare with">
+        <select v-bind="field" v-model="comparison">
+          <option v-for="item in versions.filter(v=>v.versionId!==version.versionId)" :key="item.versionId" :value="item.versionId">Version {{item.number}}</option>
+        </select>
+      </FormField>
+    </template>
+    <SettingChanges v-if="compared" :project-id :from="version" :to="{settings:compared.settings,pin:pin(compared),number:compared.number}"/>
   </AppCard>
 </template>
 <style scoped>

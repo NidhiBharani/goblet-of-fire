@@ -65,6 +65,7 @@ const settings = ref(
     },
   ),
 );
+const invalid = ref(false);
 const errors = computed(() => {
   const errors = problems(harnessSettingsSchema, settings.value, options.value);
   if (settings.value.tokenBudget > limit.value)
@@ -81,12 +82,14 @@ const content = computed(() => ({ harnessBuildId: buildId.value ?? '', settings:
   <ErrorNote v-else-if="!builds.length">Ask an admin to install a harness build first.</ErrorNote>
   <SaveConfig
     v-else
+    :project-id
+    :pin="build?harnessBuild(build):'Unavailable'"
     :root
     :source
     :latest
     :content
     :errors
-    :disabled="!build || !adapter || !!noEntries"
+    :disabled="!build || !adapter || !!noEntries || invalid"
   >
     <template #pin>
       <FormField
@@ -108,7 +111,15 @@ const content = computed(() => ({ harnessBuildId: buildId.value ?? '', settings:
       >
     </template>
     <template #default="{ errors: issues }">
-      <HarnessFields v-model="settings" :project-id :options :limit :errors="issues" manage />
+      <HarnessFields
+        v-model="settings"
+        :project-id
+        :options
+        :limit
+        :errors="issues"
+        manage
+        @invalid="invalid = $event"
+      />
     </template>
   </SaveConfig>
 </template>

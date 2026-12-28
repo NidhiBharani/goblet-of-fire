@@ -9,6 +9,7 @@ import CheckOption from '../ui/CheckOption.vue';
 import FormField from '../ui/FormField.vue';
 import StateLine from '../ui/StateLine.vue';
 import { inWords } from '../ui/words';
+import HarnessResources from './HarnessResources.vue';
 import { memoryModes, skillModes, type Errors } from './library';
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const props = defineProps<{
   limit?: number;
   errors?: Errors;
 }>();
+const emit = defineEmits<{ invalid: [invalid: boolean] }>();
 const settings = defineModel<HarnessSettings>({ required: true });
 function fieldFor<K extends keyof HarnessSettings>(key: K) {
   return computed({
@@ -133,5 +135,12 @@ function toggle(tool: (typeof toolNames)[number]) {
     <AppNote v-if="memory === 'shared'" tone="warn"
       >Shared memory carries over between trials. There will be no verdict.</AppNote
     >
+    <HarnessResources
+      v-model="settings"
+      :project-id
+      :manage="!!manage"
+      :max-characters="options?.memoryMode?.maxCharacters"
+      @invalid="emit('invalid', $event)"
+    />
   </AppCard>
 </template>
