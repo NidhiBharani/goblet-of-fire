@@ -1,6 +1,5 @@
 key: FIL-06
 name: Summarise a long report
-agent: File analyst
 tags:
   focus: File analysis
   measures: control

@@ -16,12 +16,12 @@ export async function installSamples(
   adminId: string,
   settings: Settings,
 ) {
-  const existing = await db.task.findMany({ where: { projectId }, select: { key: true } });
+  const existing = await db.task.findMany({
+    where: { projectId, taskSetId: projectId },
+    select: { key: true },
+  });
   const missing = keys.filter((key) => !existing.some((task) => task.key === key));
   if (!missing.length) return;
-  const agents = new Map(
-    (await db.agent.findMany({ where: { projectId } })).map((a) => [a.name, a.id]),
-  );
   const problems: Problem[] = [];
   const groups = folders(await shipped(settings.tasksFolder), problems);
   const added: string[] = [];
@@ -30,7 +30,7 @@ export async function installSamples(
     const item = await readTaskFolder(
       key,
       groups.get(key) ?? new Map<string, string>(),
-      agents,
+      projectId,
       settings.gradingUrl,
       problems,
     );
@@ -48,7 +48,6 @@ export async function installSamples(
             ...tags,
             reviewMode,
             projectId,
-            taskSetId: projectId,
             createdById: adminId,
             ownerId: adminId,
           },

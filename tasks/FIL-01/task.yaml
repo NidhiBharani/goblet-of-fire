@@ -1,6 +1,5 @@
 key: FIL-01
 name: Total a messy sales file
-agent: File analyst
 tags:
   focus: File analysis
   measures: control

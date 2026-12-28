@@ -1,6 +1,5 @@
 key: MIX-05
 name: Turn notes into minutes
-agent: Office assistant
 tags:
   focus: Mixed use
   measures: skill

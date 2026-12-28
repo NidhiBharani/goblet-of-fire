@@ -1,6 +1,5 @@
 key: BUS-06
 name: Handle a request with facts missing
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: control

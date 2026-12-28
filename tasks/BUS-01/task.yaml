@@ -1,6 +1,5 @@
 key: BUS-01
 name: Decide a refund
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: control

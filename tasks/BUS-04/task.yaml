@@ -1,6 +1,5 @@
 key: BUS-04
 name: Write the weekly summary
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: control
