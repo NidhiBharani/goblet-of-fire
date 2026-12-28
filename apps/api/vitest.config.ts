@@ -9,6 +9,7 @@ const wholePlatform = [
   'test/reviews.test.ts',
   'test/chat.test.ts',
   'test/orchestrator.test.ts',
+  'test/trial-recovery.test.ts',
   'test/network-policies.test.ts',
   'test/model-calls.test.ts',
   'test/experiment-run.test.ts',
