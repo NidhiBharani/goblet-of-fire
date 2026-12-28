@@ -383,6 +383,16 @@ test('an earlier run still opens and a saved plan starts with the same config ve
     lock: { trials: { waiting: 2 } },
   });
 });
+
+test('a run from before profiles keeps No profile on its task after the upgrade', async () => {
+  const history = await admin.call('GET', project + '/runs?config-version=01a2b457-dc28-736c-b3ce-d30c7acc33bb');
+  const first = z.object({ runs: z.array(z.looseObject({ number: z.number() })) })
+    .parse(history.body).runs.find((r) => r.number === 1);
+  expect(first).toMatchObject({
+    taskVersions: [{ versionId: sampleProject.taskVersionId, profile: null }],
+  });
+});
+
 test('earlier trials still have their check evidence', async () => {
   const base = '/api/projects/' + sampleProject.id;
   expect(

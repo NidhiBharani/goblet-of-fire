@@ -124,6 +124,17 @@ test('one task shows all fifteen trials and the pinned profiles of three configs
       profile: { name, versionId, number: 1 },
     })),
   ]);
+  const snapshot = await platform.admin.call('GET', address + '/report');
+  expect(snapshot.body).toMatchObject({
+    taskVersions: [{
+      name, versionId, number: 1,
+      configs: [
+        { configVersionId: baseline.versionId, profile: null },
+        ...profiles.map(({ name, versionId }) => ({ profile: { name, versionId, number: 1 } })),
+      ],
+    }],
+  });
+  expect(JSON.stringify(snapshot.body)).not.toContain('Use the refund limit as');
   for (const row of rows) {
     expect(row.countedAsFailures).toMatchObject({
       passed: 5,
