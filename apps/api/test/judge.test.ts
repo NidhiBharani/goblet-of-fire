@@ -886,3 +886,67 @@ test('a private stop decision reuses the judge marks and includes the whole task
     },
   });
 });
+
+test.each(['none', 'failed_trials'] as const)(
+  'cancelling after a saved step respects retainedFiles=%s during cleanup',
+  async (retainedFiles) => {
+    const { admin, base, project, name, save, validate } = await rubric();
+    const step = (prompt: string, expected: string) => ({
+      prompt,
+      answer: { finalAnswer: expected },
+      checks: [{ name: 'Report', type: 'final_answer_equals', expected }],
+    });
+    const version = await save(
+      [
+        {
+          ...step('[canned-model: pi-plant]', 'I wrote a file and a memory.'),
+          stopOnFailure: true,
+        },
+        { ...step('[canned-model: pi-wait]', 'I waited.'), session: 2 },
+      ],
+      null,
+    );
+    expect(await validate(version)).toMatchObject({ state: 'passed' });
+    await release(version);
+    const address = await makeDraft(admin, project, {
+      main: [name],
+      baseline: 'Script tools',
+      compared: ['Script comparison'],
+      inspection: { retainedFiles, traceDetail: 'without_tool_output' },
+    });
+    expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+    const [{ id }] = z
+      .tuple([z.object({ id: z.guid() })], z.unknown())
+      .parse((await admin.call('GET', address + '/trials')).body);
+    await platform.waitForTrial(id, (trial) =>
+      trial.attempts.some((attempt) =>
+        attempt.trace.some(
+          (event) => event.type === 'task_step_started' && event['position'] === 2,
+        ),
+      ),
+    );
+    expect((await admin.call('POST', address + '/cancel')).status).toBe(200);
+    const omitted = async () => {
+      const trial = await platform.readTrial(id);
+      expect(trial).toMatchObject({
+        state: 'cancelled',
+        result: null,
+        leftOut: [
+          { what: 'tool_output', setting: 'traceDetail', value: 'without_tool_output' },
+          { what: 'changed_files', setting: 'retainedFiles', value: retainedFiles },
+        ],
+        attempts: [{ output: { changedFiles: [], removedFiles: [] } }],
+      });
+      const events = trial.attempts.flatMap((a) => a.trace).filter((e) => e.type === 'tool_result');
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.every((event) => event['output'] === '')).toBe(true);
+      expect((await admin.call('GET', base + '/trials/' + id + '/files')).body).toEqual({
+        leftOutBy: 'retainedFiles: ' + retainedFiles,
+        files: [],
+      });
+    };
+    await omitted();
+    await platform.waitUntilClean();
+    await omitted();
+  },
+);

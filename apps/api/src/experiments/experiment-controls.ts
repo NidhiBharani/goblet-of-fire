@@ -9,7 +9,7 @@ import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import { cancelTrials } from './experiment-trials.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import { spendingCapSchema, type SpendingCap } from './plan.js';
+import { planSchema, spendingCapSchema, type SpendingCap } from './plan.js';
 import { readSpend } from './spend.js';
 import { pauseExperiment, resumeExperiment } from './run-state.js';
 
@@ -71,12 +71,12 @@ export class ExperimentControls {
   async cancel(control: Control): Promise<void> {
     const { accountId: byId } = control;
     const rule = { from: started, verb: 'cancelled' };
-    await this.change(control, rule, async (transaction, id) => {
+    await this.change(control, rule, async (transaction, id, experiment) => {
       await transaction.experiment.update({
         where: { id },
         data: { state: 'cancelled', pauseReason: null },
       });
-      await cancelTrials(transaction, id);
+      await cancelTrials(transaction, id, planSchema.parse(experiment.plan).inspection);
       await transaction.runEvent.create({ data: { experimentId: id, type: 'cancelled', byId } });
     });
   }

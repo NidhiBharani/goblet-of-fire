@@ -9,6 +9,8 @@ import {
 import { toJson } from '../database/to-json.js';
 import { Database } from '../database/database.js';
 import type { NetworkUse } from '../trials/trial.schema.js';
+import { leftOutSchema } from '../trials/failures.schema.js';
+import { withoutFiles } from '../trials/retention.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { AttemptLimits } from './attempt-limits.js';
 import { AttemptTrace } from './attempt-trace.js';
@@ -234,7 +236,11 @@ export class AttemptRunner {
       if (!current || current.steps?.length !== 1 || current.steps[0]?.position !== position)
         throw new PlatformFault('Missing TaskStep evidence.');
       output = combine(previous, current, record.over_budget !== null);
-      await this.database.attempt.update({ where: { id }, data: { output: toJson(output) } });
+      const saved = await this.database.attempt.updateMany({
+        where: { id, state: 'running' },
+        data: { output: toJson(output) },
+      });
+      if (!saved.count) return;
       await this.states.publishTrace(attempt.trialId);
     }
     if (!output || (output.steps?.length ?? 0) !== position)
@@ -353,7 +359,15 @@ export class AttemptRunner {
     const output = left ? combine(previous, left, budget) : previous;
     const cancelled = stopped === 'by a cancel' || (await this.isCancelled(id));
     if (cancelled && output) {
-      await this.database.attempt.update({ where: { id }, data: { output: toJson(output) } });
+      const { leftOut } = await this.database.trial.findUniqueOrThrow({
+        where: { id: attempt.trialId },
+        select: { leftOut: true },
+      });
+      const omitted = leftOutSchema.parse(leftOut).some((item) => item.what === 'changed_files');
+      await this.database.attempt.update({
+        where: { id },
+        data: { output: toJson(omitted ? withoutFiles(output) : output) },
+      });
     }
     if (position > 0 && position < attempt.steps.length) {
       const reason = cancelled

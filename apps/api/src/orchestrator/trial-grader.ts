@@ -154,8 +154,8 @@ export class TrialGrader {
         await this.original(trialId, terms),
       );
       cache[key] = result;
-      await this.db.attempt.update({
-        where: { id: attemptId },
+      await this.db.attempt.updateMany({
+        where: { id: attemptId, state: 'running' },
         data: { stepGrades: toJson(cache) },
       });
     }
