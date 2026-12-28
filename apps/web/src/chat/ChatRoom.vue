@@ -116,10 +116,18 @@ const picked = computed(() => {
 });
 const active = computed(() => chat.value?.config ?? picked.value);
 const profile = computed(() => {
-  const p = active.value.settings.profiles;
-  if (p.mode === 'none') return 'No profile';
-  if (p.mode !== 'named') return 'Legacy profile selection';
-  return profileNames(props.options).find((v) => v.id === p.profileVersionId)?.name;
+  const name = (id: string | null) =>
+    id === null
+      ? 'No profile'
+      : (profileNames(props.options).find((v) => v.id === id)?.name ?? 'Profile version ' + id);
+  if (chat.value) return name(chat.value.config.profileVersionId);
+  if (props.deployment)
+    return props.deployment.unresolved
+      ? 'Profile choice required'
+      : name(props.deployment.profileVersionId);
+  const p = setup.value.settings.profiles;
+  if (p.mode === 'each_agents_own') return 'Legacy profile selection';
+  return name(p.mode === 'named' ? p.profileVersionId : null);
 });
 watch(failure, (reason) => {
   if (reason && props.deployment) emit('refresh');

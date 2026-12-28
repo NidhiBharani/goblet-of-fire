@@ -640,6 +640,30 @@ const oldPlan = project + '/experiments/00000000-0000-7000-8000-00000000013';
 const mappedConfig = '00000000-0000-7000-8000-000000000093';
 const firstProfile = '00000000-0000-7000-8000-000000000091';
 
+test('Chat shows the recorded choice on reopening and the frozen choice before starting', async () => {
+  const rows = await deployments();
+  const list = z
+    .array(z.object({ id: z.guid(), deploymentId: z.guid().nullable(), config: z.unknown() }))
+    .parse((await admin.call('GET', project + '/chats')).body);
+  const options = z
+    .object({ deployments: z.array(z.looseObject({ id: z.guid() })) })
+    .parse((await admin.call('GET', project + '/chat-options')).body);
+  for (const slug of ['before-profiles', 'recorded', 'explicit-null']) {
+    const deployment = rows.find((d) => d.slug === slug && d.channel === 'chat');
+    const previous = list.find((c) => c.deploymentId === deployment?.id);
+    if (!deployment || !previous) throw new Error('Missing saved conversation for ' + slug);
+    const profileVersionId = slug === 'explicit-null' ? null : firstProfile;
+    expect(previous.config).toMatchObject({ profileVersionId });
+    expect((await admin.call('GET', project + '/chats/' + previous.id)).body).toMatchObject({
+      config: { profileVersionId },
+    });
+    expect(options.deployments.find((d) => d.id === deployment.id)).toMatchObject({
+      profileVersionId,
+      unresolved: false,
+    });
+  }
+});
+
 test('an unmapped publication needs one recorded profile choice, including an explicit No profile', async () => {
   const rows = (await deployments()).filter((d) => d.channel === 'chat');
   const bySlug = (slug: string) => {
