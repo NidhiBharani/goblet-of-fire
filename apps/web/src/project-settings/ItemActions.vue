@@ -9,7 +9,7 @@ import { queryClient } from '../api/query-client';
 import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import { inWords } from '../ui/words';
+import { inWords, plainWords } from '../ui/words';
 
 /** Archive, restore and delete, for whoever may, on the page of an item or in a list of them. */
 const props = defineProps<{
@@ -23,6 +23,7 @@ const props = defineProps<{
   list?: boolean;
   running?: boolean;
 }>();
+const emit = defineEmits<{ removed: [] }>();
 const router = useRouter();
 const session = useSession();
 const canArchive = computed(
@@ -51,6 +52,7 @@ function archive() {
     await callApi('POST', path.value + (props.archivedAt ? '/restore' : '/archive'), {
       answer: itemAnswer,
     });
+    emit('removed');
     await readProjectAgain();
   });
 }
@@ -65,6 +67,7 @@ function remove() {
     confirming.value = false;
     if (!props.list)
       await router.push(`${root.value}/${props.kind === 'agent' ? 'profile' : props.kind}s`);
+    emit('removed');
     await readProjectAgain();
   });
 }
@@ -79,7 +82,7 @@ function remove() {
       Delete
     </button>
     <ErrorNote v-if="failure && !confirming">{{ failure }}</ErrorNote>
-    <ModalDialog v-if="confirming" :title="'Delete ' + kind" @close="ask(false)">
+    <ModalDialog v-if="confirming" :title="'Delete ' + plainWords(kind)" @close="ask(false)">
       <template v-if="dependents?.length">
         <ErrorNote>{{ failure }} It can only be archived.</ErrorNote>
         <ul class="rows dependents" tabindex="0" aria-label="Depends on this item">
