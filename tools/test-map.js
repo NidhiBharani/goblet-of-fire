@@ -45,6 +45,10 @@ const sources = [
   [/^apps\/web\/src\/access\/ExampleResult/, 'platform'],
   [/^apps\/(api|web)\/src\/experiments\/(Report|RunMatrix)/, 'reports'],
   [
+    /^apps\/web\/src\/experiments\/(TaskMatrix|TaskFigures|EvaluatedSettings|SaveEvaluated)/,
+    'results reports',
+  ],
+  [
     /^apps\/(api|web)\/src\/experiments\/(.*(result|verdict|failure|validity|calibration|diagnosis)|trial|comparison-request|insight|spend|task-groups|CostAndSpend|ScoreVersions|TaskChanges|GroupResults|RateComparison|LowSignalTasks|ExploratoryComparison)/i,
     'results',
   ],

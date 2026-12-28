@@ -84,6 +84,12 @@ test('run comparisons show the locked versions, filters and report for a planned
   const header = (config: string) =>
     matrix.getByRole('columnheader').filter({ hasText: name }).filter({ hasText: config });
   await expect(header('House model v1 / House harness v1')).toBeVisible({ timeout: 30000 });
+  await expect(
+    header('House model v1 / House harness v1').getByRole('link', {
+      name: 'House model v1',
+      exact: true,
+    }),
+  ).toHaveAttribute('href', /model-configs\/[\da-f-]+\/[\da-f-]+$/);
   for (const label of ['Config', 'Model', 'Harness']) {
     const select = page.getByRole('combobox', { name: label, exact: true });
     await select.selectOption({ index: 1 });

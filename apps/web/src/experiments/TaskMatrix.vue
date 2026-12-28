@@ -53,6 +53,7 @@ const figures = computed(
           id,
           f && {
             ...f,
+            id,
             name: props.labels.name(id),
             rate: f.scored ? showPercent(f.passed / f.scored) : 'No pass rate',
             latency:
@@ -80,7 +81,7 @@ const evidence = computed(() => chosen.value && run(chosen.value));
     </p>
     <MatrixPivot :project-id :matrix selected-only>
       <template #cell="{ cell, label }">
-        <template v-for="f in [figures.get(cell.configVersionId ?? '')]" :key="cell.key">
+        <template v-for="f in [figures.get(cell.configVersionId ?? '')]" :key="f?.id">
           <template v-if="f">
             <p>
               <b>{{ f.rate }}</b> · {{ f.passed }} of {{ f.scored }} scored trials passed
