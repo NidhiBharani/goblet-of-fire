@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { configVersionListSchema } from '@goblet/api/config';
+import PairPicker from '../configs/PairPicker.vue';
+import type { ConfigPair } from '@goblet/api/config';
 import {
   CROSS_CHECK_TRIALS as limits,
   crossCheckEstimateSchema,
@@ -10,39 +11,35 @@ import { computed, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import { useAnswer } from '../api/use-answer';
 import { sayFormula } from '../experiments/result-figures';
 import AppNote from '../ui/AppNote.vue';
-import CheckOption from '../ui/CheckOption.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
-import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import { configVersionName, harnessName } from '../ui/words';
 import { showCost, showCount, showDuration } from './trace-figures';
 
-const props = defineProps<{ projectId: string; trialId: string; original: string }>();
+const props = defineProps<{ projectId: string; trialId: string }>();
 defineEmits<{ close: [] }>();
 const form = useId();
 const route = useRoute(),
   router = useRouter();
-const { data, failure, retry } = useAnswer(
-  () => '/projects/' + props.projectId + '/config-versions',
-  configVersionListSchema,
-);
-const configs = computed(() => data.value?.filter((c) => c.versionId !== props.original));
-const configVersionIds = ref<string[]>([]),
-  trialsPerConfig = ref(limits.default),
+let next = 1;
+const choices = ref<{ id: number; pair?: ConfigPair | undefined }[]>([{ id: 0 }]);
+const pairs = computed(() => choices.value.flatMap((c) => (c.pair ? [c.pair] : [])));
+const trialsPerConfig = ref(limits.default),
   hypothesis = ref('');
 const estimate = ref<CrossCheckEstimate>();
 const { busy, run, failure: problem } = useAction();
-watch([configVersionIds, trialsPerConfig, hypothesis], () => (estimate.value = undefined));
+watch([pairs, trialsPerConfig, hypothesis], () => {
+  estimate.value = undefined;
+  problem.value = undefined;
+});
 function submit() {
   return run(async () => {
     const { projectId, trialId } = props;
     const path = '/projects/' + projectId + '/trials/' + trialId + '/cross-checks';
     const selection = {
-      configVersionIds: configVersionIds.value,
+      pairs: pairs.value,
       trialsPerConfig: trialsPerConfig.value,
     };
     if (!estimate.value) {
@@ -70,24 +67,21 @@ function submit() {
     <p class="muted">
       The same task version runs on other configs. These trials count in no verdict.
     </p>
-    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
-    <LoadingState v-else-if="!configs" />
-    <p v-else-if="!configs.length">No other config versions available.</p>
-    <form v-else :id="form" class="stack" @submit.prevent="submit">
-      <fieldset :disabled="busy">
-        <legend>Config versions</legend>
-        <div class="options">
-          <CheckOption
-            v-for="c in configs"
-            :key="c.versionId"
-            v-model="configVersionIds"
-            :value="c.versionId"
-            :name="configVersionName(c)"
-            :note="`${harnessName(c.harness.name)}, ${c.model}`"
-            stacked
-          />
+    <form :id="form" class="stack" @submit.prevent="submit">
+      <fieldset v-for="(choice, i) in choices" :key="choice.id" :disabled="busy">
+        <legend>Config {{ i + 1 }}</legend>
+        <div class="fields">
+          <PairPicker v-model="choice.pair" :base="'/projects/' + projectId" :disabled="busy" />
         </div>
+        <button v-if="choices.length > 1" type="button" class="link" @click="choices.splice(i, 1)">
+          Remove config {{ i + 1 }}
+        </button>
       </fieldset>
+      <div>
+        <button type="button" class="button" :disabled="busy" @click="choices.push({ id: next++ })">
+          Add config
+        </button>
+      </div>
       <FormField
         v-slot="{ field }"
         label="Trials per config"
@@ -125,10 +119,9 @@ function submit() {
     <template #actions="{ close }">
       <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
       <button
-        v-if="configs?.length"
         class="button primary"
         :form="form"
-        :disabled="busy || !configVersionIds.length || !hypothesis"
+        :disabled="busy || pairs.length !== choices.length || !hypothesis"
       >
         {{ estimate ? 'Start cross-check' : 'Estimate spend' }}
       </button>
@@ -149,14 +142,6 @@ legend {
   margin-bottom: 4px;
   padding: 0;
   color: var(--muted);
-}
-
-.options {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
-  gap: 8px;
-  max-height: 32vh;
-  overflow: auto;
 }
 
 .few {

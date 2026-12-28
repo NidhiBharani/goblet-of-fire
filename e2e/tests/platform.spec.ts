@@ -43,6 +43,13 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(page.getByLabel('Applies to: Rescore saved replies')).toHaveValue('own');
   await expect(page.getByLabel('Create custom roles')).toHaveCount(0);
   await expect(page.getByLabel('Create and change agents')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).not.toContainText(/agent profiles/i);
+  for (const label of [
+    'Create and change model and harness configs',
+    'Create and change skills and seed memory',
+    'See model and harness configs, skills, seed memory and their versions',
+  ])
+    await expect(page.getByLabel(label, { exact: true })).toBeChecked();
   await expect(page.getByLabel('See deployments and their history', { exact: true })).toBeChecked();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await button(page, 'Create role').click();

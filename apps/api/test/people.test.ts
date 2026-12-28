@@ -194,7 +194,7 @@ test('hand-over moves Own, deactivation ends sessions and keeps the creator', as
   expect((await owner.signIn(email, password)).status).toBe(204);
 });
 
-test('setup gives the admin the sample project items including profiles', async () => {
+test('hand-over lists both saved libraries, excluding profiles and combined configs', async () => {
   const owned = await admin.call(
     'GET',
     '/api/accounts/' + (await accountId(adminEmail)) + '/owned',
@@ -204,7 +204,17 @@ test('setup gives the admin the sample project items including profiles', async 
     .parse(owned.body)
     .items.map((item) => item.kind);
   expect(kinds).not.toContain('agent');
-  expect(kinds).toEqual(expect.arrayContaining(['config', 'task', 'profile']));
+  expect(kinds).not.toContain('profile');
+  expect(kinds).not.toContain('config');
+  expect(kinds).toEqual(expect.arrayContaining(['model_config', 'harness_config', 'task']));
+  const account = '/api/accounts/' + (await accountId(adminEmail));
+  for (const kind of ['config', 'profile']) {
+    const refused = await admin.call('POST', account + '/hand-over', {
+      toAccountId: await accountId('engineer@test.example'),
+      items: [{ kind, id: projectId }],
+    });
+    expect(refused.status).toBe(400);
+  }
 });
 
 test('sharing checks both parties and sends only a message and a sign-in protected page link', async () => {
