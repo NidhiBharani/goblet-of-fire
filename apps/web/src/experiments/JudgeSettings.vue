@@ -7,6 +7,7 @@ import FormRow from '../ui/FormRow.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import StateLine from '../ui/StateLine.vue';
 import { useMayReset } from './may-reset';
+import { holds, useSession } from '../access/session';
 import { useJudges } from '../tasks/judges';
 const props = defineProps<{
   configs: ConfigVersionAnswer[];
@@ -15,7 +16,9 @@ const props = defineProps<{
 }>();
 const mayBeReset = useMayReset();
 const plan = defineModel<Plan>({ required: true });
-const { data: judges, failure } = useJudges();
+const session = useSession();
+const mayView = () => holds(session.value, 'model.view');
+const { data: judges, failure } = useJudges(mayView);
 const eligible = computed(() => judges.value?.filter((j) => j.eligible) ?? []);
 const assigned = computed(() => eligible.value.find((j) => j.assigned));
 const selected = computed(() =>
@@ -93,7 +96,7 @@ const passMark = computed({
         placeholder="Each task’s own"
         :aria-labelledby="labelledBy" /></template
   ></FormRow>
-  <FormRow label="Judge"
+  <FormRow v-if="mayView()" label="Judge"
     ><template #hint
       ><p class="muted">
         <span v-if="!changedJudge">{{ projectDefaults ? 'Project' : 'Platform default' }}</span>

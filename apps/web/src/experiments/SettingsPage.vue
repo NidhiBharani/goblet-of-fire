@@ -85,9 +85,9 @@ defineProps<{ projectId: string; experimentId: string }>();
         :budget-left-usd="budget?.leftUsd"
       />
     </template>
-    <template #after="{ draft, parts, review, mayChange, changed, busy }">
+    <template #after="{ draft, parts, review, mayChange, mayShare, changed, busy }">
       <SaveSetup
-        v-if="mayChange && holds(session, 'config.edit', projectId)"
+        v-if="mayShare"
         :key="experimentId"
         :matrix="!!draft.plan.matrix"
         :project-id
