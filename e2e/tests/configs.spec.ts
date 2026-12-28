@@ -74,12 +74,17 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
 test('a fresh harness has no added behaviour and can upgrade its build independently', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
   const root = await freshProject(page, 'Harness builds');
   const { field, button, link, save } = editor(page);
   try {
     await page.goto(root + '/harness-configs');
     await link('New harness config').click();
     await field('Harness config name').fill('Plain');
+    await expect(field('Skill version')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
     await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.0' });
     await field('Step budget').fill('0');
     await expect(field('Step budget')).toHaveAccessibleDescription(
