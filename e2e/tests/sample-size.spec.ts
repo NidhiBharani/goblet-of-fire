@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
+import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
 
 // Simulated runs take some seconds each, and more on a busy machine.
@@ -25,9 +26,13 @@ async function newDraft(page: Page, name: string): Promise<void> {
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-  const configs = page.getByRole('region', { name: 'Configs' });
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
+  await sizeMatrix(page);
+}
+
+async function sizeMatrix(page: Page, extra = false) {
+  const harnesses = ['House harness v1', 'Fewer steps v1'];
+  if (extra) harnesses.push('Second build v1');
+  await chooseMatrix(page, ['House model v1'], harnesses);
 }
 
 test('an engineer sizes a plan, takes the number of trials with a reason, and finds it after a reload', async ({
@@ -50,17 +55,12 @@ test('an engineer sizes a plan, takes the number of trials with a reason, and fi
   ).toHaveText('253');
 
   // One more compared config, and nothing entered again. The sheet's formula gives 306 for two.
-  const configs = page.getByRole('region', { name: 'Configs' });
-  await configs.getByRole('button', { name: 'Add config' }).click();
+  await sizeMatrix(page, true);
   await expect(
     sampleSize.getByText('Tasks required', { exact: true }).locator(':scope + dd'),
   ).toHaveText('306', answered);
   expect(await requiredIn(sampleSize)).toBeGreaterThanOrEqual(forOne);
-  await configs
-    .getByRole('button', { name: /^Remove/ })
-    .last()
-    .click();
-  await configs.getByLabel('Baseline').selectOption('House config v1');
+  await sizeMatrix(page);
 
   // Enough main tasks, then too few.
   const tasks = page.getByRole('region', { name: 'Tasks' });
@@ -70,13 +70,11 @@ test('an engineer sizes a plan, takes the number of trials with a reason, and fi
   await sampleSize.getByLabel('Expected, %').fill('80');
   await expect(sampleSize).toContainText(/\d+ main tasks selected\. Sufficient\./, answered);
   await expect(sampleSize).toContainText('with 1 comparison');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').last().selectOption('Second model v1');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await sizeMatrix(page, true);
   await expect(sampleSize).toContainText('with 2 comparisons', answered);
-  await configs
-    .getByRole('button', { name: /^Remove/ })
-    .last()
-    .click();
+  await sizeMatrix(page);
   await sampleSize.getByLabel('Expected, %').fill('25');
   await expect(sampleSize).toContainText(
     /\d+ main tasks selected\. Only a rise to about \d+% or higher is detectable\./,
