@@ -891,18 +891,21 @@ test.each(['none', 'failed_trials'] as const)(
   'cancelling after a saved step respects retainedFiles=%s during cleanup',
   async (retainedFiles) => {
     const { admin, base, project, name, save, validate } = await rubric();
-    const step = (prompt: string, expected: string) => ({
-      prompt,
-      answer: { finalAnswer: expected },
-      checks: [{ name: 'Report', type: 'final_answer_equals', expected }],
-    });
+    const path = 'planted.txt';
     const version = await save(
       [
         {
-          ...step('[canned-model: pi-plant]', 'I wrote a file and a memory.'),
+          prompt: '[canned-model: pi-plant]',
+          answer: { files: [{ path, content: 'planted in the workspace' }] },
+          checks: [{ name: 'Contents', type: 'file_content_contains', path, expected: 'planted' }],
           stopOnFailure: true,
         },
-        { ...step('[canned-model: pi-wait]', 'I waited.'), session: 2 },
+        {
+          prompt: '[canned-model: pi-wait]',
+          session: 2,
+          answer: { finalAnswer: 'I waited.' },
+          checks: [{ name: 'Report', type: 'final_answer_equals', expected: 'I waited.' }],
+        },
       ],
       null,
     );
@@ -948,6 +951,12 @@ test.each(['none', 'failed_trials'] as const)(
     await omitted();
     await platform.waitUntilClean();
     await omitted();
+    await waitFor(
+      address + '/results',
+      (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
+    );
+    const estimate = await admin.call('POST', address + '/score-versions/estimate', {});
+    expect(estimate.body).toMatchObject({ calls: 0, costUsd: 0 });
   },
 );
 
