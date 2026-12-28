@@ -1,3 +1,5 @@
+import type { Caller } from '../access/caller.js';
+import { requireDraftOwner } from './matrix.js';
 import { registryPrices } from './registry-prices.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { available } from '../adapters/builds.js';
@@ -87,11 +89,14 @@ export async function buildGrid(
   id: string,
   grid: Grid,
   limits: LimitsInForce,
-  ownerId?: string,
+  caller: Caller,
+  apply: boolean,
 ): Promise<GridAnswer> {
+  const ownerId = apply ? caller.id : undefined;
   if (ownerId) await db.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${id}::uuid FOR UPDATE`;
   const draft = await db.experiment.findUnique({ where: { id, projectId } });
   if (!draft) throw noSuchExperiment();
+  requireDraftOwner(caller, draft.ownerId);
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can use a grid.');
   const base = await db.configVersion.findUnique({
     where: {
