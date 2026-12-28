@@ -5,6 +5,7 @@ import { configVersionListSchema } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
+import PlannedComparisons from './PlannedComparisons.vue';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -113,6 +114,7 @@ const readConfigs = computed(() =>
           </PlannedConfigs>
           <p v-else class="muted">No config chosen.</p>
         </AppCard>
+        <PlannedComparisons :plan="data.plan" :review="data.review" />
         <AppCard title="Hypothesis">
           <p :class="{ muted: !data.plan.hypothesis }">
             {{ data.plan.hypothesis || 'No hypothesis.' }}

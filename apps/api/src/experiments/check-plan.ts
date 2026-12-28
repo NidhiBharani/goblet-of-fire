@@ -21,7 +21,11 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   const taskVersionIds = tasks.map(({ taskVersionId }) => taskVersionId);
   const [storedConfigs, storedTasks] = await Promise.all([
     database.configVersion.findMany({
-      where: { id: { in: configVersionIds }, config: { projectId, archivedAt: null } },
+      where: {
+        id: { in: configVersionIds },
+        ...(plan.matrix ? {} : { modelConfigVersionId: null }),
+        config: { projectId, archivedAt: null },
+      },
       include: { config: true },
     }),
     database.taskVersion.findMany({

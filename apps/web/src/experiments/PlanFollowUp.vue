@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComparisonPair } from '@goblet/api/plan';
 import { followUpAnswerSchema } from '@goblet/api/experiment-options';
 import type { PlannedSize } from '@goblet/api/sample-size';
 import { computed, ref } from 'vue';
@@ -18,6 +19,7 @@ const props = defineProps<{
   projectId: string;
   /** The size of this experiment, with the two pass rates it observed. */
   observed: PlannedSize;
+  comparison: ComparisonPair;
 }>();
 const hasGap = computed(() => props.observed.baselinePassRate !== props.observed.expectedPassRate);
 const {
@@ -35,7 +37,7 @@ function plan() {
   return run(async () => {
     const next = await callApi('POST', props.address + '/follow-up', {
       answer: followUpAnswerSchema,
-      body: { gapPoints: gap.value },
+      body: { gapPoints: gap.value, comparison: props.comparison },
       limitMs: 120000,
     });
     await router.push({

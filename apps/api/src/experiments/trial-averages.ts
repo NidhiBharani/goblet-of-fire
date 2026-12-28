@@ -20,6 +20,7 @@ export async function readTrialAverages(
              EXTRACT(EPOCH FROM (a."endedAt" - a."startedAt")) -
                COALESCE(SUM(m."rateLimitWaitMs"), 0) / 1000.0 AS seconds
       FROM "Trial" t JOIN "Attempt" a ON a."trialId" = t.id
+      JOIN "ConfigVersion" c ON c.id=t."configVersionId" AND c."modelConfigVersionId" IS NULL
       LEFT JOIN "ModelCall" m ON m."attemptId" = a.id AND m.ending <> 'refused_over_budget'
       WHERE NOT t.pilot AND t."projectId" = ${projectId}::uuid AND t.state IN ('graded', 'fault')
       GROUP BY t.id, a.id

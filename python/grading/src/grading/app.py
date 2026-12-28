@@ -90,6 +90,22 @@ def sample_size(request: SampleSizeRequest) -> SampleSizeResult:
 
 @app.post("/statistical-calibration")
 def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationResult:
+    if request.pairs:
+        pairs = {frozenset((pair.reference, pair.config)) for pair in request.pairs}
+        if (
+            request.comparisons != len(request.pairs)
+            or len(pairs) != len(request.pairs)
+            or any(len(pair) != 2 for pair in pairs)
+        ):
+            raise RequestValidationError(
+                [
+                    dict(
+                        loc=("body", "pairs"),
+                        msg="Give one distinct pair per comparison.",
+                        type="pairs",
+                    )
+                ]
+            )
     # In a process of its own, for as long as it takes. A pattern check counts the processor time of
     # its whole process, so beside this work it would be stopped long before its time is up.
     with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as process:

@@ -19,6 +19,7 @@ import PlanTasks from './PlanTasks.vue';
 import PresetCard from './PresetCard.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
 import SampleSizeCard from './SampleSizeCard.vue';
+import PlannedComparisons from './PlannedComparisons.vue';
 import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
 
@@ -94,6 +95,7 @@ function pricedModels(
               </button>
             </template>
           </PlanConfigs>
+          <PlannedComparisons :plan="draft.plan" :review="review" />
           <AppCard title="Name and hypothesis">
             <FormField v-slot="{ field }" label="Name">
               <input

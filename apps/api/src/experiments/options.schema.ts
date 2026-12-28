@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { configSettingsSchema } from '../configs/config.schema.js';
+import { matrixRequestSchema } from './matrix.schema.js';
 import { estimateSchema } from './estimate.js';
 
 const id = z.guid().toLowerCase();
@@ -30,7 +31,7 @@ export const gridAnswerSchema = z.object({
 export type GridAnswer = z.infer<typeof gridAnswerSchema>;
 
 import { experimentStateSchema } from './experiment.schema.js';
-import { spendingCapSchema } from './plan.js';
+import { comparisonPairSchema, spendingCapSchema } from './plan.js';
 const completed = { finished: z.number(), total: z.number() };
 export const experimentProgressSchema = z.object({
   state: experimentStateSchema,
@@ -62,7 +63,10 @@ export const projectBudgetSchema = z.object({
 });
 export type Budget = z.infer<typeof projectBudgetSchema>;
 
-export const followUpSchema = z.strictObject({ gapPoints: z.number().positive().max(100) });
+export const followUpSchema = z.strictObject({
+  gapPoints: z.number().positive().max(100),
+  comparison: comparisonPairSchema.optional(),
+});
 export type FollowUp = z.infer<typeof followUpSchema>;
 export const followUpAnswerSchema = z.object({
   id,
@@ -76,13 +80,16 @@ import { planSchema } from './plan.js';
 export const newSetupSchema = z.strictObject({
   name: typedText.pipe(z.string().min(1).max(120)),
   experimentId: id,
+  includeMatrix: z.boolean().optional(),
 });
 export type NewSetup = z.infer<typeof newSetupSchema>;
 export const storedSetupSchema = z.object({
   id,
   name: z.string(),
   ownerId: id,
-  plan: planSchema.omit({ hypothesis: true }),
+  plan: planSchema
+    .omit({ hypothesis: true, matrix: true })
+    .extend({ matrixRequest: matrixRequestSchema.optional() }),
 });
 export const setupSchema = storedSetupSchema.extend({
   plan: storedSetupSchema.shape.plan.omit({ sourceProfiles: true }).strip(),

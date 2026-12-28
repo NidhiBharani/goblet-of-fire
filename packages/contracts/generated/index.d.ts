@@ -1509,7 +1509,13 @@ export interface StatisticalCalibrationRequest {
    */
   trials: number;
   /**
-   * The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.
+   * The ordered planned pairs. The first candidate has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct candidates.
+   *
+   * @maxItems 100
+   */
+  pairs?: CalibrationPair[];
+  /**
+   * The number of planned comparisons in the correction.
    */
   comparisons: number;
   /**
@@ -1535,6 +1541,10 @@ export interface StatisticalCalibrationRequest {
    * Where the random numbers start. The same request with the same seed gives the same result.
    */
   seed: number;
+}
+export interface CalibrationPair {
+  reference: string;
+  config: string;
 }
 /**
  * The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.
@@ -1968,6 +1978,9 @@ export declare function parseSampleSizeApproximation(value: unknown): SampleSize
 export declare function isSampleSizeMethod(value: unknown): value is SampleSizeMethod;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseSampleSizeMethod(value: unknown): SampleSizeMethod;
+export declare function isCalibrationPair(value: unknown): value is CalibrationPair;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseCalibrationPair(value: unknown): CalibrationPair;
 export declare function isStatisticalCalibrationRequest(value: unknown): value is StatisticalCalibrationRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseStatisticalCalibrationRequest(value: unknown): StatisticalCalibrationRequest;

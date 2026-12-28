@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
+import { describeComparison } from '@goblet/api/plan-review';
+import ComparisonAxis from '../experiments/ComparisonAxis.vue';
 import { computed } from 'vue';
 import type { PlanLabels } from '../experiments/plan-labels';
 import {
@@ -33,7 +35,9 @@ const revised = computed(() => {
 const comparisons = computed(() =>
   (props.report.comparison?.comparisons ?? []).map((outcome) => {
     const main = outcome.main_tasks;
-    const { baselineId } = props.report.setup;
+    const baselineId = outcome.reference;
+    const reference = props.report.configs.find((c) => c.versionId === outcome.reference);
+    const config = props.report.configs.find((c) => c.versionId === outcome.config);
     const side = (id: string | null, rate: number, trials: { failed: number; scored: number }) => ({
       id: id ?? '',
       rate: showPercent(rate),
@@ -41,6 +45,14 @@ const comparisons = computed(() =>
     });
     return {
       ...outcome,
+      title:
+        props.labels.name(outcome.config) +
+        ' against ' +
+        props.labels.inSentence(outcome.reference),
+      axis: reference && config ? describeComparison(reference, config) : undefined,
+      revision: revised.value.find(
+        (r) => r.reference === outcome.reference && r.config === outcome.config,
+      ),
       main,
       tone: verdictTones[outcome.verdict],
       pair: { main: 'true', pair: [baselineId, outcome.config].join(','), 'counts-as': 'scored' },
@@ -63,19 +75,18 @@ const comparisons = computed(() =>
     <div v-else class="rows">
       <section
         v-for="c in comparisons"
-        :key="c.config"
+        :key="c.pair.pair"
         class="stack"
         :class="c.tone"
-        :aria-label="labels.name(c.config) + ' against the baseline'"
+        :aria-label="c.title"
       >
-        <h3>
-          {{ labels.name(c.config) }} against the baseline <VerdictBadge :verdict="c.verdict" />
-        </h3>
+        <h3>{{ c.title }} <VerdictBadge :verdict="c.verdict" /></h3>
         <p v-if="revised.length" class="muted">Original figures and verdict · Score version 1</p>
-        <p v-for="revision in revised.filter((r) => r.config === c.config)" :key="revision.config">
-          Revised verdict <VerdictBadge :verdict="revision.verdict" />
-          <template v-if="revision.main_tasks"
-            >{{ showPoints(revision.main_tasks.points) }} points</template
+        <ComparisonAxis v-if="c.axis" :comparison="c.axis" />
+        <p v-if="c.revision">
+          Revised verdict <VerdictBadge :verdict="c.revision.verdict" />
+          <template v-if="c.revision.main_tasks"
+            >{{ showPoints(c.revision.main_tasks.points) }} points</template
           >
         </p>
         <AppNote v-for="rule in c.stopped_by" :key="JSON.stringify(rule)">
@@ -133,7 +144,10 @@ const comparisons = computed(() =>
             :high="100 * c.main.interval.high"
             :value="c.main.points"
             :tone="c.tone"
-            :axis="{ below: 'Worse than the baseline', above: 'Better than the baseline' }"
+            :axis="{
+              below: 'Worse than ' + labels.inSentence(c.reference),
+              above: 'Better than ' + labels.inSentence(c.reference),
+            }"
           />
         </template>
         <p v-if="c.verdict === 'inconclusive'">
