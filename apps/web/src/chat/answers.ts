@@ -37,10 +37,18 @@ export const chatOptions = z.object({
   harnessBuilds: named.extend({ version: z.string(), reason }).array(),
   models: named.extend({ reason }).array(),
   pairs: z.object({ ...pair, reason, options: z.record(z.string(), option) }).array(),
-  deployments: named.extend({ configVersionId: id.nullable(), enabled: z.boolean() }).array(),
+  deployments: named
+    .extend({
+      configVersionId: id.nullable(),
+      enabled: z.boolean(),
+      profileVersionId: id.nullable(),
+      unresolved: z.boolean(),
+    })
+    .array(),
 });
 export type Choices = z.infer<typeof chatOptions>;
 const config = z.object({
+  profileVersionId: id.nullable(),
   name: z.string(),
   version: z.number().nullable(),
   harness: z.string(),

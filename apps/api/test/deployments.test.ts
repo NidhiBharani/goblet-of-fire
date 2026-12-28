@@ -325,6 +325,8 @@ test('Chat choices include paused deployments and omit API access and management
     id: deploymentId,
     name: 'Visible',
     configVersionId,
+    profileVersionId: null,
+    unresolved: false,
     enabled: false,
   });
   expect(options.deployments.some((d) => d.id === api)).toBe(false);
