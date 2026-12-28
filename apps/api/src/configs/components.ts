@@ -1,9 +1,8 @@
 import { checkHarness, checkModel } from './component-support.js';
-import { inProject, newest } from '../profiles/versions.js';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { inProject, newest, versionFields } from '../profiles/versions.js';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { sameRealModel } from '../models/versions.js';
 import { available } from '../adapters/builds.js';
-import { contentHash } from '../content-hash.js';
 import type { ModelEntry, Prisma } from '../generated/prisma/client.js';
 import {
   harnessSettingsSchema,
@@ -99,32 +98,62 @@ function describeHarness(row: HarnessRow): HarnessConfigVersion {
   };
 }
 
-function versionFields(
-  content: object,
+type ComponentInput =
+  | NewModelConfig
+  | NewHarnessConfig
+  | ((ModelConfigChange | HarnessConfigChange) & { configId: string });
+
+/** Lock the config while assigning the next number. The editor's source can predate the
+ * last version they saw, but must belong to this same config. */
+async function nextVersion(
+  tx: Tx,
+  projectId: string,
   actorId: string,
-  reason: string,
-  previous?: { id: string; number: number },
-  baseVersionId?: string,
-  basedOnVersionId?: string,
+  input: ComponentInput,
+  content: object,
 ) {
-  if (baseVersionId && previous?.id !== baseVersionId)
-    throw new ConflictException('Reload the latest version before saving.');
-  return {
-    number: (previous?.number ?? 0) + 1,
-    note: reason,
-    savedById: actorId,
-    startedFromId: basedOnVersionId ?? previous?.id ?? null,
-    contentHash: contentHash(content),
+  const model = 'modelEntryVersionId' in input;
+  if (!('configId' in input)) {
+    const data = { name: input.name, projectId, ownerId: actorId, createdById: actorId };
+    const config = model
+      ? await tx.modelConfig.create({ data })
+      : await tx.harnessConfig.create({ data });
+    return { configId: config.id, ...versionFields(content, input.reason, actorId) };
+  }
+  const { configId, baseVersionId, basedOnVersionId = baseVersionId } = input;
+  const query = {
+    where: { ...inProject(projectId, configId), archivedAt: null },
+    include: { versions: newest },
   };
+  if (model)
+    await tx.$executeRaw`SELECT 1 FROM "ModelConfig" WHERE id=${configId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
+  else
+    await tx.$executeRaw`SELECT 1 FROM "HarnessConfig" WHERE id=${configId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
+  const existing = model
+    ? await tx.modelConfig.findUnique(query)
+    : await tx.harnessConfig.findUnique(query);
+  if (!existing) throw new NotFoundException();
+  const fields = versionFields(content, input.reason, actorId, existing.versions[0], {
+    seenVersionId: baseVersionId,
+    basedOnVersionId,
+  });
+  if (basedOnVersionId !== baseVersionId) {
+    const source = { where: { configId, id: basedOnVersionId }, select: { id: true } };
+    const origin = model
+      ? await tx.modelConfigVersion.findUnique(source)
+      : await tx.harnessConfigVersion.findUnique(source);
+    if (!origin) throw new BadRequestException('Choose a starting version of this config.');
+  }
+  return { configId, ...fields };
 }
 
 export async function createModelConfig(
   tx: Tx,
   projectId: string,
   actorId: string,
-  input: NewModelConfig | (ModelConfigChange & { configId: string; basedOnVersionId?: string }),
+  input: NewModelConfig | (ModelConfigChange & { configId: string }),
 ) {
-  const { modelEntryVersionId, reason } = input;
+  const { modelEntryVersionId } = input;
   const settings = modelSettingsSchema.parse({
     temperature: null,
     thinkingEffort: null,
@@ -133,39 +162,10 @@ export async function createModelConfig(
   });
   await checkModel(tx, modelEntryVersionId, settings);
   const content = { modelEntryVersionId, settings };
-  let configId: string;
-  let previous;
-  if ('configId' in input) {
-    configId = input.configId;
-    const where = inProject(projectId, configId);
-    await tx.$executeRaw`SELECT 1 FROM "ModelConfig" WHERE id=${configId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
-    const existing = await tx.modelConfig.findUnique({
-      where: { ...where, archivedAt: null },
-      include: { versions: newest },
-    });
-    if (!existing) throw new NotFoundException();
-    previous = existing.versions[0];
-  } else {
-    configId = (
-      await tx.modelConfig.create({
-        data: { name: input.name, projectId, ownerId: actorId, createdById: actorId },
-      })
-    ).id;
-  }
+  const fields = await nextVersion(tx, projectId, actorId, input, content);
   return describeModel(
     await tx.modelConfigVersion.create({
-      data: {
-        configId,
-        ...content,
-        ...versionFields(
-          content,
-          actorId,
-          reason,
-          previous,
-          'baseVersionId' in input ? input.baseVersionId : undefined,
-          'basedOnVersionId' in input ? input.basedOnVersionId : undefined,
-        ),
-      },
+      data: { ...content, ...fields },
       include: withModel,
     }),
   );
@@ -175,9 +175,9 @@ export async function createHarnessConfig(
   tx: Tx,
   projectId: string,
   actorId: string,
-  input: NewHarnessConfig | (HarnessConfigChange & { configId: string; basedOnVersionId?: string }),
+  input: NewHarnessConfig | (HarnessConfigChange & { configId: string }),
 ) {
-  const { harnessBuildId, reason } = input;
+  const { harnessBuildId } = input;
   const settings = harnessSettingsSchema.parse({
     stepBudget: 30,
     tokenBudget: 200000,
@@ -191,39 +191,10 @@ export async function createHarnessConfig(
   });
   await checkHarness(tx, projectId, harnessBuildId, settings);
   const content = { harnessBuildId, settings };
-  let configId: string;
-  let previous;
-  if ('configId' in input) {
-    configId = input.configId;
-    const where = inProject(projectId, configId);
-    await tx.$executeRaw`SELECT 1 FROM "HarnessConfig" WHERE id=${configId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
-    const existing = await tx.harnessConfig.findUnique({
-      where: { ...where, archivedAt: null },
-      include: { versions: newest },
-    });
-    if (!existing) throw new NotFoundException();
-    previous = existing.versions[0];
-  } else {
-    configId = (
-      await tx.harnessConfig.create({
-        data: { name: input.name, projectId, ownerId: actorId, createdById: actorId },
-      })
-    ).id;
-  }
+  const fields = await nextVersion(tx, projectId, actorId, input, content);
   return describeHarness(
     await tx.harnessConfigVersion.create({
-      data: {
-        configId,
-        ...content,
-        ...versionFields(
-          content,
-          actorId,
-          reason,
-          previous,
-          'baseVersionId' in input ? input.baseVersionId : undefined,
-          'basedOnVersionId' in input ? input.basedOnVersionId : undefined,
-        ),
-      },
+      data: { ...content, ...fields },
       include: withBuild,
     }),
   );
