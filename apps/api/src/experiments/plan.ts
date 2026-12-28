@@ -178,8 +178,10 @@ export const planSchema = z.strictObject({
     }),
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
-  /** By model entry id. An absent price is unknown, even for a model used more than once. */
-  prices: z.record(versionId, priceSchema).default({}),
+  /** Keyed by model entry version, or entry for a shared rate. Manual prices omit catalog. */
+  prices: z
+    .record(versionId, priceSchema.extend({ catalog: z.literal(true).optional() }))
+    .default({}),
   inspection: inspectionSchema.prefault({}),
   execution: executionSchema.prefault({}),
   analysis: analysisSchema.prefault({}),

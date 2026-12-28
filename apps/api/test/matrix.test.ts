@@ -619,3 +619,60 @@ test('a lower limit cannot silently double the repetitions of one effective conf
     await make(path, limits);
   }
 });
+
+test('catalog pins quote independently, including an unpriced pin and a private price', async () => {
+  const { modelEntryId, request } = await choices();
+  const path = '/api/model-entries/' + modelEntryId;
+  const original = modelSchema.parse(await read(path)).currentVersion;
+  const set = async (content: typeof original.content) => {
+    await make(path + '/versions', {
+      baseVersionId: modelSchema.parse(await read(path)).currentVersion.id,
+      content,
+      reason: 'Test catalog pins',
+    });
+    return modelSchema.parse(await read(path)).currentVersion.id;
+  };
+  const model = async (rate: number) => {
+    const version = await set({
+      ...original.content,
+      inputPricePerMillion: rate,
+      outputPricePerMillion: 5,
+      priceDate: '2026-12-01',
+    });
+    return z.object({ versionId: z.guid() }).parse(
+      await make(sample + '/model-configs', {
+        name: 'Price ' + String(rate),
+        modelEntryVersionId: version,
+        reason: 'Pin a price',
+      }),
+    ).versionId;
+  };
+  try {
+    const first = await model(1);
+    const second = await model(3);
+    const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+      main: ['Order total'],
+      compared: [],
+      execution: { spendingCap: { unit: 'usd', amount: 1 } },
+    });
+    const selection = {
+      ...request,
+      modelConfigVersionIds: [first, second, ...request.modelConfigVersionIds],
+    };
+    const preview = matrixAnswerSchema.parse(await make(address + '/matrix/preview', selection));
+    expect(preview.estimate.configs.map((c) => c.costUsd)).toEqual([0.1, 0.2, null]);
+    const applied = matrixAnswerSchema.parse(await make(address + '/matrix', selection));
+    const { plan, name, review, estimate } = await readExperiment(admin, address);
+    expect(estimate).toEqual(applied.estimate);
+    expect(review.ready).toBe(false);
+    expect((await admin.call('POST', address + '/start', {})).status).toBe(409);
+    plan.prices[original.id] = { inputUsdPerMillion: 2, outputUsdPerMillion: 5 };
+    await call('PUT', address, { name, plan });
+    expect(await make(address + '/start', {})).toMatchObject({
+      review: { ready: true },
+      estimate: { configs: [{ costUsd: 0.1 }, { costUsd: 0.2 }, { costUsd: 0.15 }] },
+    });
+  } finally {
+    await set(original.content);
+  }
+});

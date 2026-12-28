@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Estimate } from '@goblet/api/estimate';
+import { priceFor, type Estimate } from '@goblet/api/estimate';
 import type { Budget } from '@goblet/api/experiment-options';
 import type { Plan } from '@goblet/api/plan';
 import { sayUsd } from '@goblet/api/plan-settings';
@@ -26,7 +26,7 @@ const rounded = (value: number, digits = 0) =>
 /** One line for each config: its trials, what one uses, and what that comes to. */
 const sums = computed(() =>
   props.estimate.configs.map((one) => {
-    const price = props.plan.prices[one.modelEntryId];
+    const price = priceFor(props.plan.prices, one);
     const { inputTokens, outputTokens } = one.averages;
     const use =
       price && one.costUsd !== null

@@ -16,7 +16,7 @@ export async function readConfigVersions(
 ): Promise<ConfigVersionAnswer[]> {
   const versions = await database.configVersion.findMany({
     where,
-    include: versionParts,
+    include: { ...versionParts, modelEntryVersion: { select: { number: true } } },
     orderBy: [{ config: { createdAt: 'asc' } }, { configId: 'asc' }, { number: 'desc' }],
   });
   return versions.map((version) => {
@@ -32,6 +32,7 @@ export async function readConfigVersions(
             modelConfigVersionId: version.modelConfigVersionId,
             harnessConfigVersionId: version.harnessConfigVersionId,
             modelEntryVersionId: version.modelEntryVersionId,
+            modelEntryNumber: version.modelEntryVersion?.number,
             harnessSettings: harnessSettingsSchema.parse(version.harnessSettings),
           }
         : {}),

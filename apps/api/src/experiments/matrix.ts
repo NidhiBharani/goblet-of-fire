@@ -155,7 +155,6 @@ export async function selectMatrix(
   plan.compared = [];
   plan.presets = [];
   plan.matrix = matrix;
-  plan.prices = await registryPrices(db, plan.prices);
   for (const cell of first ? [first, ...included.filter((c) => c !== first)] : []) {
     const { resolved } = cell;
     if (!resolved) continue;
@@ -170,7 +169,11 @@ export async function selectMatrix(
       ? (await materializeConfig(db, projectId, ownerId, resolved)).id
       : cell.key;
     cell.configVersionId = versionId;
-    versions.push({ versionId, modelEntryId: resolved.modelEntryId });
+    versions.push({
+      versionId,
+      modelEntryId: resolved.modelEntryId,
+      modelEntryVersionId: resolved.modelEntryVersionId,
+    });
     if (cell === first) plan.baselineId = versionId;
     else
       plan.compared.push({
@@ -188,6 +191,11 @@ export async function selectMatrix(
       );
     plan.comparisons.push(pair);
   }
+  plan.prices = await registryPrices(
+    db,
+    plan.prices,
+    versions.map((v) => v.modelEntryVersionId),
+  );
   return { versions, matrix };
 }
 

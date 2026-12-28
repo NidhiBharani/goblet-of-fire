@@ -169,6 +169,7 @@ export const configVersionSchema = configSummarySchema.extend({
   modelConfigVersionId: id.nullish(),
   harnessConfigVersionId: id.nullish(),
   modelEntryVersionId: id.nullish(),
+  modelEntryNumber: z.int().optional(),
   harnessSettings: harnessSettingsSchema.nullish(),
   /** Why the version was made. */
   note: z.string(),

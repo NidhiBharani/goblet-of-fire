@@ -1,4 +1,4 @@
-import { rubricCalls } from './estimate.js';
+import { priceFor, rubricCalls } from './estimate.js';
 import { z } from 'zod';
 import {
   comparableParts,
@@ -151,7 +151,7 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   });
   const missing = plan.compared.filter((c) => !available.has(c.configVersionId));
   const unknown = parts.configVersions
-    .filter((version) => selected.has(version.versionId) && !plan.prices[version.modelEntryId])
+    .filter((version) => selected.has(version.versionId) && !priceFor(plan.prices, version))
     .map((version) => version.model);
   const judgeId = plan.analysis.judgeModelEntryId ?? parts.defaultJudgeId;
   if (judgeId && rubricCalls(plan, parts) && !plan.prices[judgeId])
