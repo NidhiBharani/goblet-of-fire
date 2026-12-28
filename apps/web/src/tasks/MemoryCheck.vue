@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { configListSchema } from '@goblet/api/config';
+import PairPicker from '../configs/PairPicker.vue';
+import type { ConfigPair } from '@goblet/api/config';
 import { ref, watch } from 'vue';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormField from '../ui/FormField.vue';
 import { counted } from '../ui/words';
 import { cost, estimateSchema } from './judges';
 
@@ -14,29 +13,25 @@ import { cost, estimateSchema } from './judges';
 const props = defineProps<{
   /** The task version. */
   path: string;
-  configsPath: string;
+  base: string;
   /** Some of its pilot trials have no result yet. */
   running: boolean;
 }>();
 const emit = defineEmits<{ started: [] }>();
-const {
-  data: configs,
-  failure: configError,
-  retry,
-} = useAnswer(() => props.configsPath, configListSchema);
+
 const estimateAnswer = estimateSchema
   .omit({ modelEntryId: true })
   .extend({ estimateId: z.string(), count: z.number() });
 const estimate = ref<z.infer<typeof estimateAnswer>>();
-const configVersionId = ref('');
-watch(configVersionId, () => {
+const pair = ref<ConfigPair>();
+watch(pair, () => {
   estimate.value = undefined;
 });
 const { run, busy, failure } = useAction();
 function next() {
   return run(async () => {
     const url = props.path + '/validation/memory-required';
-    const body = { configVersionId: configVersionId.value };
+    const body = { ...pair.value };
     if (!estimate.value) {
       estimate.value = await callApi('POST', url + '/estimate', { answer: estimateAnswer, body });
       return;
@@ -59,23 +54,12 @@ function next() {
     Pilot trials with memory off show whether the task tests memory. If one passes, it does not.
     They never count in an experiment.
   </p>
-  <FormField v-slot="{ field }" label="Memory check config" class="config">
-    <select v-bind="field" v-model="configVersionId" :disabled="busy || running">
-      <option value="">Choose config</option>
-      <option v-for="c in configs" :key="c.versionId" :value="c.versionId">
-        {{ c.name }}, version {{ c.number }}
-      </option>
-    </select>
-  </FormField>
+  <div class="fields">
+    <PairPicker v-model="pair" :base prefix="Memory check" :disabled="busy || running" />
+  </div>
   <p v-if="estimate">{{ counted(estimate.count, 'trial') }}, {{ cost(estimate) }}.</p>
-  <button class="button" :disabled="busy || running || !configVersionId" @click="next">
+  <button class="button" :disabled="busy || running || !pair" @click="next">
     {{ estimate ? 'Start memory check' : 'Estimate memory check cost' }}
   </button>
-  <ErrorNote v-if="failure || configError" :retry>{{ failure || configError }}</ErrorNote>
+  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
 </template>
-
-<style scoped>
-.config {
-  max-width: 420px;
-}
-</style>

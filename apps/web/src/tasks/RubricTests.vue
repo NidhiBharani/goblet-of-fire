@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { z } from 'zod';
-import { configListSchema } from '@goblet/api/config';
+import PairPicker from '../configs/PairPicker.vue';
+import type { ConfigPair } from '@goblet/api/config';
 import type { TaskVersionAnswer } from '@goblet/api/task';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
@@ -15,7 +16,7 @@ import FileButton from '../ui/FileButton.vue';
 import FormField from '../ui/FormField.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
-import { configVersionName, counted } from '../ui/words';
+import { counted } from '../ui/words';
 import { estimateSchema, cost, pending } from './judges';
 import { workState } from './states';
 import StateTag from './StateTag.vue';
@@ -47,11 +48,7 @@ const {
     ? 2000
     : false,
 );
-const {
-  data: configs,
-  failure: configError,
-  retry: retryConfigs,
-} = useAnswer(() => props.base + '/configs', configListSchema);
+
 const tests = z.array(
   z.object({
     state: z.string(),
@@ -91,9 +88,9 @@ const pilotEstimate = z.object({
 const estimate = estimateSchema.extend({ estimateId: z.string(), judgeCalibrated: z.boolean() });
 const pilot = ref<z.infer<typeof pilotEstimate>>(),
   price = ref<z.infer<typeof estimate>>();
-const configVersionId = ref(''),
+const pair = ref<ConfigPair>(),
   count = ref(1);
-watch([configVersionId, count], () => {
+watch([pair, count], () => {
   pilot.value = undefined;
 });
 function add(input: File[] | string, isGood: boolean) {
@@ -110,7 +107,7 @@ function add(input: File[] | string, isGood: boolean) {
 function collect() {
   return run(async () => {
     const url = version() + '/pilot-trials';
-    const body = { count: count.value, configVersionId: configVersionId.value };
+    const body = { count: count.value, ...pair.value };
     if (!pilot.value) {
       pilot.value = await callApi('POST', url + '/estimate', { answer: pilotEstimate, body });
       return;
@@ -168,14 +165,7 @@ function test() {
 
     <h3>Collect from a pilot run</h3>
     <div class="fields">
-      <FormField v-slot="{ field }" label="Pilot config">
-        <select v-bind="field" v-model="configVersionId" :disabled="busy">
-          <option value="">Choose config</option>
-          <option v-for="c in configs" :key="c.versionId" :value="c.versionId">
-            {{ configVersionName(c) }}
-          </option>
-        </select>
-      </FormField>
+      <PairPicker v-model="pair" :base prefix="Pilot" :disabled="busy" />
       <FormField v-slot="{ field }" label="Trials">
         <input
           v-bind="field"
@@ -191,7 +181,7 @@ function test() {
       {{ counted(pilot.count, 'trial') }},
       {{ pilot.costUsd === null ? 'cost unknown' : showCost(pilot.costUsd) }}.
     </p>
-    <button class="button" :disabled="busy || !configVersionId" @click="collect">
+    <button class="button" :disabled="busy || !pair" @click="collect">
       {{ pilot ? 'Start pilot run' : 'Estimate pilot cost' }}
     </button>
     <p class="muted">Pilot trials never count in an experiment.</p>
@@ -233,11 +223,9 @@ function test() {
     >
       {{ price ? 'Test rubric' : 'Estimate rubric test cost' }}
     </button>
-    <ErrorNote
-      v-if="failure || readError || configError || testError"
-      :retry="[retry, retryConfigs, retryJobs]"
-      >{{ failure || readError || configError || testError }}</ErrorNote
-    >
+    <ErrorNote v-if="failure || readError || testError" :retry="[retry, retryJobs]">{{
+      failure || readError || testError
+    }}</ErrorNote>
   </AppCard>
 </template>
 

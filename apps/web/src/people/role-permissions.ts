@@ -13,9 +13,9 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
   {
     name: 'Building',
     permissions: {
-      'profile.edit': 'Create and change agent profiles, skills and seed memory',
-      'config.edit': 'Create and change configs',
-      'config.view': 'See profiles, configs and their versions',
+      'profile.edit': 'Create and change skills and seed memory',
+      'config.edit': 'Create and change model and harness configs',
+      'config.view': 'See model and harness configs, skills, seed memory and their versions',
       'task.edit': 'Import, create and change tasks',
       'task.publish': 'Publish a new version of a task set',
       'task.view': 'See tasks and task sets, without the answers',
@@ -59,7 +59,7 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
     name: 'Removing',
     permissions: {
       'item.archive':
-        'Archive or restore profiles, configs, tasks, task sets, rubrics and experiments',
+        'Archive or restore model and harness configs, skills, seed memory, tasks, task sets, rubrics and experiments',
     },
   },
 ];
