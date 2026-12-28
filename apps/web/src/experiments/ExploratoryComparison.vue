@@ -83,6 +83,7 @@ const main = computed(() => outcome.value?.main_tasks);
       />
     </section>
     <TaskChanges
+      exploratory
       :project-id="projectId"
       :address="address"
       :baseline="data.baselineId"

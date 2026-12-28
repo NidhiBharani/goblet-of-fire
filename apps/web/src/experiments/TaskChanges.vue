@@ -21,6 +21,7 @@ import PairPlot from '../ui/charts/PairPlot.vue';
 import PassPips from '../ui/charts/PassPips.vue';
 import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
+import TaskFigures from './TaskFigures.vue';
 import TrialsLink from './TrialsLink.vue';
 import { showPercent, showPoints } from './verdict-words';
 
@@ -31,6 +32,7 @@ const props = defineProps<{
   outcome: ComparisonOutcome;
   labels: PlanLabels;
   leavesOut: boolean;
+  exploratory?: boolean;
 }>();
 const route = useRoute();
 const project = useProject();
@@ -50,7 +52,7 @@ function compare(task: string) {
       await router.push({
         name: 'trial-comparison',
         params: { projectId: props.projectId },
-        query: { ...pair },
+        query: { ...route.query, ...pair },
       });
   });
 }
@@ -84,6 +86,7 @@ const rows = computed(() => {
       name: task?.name ?? row.task,
       main: row.main,
       configs,
+      evidence: props.exploratory ? configs : (task?.configs ?? []),
       change: 'difference' in row ? row : undefined,
       counts: [row.baseline, row.config],
     };
@@ -254,6 +257,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
             </tr>
             <tr v-if="route.query.task === row.id">
               <td colspan="5" class="detail">
+                <TaskFigures :name="row.name" :configs="row.evidence" :leaves-out :labels />
                 <table :aria-label="'Trials of ' + row.name">
                   <thead>
                     <tr>
@@ -264,7 +268,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                       <th scope="col">Attempts</th>
                     </tr>
                   </thead>
-                  <tbody v-for="side in row.configs" :key="side.configVersionId">
+                  <tbody v-for="side in row.evidence" :key="side.configVersionId">
                     <tr v-for="trial in side.trials" :key="trial.id">
                       <th scope="row">
                         <ConfigName
@@ -278,7 +282,13 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                           :to="{
                             name: 'trial',
                             params: { projectId, trialId: trial.id },
-                            query: route.query,
+                            query: {
+                              ...route.query,
+                              config:
+                                exploratory || side.configVersionId === baseline
+                                  ? route.query.config
+                                  : side.configVersionId,
+                            },
                           }"
                           >{{ project?.demo ? 'Demo · ' : '' }}Trial {{ trial.index }}</RouterLink
                         >

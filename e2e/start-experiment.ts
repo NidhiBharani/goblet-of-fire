@@ -24,6 +24,7 @@ export async function startExperiment(
     other = [],
     draft = false,
     secondBuild = false,
+    compareProfiles = false,
     comparedName,
     tokenCap = 1_000_000,
     scripts = false,
@@ -35,6 +36,7 @@ export async function startExperiment(
     other?: string[];
     draft?: boolean;
     secondBuild?: boolean;
+    compareProfiles?: boolean;
     comparedName?: string;
     tokenCap?: number;
     scripts?: boolean;
@@ -62,11 +64,44 @@ export async function startExperiment(
     return found;
   };
 
+  if (compareProfiles) {
+    const [house] = await find('configs', ['House config']);
+    if (!house) throw new Error('Missing House config');
+    const version = await call('GET', 'config-versions/' + house.versionId);
+    if (
+      !version ||
+      typeof version !== 'object' ||
+      !('settings' in version) ||
+      !version.settings ||
+      typeof version.settings !== 'object' ||
+      !('harnessBuildId' in version) ||
+      !('modelEntryId' in version)
+    )
+      throw new Error('Missing settings');
+    for (const profile of await find('profiles', ['Focused business', 'File analysis'])) {
+      await call('POST', 'configs', {
+        name: profile.name + ' setup',
+        reason: 'Compare profiles',
+        harnessBuildId: version.harnessBuildId,
+        modelEntryId: version.modelEntryId,
+        settings: {
+          ...version.settings,
+          profiles: { mode: 'named', profileVersionId: profile.versionId },
+        },
+      });
+    }
+    comparedName = 'Focused business setup';
+  }
   const [baselineId = '', comparedId = ''] = [
     ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
     ...(await find('configs', [comparedName ?? (scripts ? 'Script comparison' : 'Second model')])),
   ].map(({ versionId }) => versionId);
   const compared = [{ configVersionId: comparedId, label: comparedName ?? 'Qwen' }];
+  if (compareProfiles) {
+    const [file] = await find('configs', ['File analysis setup']);
+    if (!file) throw new Error('Missing file config');
+    compared.push({ configVersionId: file.versionId, label: file.name });
+  }
   if (secondBuild) {
     const [build] = await find('configs', ['Second build']);
     if (!build) throw new Error('Missing build');
@@ -105,7 +140,9 @@ export async function startExperiment(
     plan: {
       baselineId,
       compared,
-      hypothesis: 'The second model passes more often.',
+      hypothesis: compareProfiles
+        ? 'The profile changes the pass rate.'
+        : 'The second model passes more often.',
       taskSetVersionId,
       tasks: tasks.map(({ versionId, name }) => ({
         taskVersionId: versionId,

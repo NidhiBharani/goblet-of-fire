@@ -134,7 +134,13 @@ const context = computed(() => {
             :to="{
               name: 'experiment-results',
               params: { projectId, experimentId: trial.run.experiment.id },
-              query: { ...$route.query, scoreVersion: undefined, scoring: undefined },
+              query: {
+                ...route.query,
+                task: route.query.task ?? trial.task.versionId,
+                config: route.query.config ?? trial.config.versionId,
+                scoreVersion: undefined,
+                scoring: undefined,
+              },
             }"
             >{{ trial.run.experiment.name }}</RouterLink
           >

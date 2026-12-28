@@ -137,10 +137,9 @@ export async function readTrials(
   });
   // The last attempt of a trial replaces the ones before it.
   const lastOf = new Map(attempts.map((attempt) => [attempt.trialId, attempt]));
-  const figures = await attemptFigures(database, experimentId);
-  const modelMs = await readModelTime(database, ofExperiment);
-  const toolMs = await readToolTime(
+  const usage = await readAttemptUsage(
     database,
+    experimentId,
     [...lastOf.values()].map(({ id }) => id),
   );
 
@@ -149,15 +148,12 @@ export async function readTrials(
     if (cancelled(trial.state)) continue;
     const last = lastOf.get(trial.id);
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
-    const { usd, tokens } = figures.get(last.id) ?? { usd: 0, tokens: 0 };
     const key = keyOf(trial);
     const result = effectiveResult(last.ending, trial.scores[0], trial.diagnoses[0]) ?? last.ending;
     effective?.set(trial.id, result);
     const row = {
       result: countsAs(result),
-      cost_usd: usd,
-      duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
-      tokens,
+      ...usage(last.id),
     };
     byId?.set(trial.id, row);
     byConfigAndTask.set(key, [...(byConfigAndTask.get(key) ?? []), row]);
@@ -186,6 +182,23 @@ export function countsAs(result: TrialResult): ComparedTrial['result'] {
     case 'failed_model_refused':
       return 'failed';
   }
+}
+
+export type AttemptUsage = Omit<ComparedTrial, 'result'>;
+
+/** The same locked prices and model/tool time back the comparison and the per-task evidence. */
+export async function readAttemptUsage(
+  database: Prisma.TransactionClient,
+  experimentId: string,
+  attemptIds: string[],
+) {
+  const figures = await attemptFigures(database, experimentId);
+  const modelMs = await readModelTime(database, { trial: { run: { experimentId } } });
+  const toolMs = await readToolTime(database, attemptIds);
+  return (id: string): AttemptUsage => {
+    const { usd, tokens } = figures.get(id) ?? { usd: 0, tokens: 0 };
+    return { cost_usd: usd, duration_ms: (modelMs.get(id) ?? 0) + (toolMs.get(id) ?? 0), tokens };
+  };
 }
 
 /** How long the model calls of each attempt took, without their waits on a rate limit. */
