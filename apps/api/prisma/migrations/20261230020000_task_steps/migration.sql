@@ -30,4 +30,3 @@ CREATE TABLE "TaskStep" (
 
 -- AddForeignKey
 ALTER TABLE "TaskStep" ADD CONSTRAINT "TaskStep_taskVersionId_fkey" FOREIGN KEY ("taskVersionId") REFERENCES "TaskVersion"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
