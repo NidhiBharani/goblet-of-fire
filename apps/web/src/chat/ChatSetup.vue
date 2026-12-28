@@ -49,7 +49,7 @@ const lockedChoices = computed(() => {
   const all: { name: string; reason: string | null }[] = [
     ...profileNames(props.options).map((p) => ({
       name: p.name,
-      reason: p.refusals[setup.value.harnessBuildId] ?? null,
+      reason: p.incompatibleBuilds[setup.value.harnessBuildId] ?? null,
     })),
     ...configs.map((c) => ({ name: c.name + ' v' + String(c.version), reason: c.reason })),
     ...harnessBuilds.map((b) => ({ name: harnessBuild(b), reason: b.reason })),
@@ -168,7 +168,7 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
             v-for="p in profileNames(props.options)"
             :key="p.id"
             :value="p.id"
-            :disabled="!!p.refusals[setup.harnessBuildId]"
+            :disabled="!!p.incompatibleBuilds[setup.harnessBuildId]"
           >
             {{ p.name }}
           </option>

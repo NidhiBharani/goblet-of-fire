@@ -11,7 +11,7 @@ import { chatCalls, totalCost } from '../experiments/priced-calls.js';
 import { ChatConfigs, fail, missing, setupSchema, visible, type Tx } from './config.js';
 import { admitDeployment, requireDeployment, resolveDeployment } from './deployments.js';
 import type { Deployment } from '../generated/prisma/client.js';
-import { invalidKey } from './limits.js';
+import { invalidKey } from './api-key-auth.js';
 
 export const startSchema = z
   .strictObject({

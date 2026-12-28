@@ -1,4 +1,5 @@
-import { profileSelection, recordedProfile, taskSets } from './versions.js';
+import { profileSelection, recordedProfile } from '../profiles/versions.js';
+import { taskSets } from './versions.js';
 import { decisions } from './decisions.js';
 import {
   isGradeResult,
