@@ -29,7 +29,7 @@ The record of which settings each **Adapter** and **Model family** supports.
 _Avoid_: validation JSON, compatibility matrix
 
 **Config**:
-One **Harness build**, one **Model entry** and one set of settings. The unit that gets compared.
+The setup compared in an **Experiment**. It combines a **Harness build** and its settings, including the choice of **Agent profile**, with a **Model entry** and its settings.
 _Avoid_: agent, variant, arm, candidate
 
 **Config version**:
@@ -38,13 +38,12 @@ A saved, numbered state of a **Config** that never changes.
 **Baseline**:
 The **Config version** every other one in an **Experiment** is compared with.
 
-**Agent**:
-A kind of work, such as a shop assistant: a **Behaviour profile** and the **Tasks** that test it. A way to split results, never the unit compared.
-_Avoid_: bot, assistant (as the unit compared)
+**Agent profile**:
+An optional set of instructions, skills and seed memory for one **Harness**, reusable across its compatible **Harness builds**. The harness settings in a **Config version** specify one profile version or **No profile**.
+_Avoid_: behaviour profile, persona, system prompt
 
-**Behaviour profile**:
-The seed memory, skills and instructions that make a **Harness** act as one **Agent**.
-_Avoid_: persona, system prompt
+**No profile**:
+A **Harness** setting that adds no instructions, skills or seed memory from an **Agent profile**. The other harness settings still apply.
 
 **Memory mode**:
 How memory carries over for a **Config**: on, on from seed, shared, or off. Off is a valid choice, never a failure.
@@ -52,15 +51,15 @@ How memory carries over for a **Config**: on, on from seed, shared, or off. Off 
 ### What is run
 
 **Task**:
-One piece of work for an agent, with a question, reasoning, answer and scoring.
+One piece of work with a question, reasoning, answer and scoring. Each **Task** belongs to exactly one **Task set** from its first draft, and a copy in another set is a separate task with its own history.
 _Avoid_: test case, sample, prompt
 
 **Tag**:
-What a **Task** is filed under, beside its **Agent**: its focus (the kind of work, such as file analysis) and what it measures (memory, skill or control).
+The focus of a **Task** (such as file analysis) or what it measures (memory, skill or control).
 _Avoid_: label, category
 
 **Question**:
-The part of a **Task** the agent sees: its prompt, sessions and starting files.
+The prompt, **Sessions** and starting files presented to the **Harness** for a **Task**.
 
 **Reasoning**:
 Why an answer is right, written by the author for the **Judge**.
@@ -72,8 +71,11 @@ The reference solution, or an example reply that passes.
 One conversation within a **Trial**. A **Task** can have several, to test memory.
 
 **Task set**:
-A published list of **Task versions**.
+A named collection in a **Project** that owns its **Tasks**, including drafts.
 _Avoid_: suite, dataset, benchmark
+
+**Task set version**:
+A published snapshot of a **Task set** that fixes the ordered list of **Task versions** for evaluation.
 
 **Main tasks**:
 The **Tasks** that decide the **Verdict**. The others only check that nothing else got worse.
@@ -98,7 +100,7 @@ _Avoid_: matchup, contrast
 Two **Config versions** of an **Experiment** compared with each other after the **Plan** was locked. The pair was never planned. It has figures and an interval but can never have a **Verdict**.
 
 **Group**:
-The **Tasks** of an **Experiment** that share an **Agent**, a grader type or what they measure. A way to split the figures of a **Comparison**. It has a **Verdict** of its own only when that was planned, and the plan then counts one more **Comparison**.
+The **Tasks** of an **Experiment** that share a characteristic such as a grader type or what they measure. A way to split the figures of a **Comparison**. It has a **Verdict** of its own only when that was planned, and the plan then counts one more **Comparison**.
 _Avoid_: slice, segment, bucket
 
 **Experiment limit**:
@@ -114,7 +116,7 @@ What a reader of a **Verdict** has to know about how it was reached, such as an 
 _Avoid_: caveat, disclaimer
 
 **Run**:
-One **Config version** on one **Task set**, in one **Experiment**.
+One **Config version** on the selected **Tasks** from one **Task set version** in an **Experiment**.
 _Avoid_: execution, batch
 
 **Run order**:
@@ -179,7 +181,7 @@ Checking a **Judge** against replies that people have labelled, before it may sc
 _Avoid_: validation (of the judge)
 
 **Rescore**:
-Grading saved replies again after scoring changed, without running the agent again.
+Grading saved replies again after scoring changed, without repeating the **Trials**.
 _Avoid_: regrade, rerun
 
 **Pass rate**:
@@ -217,6 +219,24 @@ How a **Task version** is checked before use: AI and human, AI only, human only,
 A check of a task's prompt, its scoring and how well they match. It never marks replies.
 _Avoid_: audit, grading review
 
+### Chat and API
+
+**Deployment**:
+A named way to make a **Config version** available through Chat or the API in a **Project**. Each deployment has its own enabled state, access settings and usage limits.
+_Avoid_: deployed agent, published agent
+
+**Chat deployment**:
+A **Deployment** for signed-in users who can chat in the **Project**.
+
+**API deployment**:
+A **Deployment** for applications, with its own endpoint and API keys. The deployment selects the **Config version** for every call.
+
+**Playground**:
+A place to try a saved **Config version** or unsaved settings in a private conversation without creating or changing a **Deployment**.
+
+**Live config**:
+The **Config version** currently serving an enabled **Deployment**. Two deployments can use the same version or change versions independently.
+
 ### Platform
 
 **Network policy**:
@@ -237,10 +257,6 @@ _Avoid_: provider, LiteLLM endpoint
 
 **Model gateway**:
 The platform's checkpoint between trial containers and the **Proxy link**.
-
-**Live config**:
-The **Config version** an **Agent's** chat and API use.
-_Avoid_: deployed agent, published agent
 
 **Version**:
 A saved, numbered state of a config, task, rubric, check, model entry or judge, with a reason.
