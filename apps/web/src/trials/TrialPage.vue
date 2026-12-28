@@ -19,7 +19,7 @@ import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
-import { configVersionName, plainWords } from '../ui/words';
+import { configVersionName, harnessBuild, plainWords } from '../ui/words';
 import ResultBadge from './ResultBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
@@ -265,6 +265,14 @@ const context = computed(() => {
                 {{ configVersionName(trial.config) }}
               </RouterLink>
             </dd>
+            <template v-if="trial.harness">
+              <dt>Harness build</dt>
+              <dd>{{ harnessBuild(trial.harness) }}</dd>
+            </template>
+            <dt>Agent profile</dt>
+            <dd v-if="trial.profile">{{ configVersionName(trial.profile) }}</dd>
+            <dd v-else-if="trial.profileVersionId" class="mono">{{ trial.profileVersionId }}</dd>
+            <dd v-else>No profile</dd>
             <dt>Task</dt>
             <dd>
               <RouterLink

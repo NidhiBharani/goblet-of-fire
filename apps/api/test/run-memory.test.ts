@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
+import { profileListSchema } from '../src/profiles/profile.schema.js';
 import { configVersionListSchema } from '../src/configs/config.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { lastAttempt } from './trial-answers.js';
@@ -24,7 +25,16 @@ async function prepareMemory() {
     name: 'Blue',
     text: 'Reference is blue.',
   });
+  const skill = await make('skills', {
+    files: [
+      {
+        path: 'SKILL.md',
+        content: '---\nname: check-orders\ndescription: Check orders.\n---\nRead the file.',
+      },
+    ],
+  });
   const profileVersionId = await make('profiles', {
+    skillVersionIds: [skill],
     harnessName: house.harness.name,
     name: 'Reference',
     instructions: 'Check the reference.',
@@ -74,6 +84,7 @@ async function prepareMemory() {
     house,
     make,
     config,
+    profileVersionId,
     seedMemoryVersionId,
     recall,
     recallTask,
@@ -102,7 +113,11 @@ test('linked sessions grade the last answer and respect the step budget', async 
 
 test('seeded, disabled and isolated memory respect the selected profile', async () => {
   const { house, recallTask, memory, make, config, seedMemoryVersionId } = await memoryPlan();
-  expect((await platform.runTrial(recallTask, 'House config')).result).toBe('failed_wrong_result');
+  const plain = await platform.runTrial(recallTask, 'House config');
+  expect(plain.result).toBe('failed_wrong_result');
+  expect(plain.profile).toBeNull();
+  expect(memory(plain)).toMatchObject([{ text: '' }]);
+  expect(JSON.stringify(lastAttempt(plain).trace)).not.toContain('check-orders');
   const seeded = await platform.runTrial(recallTask, 'Seeded');
   expect(seeded.result).toBe('passed');
   expect(memory(seeded)).toMatchObject([{ text: 'Reference is blue.' }]);
@@ -123,6 +138,34 @@ test('seeded, disabled and isolated memory respect the selected profile', async 
   expect(
     lastAttempt(changed).trace.some((e) => String(e['text']).includes('Check the label.')),
   ).toBe(true);
+});
+
+test('standalone retries start from the pinned instructions, skills and seed after a profile edit', async () => {
+  const { admin, house, profileVersionId, make, checks } = await memoryPlan();
+  const profiles = await admin.call('GET', '/api/projects/' + platform.project + '/profiles');
+  const original = profileListSchema
+    .parse(profiles.body)
+    .find((p) => p.versionId === profileVersionId);
+  if (!original) throw new Error('Missing pinned profile');
+  await make('profiles/' + original.id + '/versions', { instructions: 'Use the new policy.' });
+  const fault = await platform.addTask({
+    question: '[canned-model: ' + house.harness.name + '-save-fault]',
+    checks,
+  });
+  const trial = await platform.runTrial(fault, 'Seeded');
+  expect(trial.profile).toEqual({ name: 'Reference', versionId: profileVersionId, number: 1 });
+  expect(trial.attempts).toHaveLength(4);
+  for (const { trace } of trial.attempts) {
+    expect(trace.find((e) => e.type === 'memory_loaded')).toMatchObject({
+      text: 'Reference is blue.',
+    });
+    expect(trace.find((e) => e.type === 'memory_written')?.['after']).toContain('Attempt only.');
+    expect(trace.some((e) => String(e['text']).includes('Check the reference.'))).toBe(true);
+    expect(trace.find((e) => e.type === 'skill_offered')?.['skills']).toContainEqual({
+      name: 'check-orders',
+      version: '1',
+    });
+  }
 });
 
 test('shared memory follows completed trials in run order and prevents a verdict', async () => {
