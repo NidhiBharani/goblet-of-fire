@@ -18,7 +18,7 @@ const delivery = z.union([
   z.object({ success: z.literal(false), error: z.string() }),
 ]);
 const session = useSession();
-const { data, failure: loadError, readAgain } = useAnswer(() => '/mail-server', mailServer);
+const { data, failure: loadError, readAgain, retry } = useAnswer(() => '/mail-server', mailServer);
 const draft = ref<z.infer<typeof mailServer>>();
 watch(
   data,
@@ -69,7 +69,7 @@ defineExpose({
 
 <template>
   <AppCard title="Email server">
-    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <ErrorNote v-if="loadError" :retry>{{ loadError }}</ErrorNote>
     <LoadingState v-else-if="!draft" />
     <template v-if="draft">
       <form class="stack" @submit.prevent="save">

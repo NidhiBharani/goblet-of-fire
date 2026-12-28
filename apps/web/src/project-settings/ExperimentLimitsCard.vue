@@ -16,7 +16,7 @@ import { useAnswer } from '../api/use-answer';
 import { showMoment } from '../experiments/show-moment';
 
 const path = '/experiment-limits';
-const { data: inForce, failure, readAgain } = useAnswer(() => path, limitsInForceSchema);
+const { data: inForce, failure, readAgain, retry } = useAnswer(() => path, limitsInForceSchema);
 
 type Numbers = Record<(typeof numberLimits)[number], number>;
 const numbers = ref<Numbers>();
@@ -80,7 +80,7 @@ async function save(): Promise<void> {
 <template>
   <AppCard id="experiment-limits" title="Experiment limits">
     <template #aside>The most any experiment may use, in every project</template>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote><LoadingState
       v-else-if="!inForce || !numbers"
     />
     <form v-else class="stack" @submit.prevent="save">

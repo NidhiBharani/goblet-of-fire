@@ -21,7 +21,7 @@ const props = defineProps<{
   labels: PlanLabels;
 }>();
 const route = useRoute();
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () => props.address + '/results/exploratory?' + new URLSearchParams(props.pair).toString(),
   exploratoryResultsSchema,
 );
@@ -45,7 +45,7 @@ const main = computed(() => outcome.value?.main_tasks);
     :to="{ query: { ...route.query, fromConfig: undefined, toConfig: undefined, task: undefined } }"
     >Back to planned comparisons</RouterLink
   >
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data || !outcome" />
   <template v-else>
     <AwaitingDiagnosisFilter link-trials :count="data.awaitingDiagnosis" />

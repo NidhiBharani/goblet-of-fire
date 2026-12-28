@@ -31,6 +31,7 @@ const {
   data: validation,
   readAgain,
   failure: readFailure,
+  retry,
 } = useAnswer(
   () => path() + '/validation',
   // The API answers nothing at all while a version was never validated.
@@ -61,7 +62,7 @@ const toneOf = ({ outcome }: Line) =>
         {{ validation ? 'Run again' : 'Run validation' }}
       </button>
     </template>
-    <ErrorNote v-if="failure || readFailure">{{ failure || readFailure }}</ErrorNote>
+    <ErrorNote v-if="failure || readFailure" :retry>{{ failure || readFailure }}</ErrorNote>
     <p v-if="validation === null" class="muted">
       Checks that the reference solution passes and an untouched workspace fails.
     </p>

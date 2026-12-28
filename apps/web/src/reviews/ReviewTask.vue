@@ -21,7 +21,11 @@ import { asText } from './review';
 /** What is reviewed: what changed since the version reviewed before, or the whole task. */
 const props = defineProps<{ review: ReviewDetail; base: string }>();
 const full = ref(false);
-const { data: validation, failure } = useAnswer(
+const {
+  data: validation,
+  failure,
+  retry,
+} = useAnswer(
   () => props.base + '/task-versions/' + props.review.versionId + '/validation',
   validationSchema.nullable(),
 );
@@ -178,7 +182,7 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
       </p>
     </AppCard>
     <AppCard title="Validation"
-      ><ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      ><ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
       <p v-else-if="validation === null" class="muted">Not run.</p>
       <StateLine
         v-for="v in validation?.checks"

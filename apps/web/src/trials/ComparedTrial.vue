@@ -25,7 +25,11 @@ const route = useRoute();
 const router = useRouter();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
 const { data: experiment } = useAnswer(address, experimentSchema);
-const { data: tasks, failure } = useAnswer(() => address() + '/results/tasks', taskResultsSchema);
+const {
+  data: tasks,
+  failure,
+  retry,
+} = useAnswer(() => address() + '/results/tasks', taskResultsSchema);
 
 const labels = computed(() => experiment.value && labelPlan(experiment.value.plan));
 const place = computed(() => labels.value?.place(props.trial.config.versionId));
@@ -63,7 +67,7 @@ async function change(event: Event) {
       <ResultBadge :result="trial.result" :state="trial.state" />
     </div>
     <p class="muted">{{ place === 0 ? 'Baseline. ' : '' }}{{ figures }}</p>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <FormField
       v-else-if="trials.length > 1"
       v-slot="{ field }"

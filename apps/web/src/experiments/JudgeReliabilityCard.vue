@@ -12,7 +12,11 @@ import LoadingState from '../ui/LoadingState.vue';
 const props = defineProps<{ projectId: string; experimentId: string }>();
 
 const session = useSession();
-const { data: validity, failure } = useAnswer(
+const {
+  data: validity,
+  failure,
+  retry,
+} = useAnswer(
   () => `/projects/${props.projectId}/experiments/${props.experimentId}/validity`,
   validitySchema,
 );
@@ -21,7 +25,7 @@ const judge = computed(() => validity.value?.judge);
 
 <template>
   <AppCard title="Judge reliability">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!validity" />
     <dl v-if="validity" class="values">
       <dt>Judge</dt>
