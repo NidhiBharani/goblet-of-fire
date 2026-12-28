@@ -18,7 +18,7 @@ const rows = computed(() =>
     const figures = props.leavesOut ? side.leftOut : side.countedAsFailures;
     // Older demo recordings only have the trial list.
     if (!figures || !side.config) return [];
-    const name = configVersionName(side.config);
+    const name = side.config.name;
     const label = props.labels.name(side.configVersionId);
     return [
       {
@@ -26,12 +26,13 @@ const rows = computed(() =>
         id: side.configVersionId,
         name,
         label: name === label ? null : label,
-        profile: side.profile ? configVersionName(side.profile) : 'No profile',
+        profile: side.profile && configVersionName(side.profile),
         trials: side.trials.length,
       },
     ];
   }),
 );
+const withProfiles = computed(() => rows.value.some((r) => r.profile));
 const trials = computed(() => rows.value.reduce((sum, row) => sum + row.trials, 0));
 </script>
 
@@ -45,7 +46,7 @@ const trials = computed(() => rows.value.reduce((sum, row) => sum + row.trials, 
       <thead>
         <tr>
           <th scope="col">Config</th>
-          <th scope="col">Agent profile</th>
+          <th v-if="withProfiles" scope="col">Profile</th>
           <th scope="col" class="number">Passed / scored</th>
           <th scope="col" class="number">Not scored</th>
           <th scope="col" class="number">Time</th>
@@ -59,7 +60,7 @@ const trials = computed(() => rows.value.reduce((sum, row) => sum + row.trials, 
             <ConfigName :name="row.name" :place="labels.place(row.id)" />
             <p v-if="row.label" class="muted">{{ row.label }}</p>
           </th>
-          <td>{{ row.profile }}</td>
+          <td v-if="withProfiles">{{ row.profile }}</td>
           <td class="number">{{ row.passed }} of {{ row.scored }}</td>
           <td class="number">{{ row.notScored }}</td>
           <td class="number">{{ row.durationMs === null ? '—' : showDuration(row.durationMs) }}</td>

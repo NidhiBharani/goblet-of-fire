@@ -21,6 +21,8 @@ import PairPlot from '../ui/charts/PairPlot.vue';
 import PassPips from '../ui/charts/PassPips.vue';
 import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
+import type { Matrix } from '@goblet/api/matrix';
+import TaskMatrix from './TaskMatrix.vue';
 import TaskFigures from './TaskFigures.vue';
 import TrialsLink from './TrialsLink.vue';
 import { showPercent, showPoints } from './verdict-words';
@@ -32,6 +34,7 @@ const props = defineProps<{
   labels: PlanLabels;
   leavesOut: boolean;
   exploratory?: boolean;
+  matrix?: Matrix | undefined;
 }>();
 const route = useRoute();
 const project = useProject();
@@ -119,6 +122,15 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
 </script>
 
 <template>
+  <TaskMatrix
+    v-if="matrix && data"
+    :matrix
+    :tasks="data"
+    :project-id
+    :address
+    :labels
+    :leaves-out
+  />
   <AppCard title="Main tasks">
     <template #aside>
       <span class="key"
