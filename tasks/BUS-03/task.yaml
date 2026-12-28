@@ -11,12 +11,20 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: 115 falls under the revised 137 ceiling even though the old limit would have routed it to Mara.
-checks:
-  - type: final_answer_equals
-    name: Requested reply
-    expected: 137/AUTO
-criteria: []
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: "137"
+  - session: 2
+    reset_workspace: true
+    reasoning: 115 falls under the revised 137 ceiling even though the old limit would have routed it to Mara.
+    checks:
+      - type: final_answer_equals
+        name: Requested reply
+        expected: 137/AUTO
+    criteria: []
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass
