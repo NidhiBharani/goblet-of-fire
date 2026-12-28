@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { computed } from 'vue';
 import type { PlanLabels } from '../experiments/plan-labels';
 import {
@@ -22,6 +23,13 @@ import type { Report } from './report';
 /** Every planned comparison with its verdict and what it rests on, in the order of the plan. */
 const props = defineProps<{ report: Report; labels: PlanLabels }>();
 
+const { choice } = useAwaitingDiagnosis();
+const revised = computed(() => {
+  const { results } = props.report;
+  if (results.state !== 'worked out' || !results.revised) return [];
+  return (choice.value === 'left-out' ? results.revised.leftOut : results.revised.countedAsFailures)
+    .comparisons;
+});
 const comparisons = computed(() =>
   (props.report.comparison?.comparisons ?? []).map((outcome) => {
     const main = outcome.main_tasks;
@@ -63,6 +71,13 @@ const comparisons = computed(() =>
         <h3>
           {{ labels.name(c.config) }} against the baseline <VerdictBadge :verdict="c.verdict" />
         </h3>
+        <p v-if="revised.length" class="muted">Original figures and verdict · Score version 1</p>
+        <p v-for="revision in revised.filter((r) => r.config === c.config)" :key="revision.config">
+          Revised verdict <VerdictBadge :verdict="revision.verdict" />
+          <template v-if="revision.main_tasks"
+            >{{ showPoints(revision.main_tasks.points) }} points</template
+          >
+        </p>
         <AppNote v-for="rule in c.stopped_by" :key="JSON.stringify(rule)">
           <p>
             <b>{{ describeRule(rule, labels.inSentence) }}</b>

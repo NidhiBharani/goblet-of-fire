@@ -84,7 +84,7 @@ test('run comparisons show the locked versions, filters and report for a planned
   const header = (config: string) =>
     matrix.getByRole('columnheader').filter({ hasText: name }).filter({ hasText: config });
   await expect(header('House config')).toBeVisible({ timeout: 30000 });
-  for (const label of ['Config', 'Model', 'Harness', 'Agent']) {
+  for (const label of ['Config', 'Model', 'Harness']) {
     const select = page.getByRole('combobox', { name: label, exact: true });
     await select.selectOption({ index: 1 });
     await expect(matrix).toBeVisible();
@@ -102,6 +102,8 @@ test('run comparisons show the locked versions, filters and report for a planned
   const versions = region(page, 'Versions used');
   await expect(versions.getByRole('link', { name: /House config v/ })).toBeVisible();
   await versions.getByText(/Tasks, checks and rubrics/).click();
+  await expect(versions.getByRole('columnheader', { name: 'Profile' })).toBeVisible();
+  await expect(versions).toContainText('No profile');
   await expect(versions.getByRole('link', { name: /Recall 01/ })).toBeVisible();
   await page.getByRole('button', { name: 'Current scoring' }).click();
   await expect(page).toHaveURL(/scoring=current/);
@@ -126,7 +128,8 @@ test('run comparisons show the locked versions, filters and report for a planned
     'Cost per trial',
     'Median time',
     'Tokens per trial',
-    'By agent',
+    'No profile',
+    'Task set',
     'By task',
   ])
     await expect(matrix).toContainText(label);

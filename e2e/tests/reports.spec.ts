@@ -97,7 +97,26 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   await expect(region(page, 'Recommendation')).toContainText('Keep the second model');
   await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0);
   await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
+  const setup = region(page, 'Hypothesis and setup');
+  await setup.getByText('Task and profile versions').click();
+  await expect(setup.getByRole('link', { name: /Recall 01.*v1/ })).toHaveAttribute(
+    'href',
+    /tasks\/[\da-f-]+$/,
+  );
+  await expect(setup.getByRole('table')).toContainText('No profile');
+  await expect(setup.getByRole('link', { name: 'House config v1' })).toHaveAttribute(
+    'href',
+    /configs\/[\da-f-]+$/,
+  );
+  await expect(region(page, 'Evidence').getByRole('link').first()).toHaveAttribute(
+    'href',
+    /scoring=recorded&scoreVersion=1/,
+  );
   for (const format of ['JSON', 'CSV']) {
+    await expect(page.getByRole('link', { name: 'Download ' + format })).toHaveAttribute(
+      'href',
+      /scoring=original/,
+    );
     const downloaded = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download ' + format }).click();
     const file = await downloaded;
