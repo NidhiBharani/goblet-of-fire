@@ -1572,6 +1572,7 @@ model TestReply {
 }
 
 model RubricTest {
+  step Int?
   id String @id @default(uuid(7)) @db.Uuid
   versionId String @db.Uuid
   modelEntryId String @db.Uuid
