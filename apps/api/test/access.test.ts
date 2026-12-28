@@ -39,7 +39,6 @@ const emptyPlan = {
   baselineId: null,
   compared: [],
   hypothesis: '',
-  agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
 };
@@ -806,6 +805,13 @@ const routes: Record<string, Access> = {
     permission: 'task.edit',
     at: inProject((p) => `tasks/${p.taskId}`),
     body: () => ({}),
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/copy': {
+    permission: 'task.edit',
+    also: 'answer.view',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/copy`),
+    body: (p) => ({ projectId: p.id, taskSetId: randomUUID() }),
+    refusedWith: 404,
   },
   'POST /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
@@ -1746,6 +1752,10 @@ function routesOf(api: NestExpressApplication): string[] {
 test('private drafts, stale saves, independent hashes and hidden answers', async () => {
   const { id } = engineersProject;
   const base = `/api/projects/${id}`;
+  const set = base + '/task-sets/' + id;
+  const before = z
+    .object({ blocked: z.array(z.guid()) })
+    .parse((await admin.call('GET', set + '/changes')).body);
   const { body } = await admin.call('POST', base + '/tasks', {
     key: 'PRIVATE',
     name: 'Private',
@@ -1827,8 +1837,9 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
     body: { versionId: second.versionId },
   });
   expect((await save(second.versionId)).status).toBe(201);
-  const set = base + '/task-sets/' + id;
-  expect((await admin.call('GET', set + '/changes')).body).toMatchObject({ blocked: [taskId] });
+  expect((await admin.call('GET', set + '/changes')).body).toMatchObject({
+    blocked: [...before.blocked, taskId],
+  });
   const changes = z
     .object({ taskVersionIds: z.array(z.guid()) })
     .parse((await admin.call('GET', set + '/changes')).body);
@@ -1848,6 +1859,34 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   ).toBe(409);
 });
 const anyStringValue: unknown = expect.any(String);
+
+test('copying a task requires destination access and gives the author a separate private draft', async () => {
+  const author = member('author');
+  const { id, taskVersionId } = engineersProject;
+  const base = '/api/projects/' + id;
+  const copy = base + '/task-versions/' + taskVersionId + '/copy';
+  const destination = '/api/projects/' + otherProject.id + '/task-sets';
+  const before = await admin.call('GET', destination);
+  expect(
+    await author.call('POST', copy, { projectId: otherProject.id, taskSetId: otherProject.id }),
+  ).toMatchObject({ status: 403, body: { permission: 'task.edit' } });
+  expect(await admin.call('GET', destination)).toEqual(before);
+  const { id: taskSetId } = z
+    .object({ id: z.guid() })
+    .parse((await author.call('POST', base + '/task-sets', { name: 'Private copies' })).body);
+  const { taskId } = z
+    .object({ taskId: z.guid() })
+    .parse((await author.call('POST', copy, { projectId: id, taskSetId })).body);
+  const list = base + '/tasks?taskSetId=' + taskSetId;
+  expect((await author.call('GET', list)).body).toMatchObject([
+    { taskId, ownerId: (await sessionOf(author)).account.id, hasMyDraft: true },
+  ]);
+  expect((await admin.call('GET', list)).body).toEqual([]);
+  expect((await admin.call('GET', base + '/tasks/' + taskId + '/draft')).status).toBe(404);
+  const set = base + '/items/task_set/' + taskSetId;
+  expect((await author.call('POST', set + '/archive')).status).toBe(403);
+  expect((await author.call('DELETE', set)).status).toBe(403);
+});
 
 test('losing answer.view closes both ways to copy and read a task draft', async () => {
   const { id, taskId, taskVersionId } = engineersProject;
@@ -1889,6 +1928,12 @@ test('losing answer.view closes both ways to copy and read a task draft', async 
     expect(await secondEngineer.call('GET', drafts + '/' + draft.id)).toMatchObject(denied);
     expect((await secondEngineer.call('GET', drafts)).body).toEqual([]);
     expect(await secondEngineer.call('POST', direct, from)).toMatchObject(denied);
+    expect(
+      await secondEngineer.call('POST', base + '/task-versions/' + taskVersionId + '/copy', {
+        projectId: id,
+        taskSetId: id,
+      }),
+    ).toMatchObject(denied);
     expect(await secondEngineer.call('POST', drafts, { ...from, kind: 'task' })).toMatchObject(
       denied,
     );

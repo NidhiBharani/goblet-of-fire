@@ -653,12 +653,15 @@ test('trials keep the profile version locked by their config after the profile c
     await make(sample + '/configs', {
       ...setup,
       name: 'Pin',
-      settings: { profiles: { mode: 'named', profileVersionId: original.versionId } },
+      settings: {
+        memoryMode: 'off',
+        profiles: { mode: 'named', profileVersionId: original.versionId },
+      },
       reason,
     }),
   );
   const [task] = z
-    .object({ versionId: z.string(), agent: named })
+    .object({ versionId: z.string() })
     .array()
     .parse(await read(sample + '/tasks'));
   if (!task) throw new Error('Missing task');
@@ -686,7 +689,10 @@ test('trials keep the profile version locked by their config after the profile c
     await make(sample + '/configs', {
       ...setup,
       name: 'One profile',
-      settings: { profiles: { mode: 'named', profileVersionId: namedProfile.versionId } },
+      settings: {
+        memoryMode: 'off',
+        profiles: { mode: 'named', profileVersionId: namedProfile.versionId },
+      },
       reason,
     }),
   );
@@ -698,16 +704,49 @@ test('trials keep the profile version locked by their config after the profile c
     baselineId: configVersionId,
     compared: [{ configVersionId: other.versionId, label: 'Manager' }],
     hypothesis: 'Better',
-    agentIds: [task.agent.id],
+    taskSetVersionId: z
+      .object({ taskSetVersion: z.object({ id: z.string() }) })
+      .parse(await read(address)).taskSetVersion.id,
     tasks: [{ taskVersionId, main: true }],
     trialsPerTask: { main: 1, other: 1 },
     execution: { spendingCap: { unit: 'tokens', amount: 1_000_000 } },
   };
-  await call('PUT', address, { name: 'Test', plan });
+  expect(await call('PUT', address, { name: 'Test', plan })).toMatchObject({
+    review: { comparisons: [{ finding: 'one difference', differences: ['profiles'] }] },
+  });
+  const profiles = [{ mode: 'named', profileVersionId: namedProfile.versionId }];
+  const grid = {
+    baselineId: configVersionId,
+    harnessBuildIds: [setup.harnessBuildId, (await parts()).harnessBuildId],
+    modelEntryIds: [setup.modelEntryId],
+    settings: { profiles },
+  };
+  expect(await make(address + '/grid/preview', grid)).toMatchObject({
+    trials: 2,
+    leftOut: [{ reason: matching(/belongs to hermes.*No profile/) }],
+  });
+  expect(await read(address)).toMatchObject({ plan });
+  await make(address + '/grid', {
+    ...grid,
+    harnessBuildIds: [setup.harnessBuildId],
+    settings: { profiles: [...profiles, { mode: 'none' }] },
+  });
+  expect(await read(address)).toMatchObject({
+    review: {
+      trialCount: 3,
+      comparisons: [{ differences: ['profiles'] }, { differences: ['profiles'] }],
+    },
+    plan: {
+      tasks: plan.tasks,
+      taskSetVersionId: plan.taskSetVersionId,
+      compared: [{ label: containing('Manager v1') }, { label: containing('No profile') }],
+    },
+  });
   await make(address + '/start', {});
   const trials = await read(address + '/trials');
   expect(trials).toEqual(
     expect.arrayContaining([
+      expect.objectContaining({ profileVersionId: null }),
       expect.objectContaining({ configVersionId, profileVersionId: original.versionId }),
       expect.objectContaining({
         configVersionId: other.versionId,

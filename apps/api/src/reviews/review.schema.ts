@@ -91,6 +91,8 @@ export type Reviewers = { reviewers: Reviewer[]; message: string | null };
 export const summarySchema = z.object({
   id: z.string(),
   taskId: z.string(),
+  taskSetId: z.guid(),
+  taskSetName: z.string(),
   versionId: z.string(),
   authorId: z.string(),
   reviewerId: z.string().nullable(),

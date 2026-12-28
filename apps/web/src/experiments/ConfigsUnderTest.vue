@@ -109,8 +109,8 @@ function valueOf({ target }: Event): string {
 <template>
   <AppCard title="Configs under test">
     <p v-if="mayChange" class="muted">
-      A changed config is saved with the plan as its next version, with each agent’s own profile at
-      its newest version. It needs its own runs. Earlier results stay unchanged.
+      Saving the plan creates a version of each changed config with its selected profile or No
+      profile. Earlier results stay unchanged.
     </p>
     <p v-if="columns.length === 0">No config in the plan yet. The Plan tab adds them.</p>
     <ConfigGrid v-else class="controls" :columns>

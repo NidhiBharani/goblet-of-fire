@@ -765,6 +765,8 @@ model TaskValidation {
 }
 
 model TaskSet {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   tasks     Task[]
   id        String           @id @default(uuid(7)) @db.Uuid
   projectId String           @db.Uuid

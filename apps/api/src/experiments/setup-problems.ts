@@ -23,12 +23,6 @@ export async function setupProblems(
     if (!row) report(part, id, 'Gone');
     else if ('archivedAt' in row && row.archivedAt) report(part, row.name, 'Archived');
   }
-  for (const id of plan.agentIds)
-    checkItem(
-      'Agent',
-      id,
-      parts.agents.find((a) => a.id === id),
-    );
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) }, task: { projectId } },
     include: { task: true },
