@@ -98,7 +98,12 @@ test('a profile keeps the skill and seed memory versions it named, all in its pr
     skillVersionIds: [skill.versionId],
     seedMemoryVersionId: seed.versionId,
   };
-  const first = await make(sample + '/profiles', { name: 'Returns', ...content, reason });
+  const first = await make(sample + '/profiles', {
+    name: 'Returns',
+    harnessName: 'hermes',
+    ...content,
+    reason,
+  });
   const { id, versionId } = saved.parse(first);
   const path = sample + '/profiles/' + id;
   const revisedSkill = saved.parse(
@@ -134,6 +139,7 @@ test('a profile keeps the skill and seed memory versions it named, all in its pr
       (
         await admin.call('POST', other + '/profiles', {
           name: 'Outside',
+          harnessName: 'hermes',
           instructions: 'Ask',
           ...wrong,
           reason,
@@ -192,7 +198,12 @@ test('a new profile can start from a house template even after the original chan
     .find((p) => p.name === 'Coding');
   if (!coding) throw new Error('No starter');
   await make(path + '/' + coding.id + '/versions', { instructions: 'Changed', reason });
-  const created = await make(path, { name: 'Release team', starter: 'Coding', reason });
+  const created = await make(path, {
+    name: 'Release team',
+    harnessName: 'hermes',
+    starter: 'Coding',
+    reason,
+  });
   expect(created).toMatchObject({
     name: 'Release team',
     number: 1,
@@ -235,6 +246,11 @@ const config = z.object({
   settings: z.record(z.string(), z.unknown()),
 });
 let unsupportedId: string | undefined;
+async function hermesParts() {
+  const [house] = config.array().parse(await read(sample + '/config-versions'));
+  if (!house) throw new Error('Missing House config');
+  return { harnessBuildId: house.harnessBuildId, modelEntryId: house.modelEntryId };
+}
 async function parts() {
   const [house] = z
     .object({ harnessBuildId: z.string(), modelEntryId: z.string() })
@@ -257,20 +273,192 @@ async function parts() {
   return { ...house, harnessBuildId: unsupportedId };
 }
 
-test('a config locks each agent’s current profile and supplies all Settings defaults', async () => {
+test('an Engineer can pin an exact profile across compatible builds and opt out in a new version', async () => {
+  const profiles = sample + '/profiles';
+  const profile = {
+    name: 'Returns desk',
+    instructions: 'Require a receipt',
+    harnessName: 'hermes',
+    reason,
+  };
+  const first = saved
+    .extend({ harnessName: z.literal('hermes') })
+    .parse(await call('POST', profiles, profile, engineer));
+  const next = saved.parse(
+    await call(
+      'POST',
+      profiles + '/' + first.id + '/versions',
+      {
+        instructions: 'Allow exchanges',
+        reason,
+      },
+      engineer,
+    ),
+  );
+  const [old, current] = named
+    .array()
+    .parse(await read('/api/harness-builds'))
+    .filter((b) => b.name === 'hermes');
+  if (!old || !current) throw new Error('Expected two Hermes builds');
+  const path = sample + '/configs';
+  const pinned = { mode: 'named', profileVersionId: first.versionId };
+  const input = {
+    ...(await parts()),
+    harnessBuildId: old.id,
+    reason,
+    settings: { profiles: pinned, memoryMode: 'off', tools: ['files'], skills: 'off' },
+  };
+  const one = config.parse(await call('POST', path, { ...input, name: 'Desk' }, engineer));
+  const versions = path + '/' + one.configId + '/versions';
+  const change = {
+    ...input,
+    configVersionId: one.versionId,
+    harnessBuildId: current.id,
+    settings: one.settings,
+  };
+  const omitted = { ...one.settings };
+  delete omitted.profiles;
+  expect((await engineer.call('POST', versions, { ...change, settings: omitted })).status).toBe(
+    400,
+  );
+  const two = config.parse(await call('POST', versions, change, engineer));
+  expect(two.settings.profiles).toEqual(pinned);
+  const revised = { mode: 'named', profileVersionId: next.versionId };
+  const three = config.parse(
+    await call(
+      'POST',
+      versions,
+      {
+        ...change,
+        configVersionId: two.versionId,
+        settings: { ...one.settings, profiles: revised },
+      },
+      engineer,
+    ),
+  );
+  expect(
+    await read(sample + '/config-differences?from=' + two.versionId + '&to=' + three.versionId),
+  ).toMatchObject({
+    finding: 'one difference',
+    differences: [{ part: 'profiles', from: pinned, to: revised }],
+  });
+  expect(
+    await call(
+      'POST',
+      versions,
+      {
+        ...change,
+        configVersionId: three.versionId,
+        settings: { ...one.settings, profiles: { mode: 'none' } },
+      },
+      engineer,
+    ),
+  ).toMatchObject({
+    number: 4,
+    settings: { ...one.settings, profiles: { mode: 'none' } },
+  });
+  expect(await read(sample + '/config-versions/' + one.versionId)).toMatchObject({
+    settings: input.settings,
+  });
+});
+test('a config refuses another harness, incompatible builds, unscoped choices and another project', async () => {
+  const path = sample + '/configs';
+  const setup = await parts();
+  const build = named
+    .array()
+    .parse(await read('/api/harness-builds'))
+    .find((b) => b.id === setup.harnessBuildId);
+  if (!build) throw new Error('Missing build');
+  const create = (version: string, root = sample) =>
+    admin.call('POST', root + '/configs', {
+      ...setup,
+      reason,
+      name: 'Unsupported',
+      settings: { profiles: { mode: 'named', profileVersionId: version } },
+    });
+  const profile = saved.parse(
+    await make(sample + '/profiles', {
+      harnessName: 'hermes',
+      name: 'Hermes only',
+      instructions: 'Ask first',
+      reason,
+    }),
+  );
+  expect(await create(profile.versionId)).toMatchObject({
+    status: 400,
+    body: { message: matching(/hermes.*No profile/i) },
+  });
+  const limited = saved.parse(
+    await make(sample + '/profiles', {
+      harnessName: build.name,
+      name: 'Seeded',
+      starter: 'Coding',
+      reason,
+    }),
+  );
+  expect(await create(limited.versionId)).toMatchObject({
+    status: 400,
+    body: { message: matching(/seed memory.*No profile/i) },
+  });
+  await withMemory(async () => {
+    expect(await create(limited.versionId)).toMatchObject({
+      status: 400,
+      body: { message: matching(/10 characters.*No profile/i) },
+    });
+  });
+  const other = projects + '/' + named.parse(await make(projects, { name: 'Outside profiles' })).id;
+  expect(await create(profile.versionId, other)).toMatchObject({
+    status: 400,
+    body: { message: matching(/project/i) },
+  });
+  expect(
+    (
+      await admin.call('POST', path, {
+        ...setup,
+        reason,
+        name: 'Mapped',
+        settings: { profiles: { mode: 'each_agents_own', versions: [] } },
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await admin.call('POST', sample + '/profiles', {
+        name: 'Unknown',
+        harnessName: 'missing',
+        instructions: 'Ask',
+        reason,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await admin.call('POST', sample + '/profiles/' + profile.id + '/versions', {
+        harnessName: build.name,
+        instructions: 'Change',
+        reason,
+      })
+    ).status,
+  ).toBe(400);
+  const incompatibleBuilds: unknown = expect.objectContaining({
+    [build.id]: matching(/seed memory/i),
+  });
+  expect(await read(sample + '/config-coverage')).toMatchObject({
+    profiles: including([
+      expect.objectContaining({
+        id: limited.versionId,
+        harnessName: build.name,
+        incompatibleBuilds,
+      }),
+    ]),
+  });
+});
+
+test('a config defaults to No profile independently of the project starters', async () => {
   const path = sample + '/configs';
   const input = { ...(await parts()), name: 'Defaults', reason };
   const created = await make(path, input);
   const { configId } = config.parse(created);
-  const agents = named
-    .extend({ profileId: z.string() })
-    .array()
-    .parse(await read(sample + '/agents'));
-  const profiles = saved.array().parse(await read(sample + '/profiles'));
-  const versions = agents.map(({ id, profileId }) => ({
-    agentId: id,
-    profileVersionId: profiles.find((p) => p.id === profileId)?.versionId,
-  }));
   expect(created).toMatchObject({
     number: 1,
     note: reason,
@@ -283,24 +471,10 @@ test('a config locks each agent’s current profile and supplies all Settings de
       skills: 'own_and_profile',
       memoryMode: 'off',
       tools: null,
-      profiles: { mode: 'each_agents_own', versions },
+      profiles: { mode: 'none' },
     },
   });
   expect(await read(path + '/' + configId)).toEqual(created);
-  // A form shows the same versions before the save.
-  expect(await read(sample + '/config-coverage')).toMatchObject({
-    ownProfiles: { mode: 'each_agents_own', versions },
-  });
-  const held = profiles.find((p) => p.versionId === versions[0]?.profileVersionId);
-  if (!held) throw new Error('Missing locked profile');
-  const referenced: unknown = expect.arrayContaining([
-    expect.objectContaining({ kind: 'config', id: configId }),
-  ]);
-  expect(await admin.call('DELETE', sample + '/items/profile/' + held.id)).toMatchObject({
-    status: 409,
-    body: { dependents: referenced },
-  });
-  const profileVersionId = profiles[0]?.versionId;
   const settings = {
     temperature: 0.6,
     thinkingEffort: 'none',
@@ -310,14 +484,16 @@ test('a config locks each agent’s current profile and supplies all Settings de
     memoryMode: 'off',
     skills: 'own_and_profile',
     tools: null,
-    profiles: { mode: 'named', profileVersionId },
+    profiles: { mode: 'none' },
   };
   expect(await make(path, { ...input, name: 'Custom', settings })).toMatchObject({ settings });
 });
 test('a profile says who saved each version and how many configs have it', async () => {
   const profiles = sample + '/profiles';
   const content = { instructions: 'Ask for a receipt', reason };
-  const first = saved.parse(await make(profiles, { name: 'Counted', ...content }));
+  const first = saved.parse(
+    await make(profiles, { name: 'Counted', harnessName: 'hermes', ...content }),
+  );
   const versions = profiles + '/' + first.id + '/versions';
   await call('POST', versions, { ...content, instructions: 'Ask twice' }, engineer);
   const { account } = z
@@ -335,7 +511,7 @@ test('a profile says who saved each version and how many configs have it', async
     tools: null,
     profiles: { mode: 'named', profileVersionId: first.versionId },
   };
-  const input = { ...(await parts()), settings, reason };
+  const input = { ...(await hermesParts()), settings, reason };
   const one = config.parse(await make(configs, { ...input, name: 'Counted once' }));
   await make(configs, { ...input, name: 'Counted too' });
   // Another version of the same config is no other config.
@@ -421,7 +597,12 @@ test('a config change needs a reason and records its author and starting version
 test('the difference check counts a profile version once and warns about several changes', async () => {
   const profiles = sample + '/profiles';
   const original = saved.parse(
-    await make(profiles, { name: 'Support', instructions: 'Assist', reason }),
+    await make(profiles, {
+      name: 'Support',
+      harnessName: 'hermes',
+      instructions: 'Assist',
+      reason,
+    }),
   );
   const latest = saved.parse(
     await make(profiles + '/' + original.id + '/versions', { instructions: 'Advise', reason }),
@@ -431,7 +612,7 @@ test('the difference check counts a profile version once and warns about several
     config.parse(
       await make(sample + '/configs', {
         name,
-        ...(await parts()),
+        ...(await hermesParts()),
         reason,
         settings: { profiles: profile(versionId), stepBudget },
       }),
@@ -443,7 +624,7 @@ test('the difference check counts a profile version once and warns about several
   expect(await read(path + from.versionId)).toMatchObject({ finding: 'matches', differences: [] });
   const changed = {
     part: 'profiles',
-    name: 'Behaviour profile',
+    name: 'Agent profile',
     from: profile(original.versionId),
     to: profile(latest.versionId),
     forced: null,
@@ -467,9 +648,14 @@ test('trials keep the profile version locked by their config after the profile c
     .parse(await read(sample + '/profiles'))
     .find((p) => p.name === 'File analysis');
   if (!original) throw new Error('Missing File analysis');
-  const setup = await parts();
+  const setup = await hermesParts();
   const { versionId: configVersionId } = config.parse(
-    await make(sample + '/configs', { ...setup, name: 'Pin', reason }),
+    await make(sample + '/configs', {
+      ...setup,
+      name: 'Pin',
+      settings: { profiles: { mode: 'named', profileVersionId: original.versionId } },
+      reason,
+    }),
   );
   const [task] = z
     .object({ versionId: z.string(), agent: named })
@@ -489,7 +675,12 @@ test('trials keep the profile version locked by their config after the profile c
     profileVersionId: original.versionId,
   });
   const namedProfile = saved.parse(
-    await make(sample + '/profiles', { name: 'Manager', instructions: 'Review', reason }),
+    await make(sample + '/profiles', {
+      name: 'Manager',
+      harnessName: 'hermes',
+      instructions: 'Review',
+      reason,
+    }),
   );
   const other = config.parse(
     await make(sample + '/configs', {
@@ -595,12 +786,31 @@ test('a harness with memory starts from seed when available and shares only when
     const create = (name: string, settings: object) =>
       call('POST', sample + '/configs', { ...base, name, settings }, visitor);
     const plain = saved.parse(
-      await make(sample + '/profiles', { name: 'Plain', instructions: 'Hello', reason }),
+      await make(sample + '/profiles', {
+        name: 'Plain',
+        harnessName: 'opencode',
+        instructions: 'Hello',
+        reason,
+      }),
     );
     expect(
       await create('Plain', { profiles: { mode: 'named', profileVersionId: plain.versionId } }),
     ).toMatchObject({ settings: { memoryMode: 'on' } });
-    expect(await create('Seeded', {})).toMatchObject({ settings: { memoryMode: 'on_from_seed' } });
+    const seed = saved.parse(
+      await make(sample + '/seed-memories', { name: 'Short', text: 'Blue', reason }),
+    );
+    const seeded = saved.parse(
+      await make(sample + '/profiles', {
+        name: 'Short',
+        harnessName: 'opencode',
+        instructions: '',
+        seedMemoryVersionId: seed.versionId,
+        reason,
+      }),
+    );
+    expect(
+      await create('Seeded', { profiles: { mode: 'named', profileVersionId: seeded.versionId } }),
+    ).toMatchObject({ settings: { memoryMode: 'on_from_seed' } });
     expect(await create('Explicit', { memoryMode: 'off' })).toMatchObject({
       settings: { memoryMode: 'off' },
     });
@@ -622,6 +832,7 @@ test('profile support lists missing parts and flags seed memory over the build l
   const profile = saved.parse(
     await make(path, {
       name: 'Size',
+      harnessName: 'opencode',
       instructions: 'Act',
       seedMemoryVersionId: version.versionId,
       reason,
@@ -673,7 +884,7 @@ test('a build that forces memory off contributes a second difference with its re
     finding: 'several differences',
     differences: [
       { part: 'harness', forced: null },
-      { part: 'memoryMode', from: 'on_from_seed', to: 'off', forced: matching(/memory/i) },
+      { part: 'memoryMode', from: 'on', to: 'off', forced: matching(/memory/i) },
     ],
   });
 });
@@ -682,11 +893,18 @@ test('copying a config takes the pinned profile, skill and seed into the destina
   const there = projects + '/' + projectId;
   const profile = saved
     .extend({ skillVersionIds: z.string().array(), seedMemoryVersionId: z.string() })
-    .parse(await make(sample + '/profiles', { name: 'Releases', starter: 'Coding', reason }));
+    .parse(
+      await make(sample + '/profiles', {
+        name: 'Releases',
+        harnessName: 'hermes',
+        starter: 'Coding',
+        reason,
+      }),
+    );
   const source = config.parse(
     await make(sample + '/configs', {
       name: 'Pinned',
-      ...(await parts()),
+      ...(await hermesParts()),
       settings: { profiles: { mode: 'named', profileVersionId: profile.versionId } },
       reason,
     }),
@@ -725,37 +943,20 @@ test('copying a config takes the pinned profile, skill and seed into the destina
     instructions: 'Changed before copying',
   });
 });
-test('a copy of each agent’s own maps the locked versions onto agents in the destination', async () => {
-  const custom = saved.parse(
-    await make(sample + '/profiles', { name: 'Claims', instructions: 'First rules', reason }),
-  );
-  await make(sample + '/agents', { name: 'Claims desk', profileId: custom.id });
+test('copying a config with No profile keeps the explicit choice', async () => {
   const first = config.parse(
-    await make(sample + '/configs', { name: 'Agent rules', ...(await parts()), reason }),
+    await make(sample + '/configs', {
+      name: 'Without instructions',
+      ...(await parts()),
+      reason,
+      settings: { profiles: { mode: 'none' } },
+    }),
   );
-  await make(sample + '/profiles/' + custom.id + '/versions', {
-    instructions: 'Later rules',
-    reason,
-  });
   const { id: projectId } = named.parse(await make(projects, { name: 'Claims destination' }));
-  const there = projects + '/' + projectId;
   const copy = config.parse(
     await make(sample + '/configs/' + first.configId + '/copy', { projectId }),
   );
-  const agent = named
-    .array()
-    .parse(await read(there + '/agents'))
-    .find((a) => a.name === 'Claims desk');
-  const profile = saved
-    .extend({ instructions: z.string() })
-    .array()
-    .parse(await read(there + '/profiles'))
-    .find((p) => p.name === 'Claims');
-  expect(profile?.instructions).toBe('First rules');
-  expect(copy.settings.profiles).toMatchObject({
-    mode: 'each_agents_own',
-    versions: including([{ agentId: agent?.id, profileVersionId: profile?.versionId }]),
-  });
+  expect(copy.settings.profiles).toEqual({ mode: 'none' });
 });
 test('profile, seed and skill copies can be edited without affecting the source', async () => {
   const { id: projectId } = named.parse(await make(projects, { name: 'Copy parts' }));
@@ -767,6 +968,7 @@ test('profile, seed and skill copies can be edited without affecting the source'
   const profile = saved.parse(
     await make(sample + '/profiles', {
       name: 'Policy',
+      harnessName: 'hermes',
       instructions: 'Apply',
       seedMemoryVersionId: seed.versionId,
       skillVersionIds: [skill.versionId],

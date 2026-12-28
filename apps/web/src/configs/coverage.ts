@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import { coverageSchema, type ConfigSettings } from '@goblet/api/config';
 import { useAnswer } from '../api/use-answer';
 import { harnessName, inWords } from '../ui/words';
@@ -10,21 +11,24 @@ export function useCoverage(projectId: string) {
     coverageSchema,
   );
 }
-export type ProfileName = { id: string; name: string; number: number; seeded: boolean };
+export type ProfileName = z.infer<typeof coverageSchema>['profiles'][number];
 /** A profile that is not among them, as while they are read, has no name to show. */
 export function profileName(id: string, profiles: ProfileName[]) {
   const p = profiles.find((p) => p.id === id);
   return p ? p.name + ' v' + String(p.number) : 'Named profile';
 }
 
-/** The settings as a save makes them: it locks each agent's own profile at its newest version. */
-export function asSaved(
-  settings: ConfigSettings,
-  ownProfiles: ConfigSettings['profiles'] | undefined,
-): ConfigSettings {
-  return settings.profiles.mode === 'named' || !ownProfiles
-    ? settings
-    : { ...settings, profiles: ownProfiles };
+export function profileProblem(
+  profiles: ProfileName[],
+  choice: ConfigSettings['profiles'],
+  buildId: string,
+) {
+  if (choice.mode === 'none') return;
+  if (choice.mode === 'each_agents_own')
+    return 'This version has older profile mappings. Choose one profile version or No profile.';
+  const profile = profiles.find((p) => p.id === choice.profileVersionId);
+  if (!profile) return 'This profile is unavailable. Choose another profile or No profile.';
+  return profile.incompatibleBuilds[buildId];
 }
 
 export const memoryNames: Record<ConfigSettings['memoryMode'], string> = {
@@ -49,11 +53,12 @@ export function shown(
   if (value === null) return part === 'tools' ? 'Harness defaults without web' : 'Model default';
   if (Array.isArray(value)) return inWords(value.join(', ')) || 'None';
   if (typeof value === 'object') {
+    if (value.mode === 'none') return 'No profile';
     if (value.mode === 'named') return profileName(value.profileVersionId, profiles);
     const known = value.versions
       .filter((v) => profiles.some((p) => p.id === v.profileVersionId))
       .map((v) => profileName(v.profileVersionId, profiles));
-    return 'Each agent’s own' + (known.length ? ': ' + known.join(', ') : '');
+    return 'Historical mappings' + (known.length ? ': ' + known.join(', ') : '');
   }
   if (typeof value === 'number') return value.toLocaleString('en', { maximumFractionDigits: 10 });
   if (part === 'thinkingEffort' && value === 'xhigh') return 'Extra high';

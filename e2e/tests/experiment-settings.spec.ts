@@ -38,7 +38,7 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   const changed = grid.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell').last();
   await expect(setting('Step budget')).toHaveValue('20');
   await expect(changed).toHaveText('Step budget');
-  for (const name of ['Memory', 'Skills', 'Behaviour profile', 'Tools'])
+  for (const name of ['Memory', 'Skills', 'Agent profile', 'Tools'])
     await expect(grid.getByRole('rowheader', { name, exact: true })).toBeVisible();
   await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro', 'qwen4-max']);
   await setting('Step budget').fill('30');

@@ -1,5 +1,5 @@
 import { AdapterSettings } from '../configs/adapter-settings.js';
-import { Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { z } from 'zod';
@@ -91,6 +91,10 @@ export class ProfilesController {
     @Body({ schema: createProfileSchema }) input: CreateProfile,
   ): Promise<ProfileAnswer> {
     return this.database.$transaction(async (tx) => {
+      const harness = await tx.harnessBuild.findFirst({
+        where: { name: input.harnessName, status: { installed: true } },
+      });
+      if (!harness) throw new BadRequestException('Choose an installed harness for this profile.');
       if (!('starter' in input)) return saveProfile(tx, projectId, caller.id, input);
       // The first version stays available even after the team changes its starter profile.
       const { instructions, seedMemoryVersionId, skillVersionIds } =
@@ -100,6 +104,7 @@ export class ProfilesController {
         });
       return saveProfile(tx, projectId, caller.id, {
         name: input.name,
+        harnessName: input.harnessName,
         reason: input.reason,
         instructions,
         seedMemoryVersionId,
