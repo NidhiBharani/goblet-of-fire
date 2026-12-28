@@ -84,6 +84,7 @@ export class ApiController {
       where: {
         hash: digest(token),
         revokedAt: null,
+        legacyArchivedAt: null,
         deployment: { channel: 'api', project: { archivedAt: null, demo: false } },
       },
       select: {

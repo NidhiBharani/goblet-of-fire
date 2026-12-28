@@ -2,7 +2,7 @@ import { BadRequestException, HttpException, Inject, Injectable } from '@nestjs/
 import { z } from 'zod';
 import { available } from '../adapters/builds.js';
 import { inspectConfig } from '../capabilities/check-config.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { configSettingsSchema, profilesSchema } from '../configs/config.schema.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
@@ -14,6 +14,12 @@ export const setupSchema = z.strictObject({
   harnessBuildId: z.guid(),
   modelEntryId: z.guid(),
   settings: configSettingsSchema,
+});
+// Old publications used the agent fallback even before settings stored a profile choice.
+export const deploymentSetup = setupSchema.extend({
+  settings: configSettingsSchema.extend({
+    profiles: profilesSchema.default({ mode: 'each_agents_own', versions: [] }),
+  }),
 });
 export type Setup = z.infer<typeof setupSchema>;
 export const snapshot = setupSchema.extend({
@@ -92,7 +98,7 @@ export class ChatConfigs {
     versionId?: string,
     setup?: Setup,
     status = 422,
-    legacyProfile?: { profileVersionId: string | null },
+    deployment?: { frozen: { profileVersionId: string | null } | null },
   ) {
     const id = setup
       ? undefined
@@ -106,20 +112,20 @@ export class ChatConfigs {
       : null;
     const input =
       setup ??
-      setupSchema.parse({
+      (deployment ? deploymentSetup : setupSchema).parse({
         harnessBuildId: saved?.harnessBuildId,
         modelEntryId: saved?.modelEntryId,
         settings: saved?.settings,
       });
     if (input.settings.profiles.mode === 'each_agents_own' && !agentId) {
-      if (!legacyProfile)
+      if (!deployment?.frozen)
         fail(
           409,
           'profile_choice_required',
           'Save a version with one profile or No profile before deploying.',
         );
-      input.settings.profiles = legacyProfile.profileVersionId
-        ? { mode: 'named', profileVersionId: legacyProfile.profileVersionId }
+      input.settings.profiles = deployment.frozen.profileVersionId
+        ? { mode: 'named', profileVersionId: deployment.frozen.profileVersionId }
         : { mode: 'none' };
     }
     // Pin the same model and pair versions that passed validation.
@@ -132,7 +138,7 @@ export class ChatConfigs {
     } = checked;
     const { settings } = input;
     if (!agentId || setup || settings.profiles.mode !== 'each_agents_own')
-      await lockProfiles(tx, projectId, settings.profiles, build);
+      await lockProfiles(tx, projectId, settings.profiles, build, deployment?.frozen);
     const profiles = settings.profiles;
     const profileVersionId =
       profiles.mode === 'named'
