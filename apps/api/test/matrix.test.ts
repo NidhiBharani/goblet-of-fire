@@ -676,3 +676,31 @@ test('catalog pins quote independently, including an unpriced pin and a private 
     await set(original.content);
   }
 });
+
+test('resume waits for the disabled model of a locked matrix without changing its pins', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request, modelEntryId } = await choices();
+  await make(address + '/matrix', { ...request, settings: { stepBudget: [10, 20] } });
+  await make(address + '/start', {});
+  const before = await read(address + '/config-versions');
+  expect((await admin.call('POST', address + '/pause')).status).toBe(200);
+  const model = '/api/model-entries/' + modelEntryId;
+  await make(model + '/disable', {});
+  try {
+    expect(await admin.call('POST', address + '/resume')).toMatchObject({
+      status: 409,
+      body: { message: expect.stringMatching(/disabled.*new experiment/i) },
+    });
+    expect(await read(address)).toMatchObject({
+      state: 'paused',
+      lock: { trials: { waiting: 2 } },
+    });
+  } finally {
+    await make(model + '/approve', {});
+  }
+  expect((await admin.call('POST', address + '/resume')).status).toBe(200);
+  expect(await read(address + '/config-versions')).toEqual(before);
+});
