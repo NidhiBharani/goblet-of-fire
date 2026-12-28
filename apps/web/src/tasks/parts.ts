@@ -46,14 +46,22 @@ function question(t: Content): string[] {
     ...t.steps.flatMap((s, i) => [
       `Step ${String(i + 1)}, session ${String(s.session)}${s.resetWorkspace ? ', reset workspace' : ''}: ${s.prompt}`,
       ...files(s.files),
-      ...(['steps', 'minutes', 'tokens'] as const).flatMap((key) => {
-        const limit = s.limits[key];
-        return limit == null || limit === ''
-          ? []
-          : [String(limit) + ' ' + (key === 'steps' ? 'model calls' : key)];
-      }),
+      ...stepLimits(s.limits),
     ]),
     ...files(t.startingFiles),
+    ...sharedLimits(t),
+  ];
+}
+export function stepLimits(limits: Content['steps'][number]['limits']) {
+  return (['steps', 'minutes', 'tokens'] as const).flatMap((key) => {
+    const limit = limits[key];
+    return limit == null || limit === ''
+      ? []
+      : [String(limit) + ' ' + (key === 'steps' ? 'model calls' : key)];
+  });
+}
+export function sharedLimits(t: Pick<Content, 'networkPolicy' | 'allowedDomains' | 'limits'>) {
+  return [
     'Network policy: ' + [networkPolicyNames[t.networkPolicy], ...t.allowedDomains].join(', '),
     ...(['steps', 'minutes', 'memoryGb'] as const).flatMap((key) => {
       const limit = t.limits[key];

@@ -21,6 +21,7 @@ import CheckTable from './CheckTable.vue';
 import CriteriaTable from './CriteriaTable.vue';
 import FileList from './FileList.vue';
 import { maySend } from './may-send';
+import { stepLimits } from './parts';
 import { explanation, modes } from './modes';
 import RubricTests from './RubricTests.vue';
 import SendReview from './SendReview.vue';
@@ -155,16 +156,8 @@ const limits = computed(() => {
               · Weight {{ s.weight }} {{ s.required ? ' · Required' : ''
               }}{{ s.stopOnFailure ? ' · Stop on failure' : '' }}
             </p>
-            <p v-if="s.limits.steps || s.limits.minutes || s.limits.tokens" class="muted">
-              {{
-                [
-                  s.limits.steps && `${s.limits.steps} model calls`,
-                  s.limits.minutes && `${s.limits.minutes} minutes`,
-                  s.limits.tokens && `${s.limits.tokens} tokens`,
-                ]
-                  .filter(Boolean)
-                  .join(', ')
-              }}
+            <p v-if="stepLimits(s.limits).length" class="muted">
+              {{ stepLimits(s.limits).join(' · ') }}
             </p>
             <FileList v-if="s.files.length" :files="s.files" />
           </div>

@@ -209,7 +209,14 @@ test('a Reviewer decides each item, carries answers into a revision and declines
     await expect(page.getByText('Approved in version 1')).toHaveCount(2);
     await expect(page.getByText(/1 decision remaining/)).toBeVisible();
     await button(page, 'View full task').click();
-    await expect(page.getByText('Give 42 [canned-model: review-problem]')).toBeVisible();
+    const prompt = page.getByRole('region', { name: 'Prompt', exact: true });
+    await expect(
+      prompt.getByText('Give 42 [canned-model: review-problem]', { exact: true }),
+    ).toBeVisible();
+    const limits = page.getByRole('region', { name: 'Purpose', exact: true });
+    await limits.getByText('Network and limits', { exact: true }).click();
+    await expect(limits).toContainText('Network policy');
+    await expect(limits).not.toContainText('Give 42 [canned-model: review-problem]');
     await button(page, 'Decline review').click();
     await expect(button(page, 'Confirm decline')).toBeDisabled();
     await page.getByLabel('Reason for declining').fill('Away');
@@ -337,8 +344,13 @@ test('a Reviewer links missing rubric evidence and sees the Author withdraw the 
     await expect(page.getByText('Unlinked criterion')).toHaveCount(0);
     await expect(rubricTable.getByText('Prompt: “Give 42”')).toBeVisible();
     await unscored.getByRole('button', { name: 'Add link' }).click();
-    await expect(page.getByLabel('Words that ask for it')).toHaveValue('show the date');
-    await button(page, 'Save link').click();
+    await expect(unscored.getByLabel('Words that ask for it')).toHaveValue('show the date');
+    const saveLink = unscored.getByRole('button', { name: 'Save link' });
+    await expect(saveLink).toBeDisabled();
+    await unscored
+      .getByRole('combobox', { name: 'Scored by' })
+      .selectOption({ label: 'Exact sum' });
+    await saveLink.click();
     await expect(unscored).toHaveCount(0);
     await admin.goto(base + '/tasks/' + flagged.versionId);
     await expect(admin.getByRole('link', { name: 'Open review' })).toHaveAttribute(
