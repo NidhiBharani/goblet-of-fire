@@ -12,7 +12,15 @@ import {
   writeSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { harnessParts, selectChanges, inventory, modules, roles, isTest } from './test-map.js';
+import {
+  isPythonPart,
+  harnessParts,
+  selectChanges,
+  inventory,
+  modules,
+  roles,
+  isTest,
+} from './test-map.js';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
@@ -129,7 +137,7 @@ function commands(part, files) {
       pnpm('-r', 'build'),
     ];
   if (!files.length) throw Error('No files in ' + part);
-  if (part === 'python' || part.startsWith('harness-'))
+  if (isPythonPart(part))
     return [
       [
         'uv',

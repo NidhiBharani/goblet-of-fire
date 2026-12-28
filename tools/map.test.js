@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  adapterCases,
+  isAdapterKit,
   harnessParts,
   selectChanges,
   affected,
@@ -76,7 +76,7 @@ test('the release plan includes each file once, with one kit selection per insta
   for (const file of tests.keys())
     assert.equal(
       output.filter((word) => word === file).length,
-      file === adapterCases ? harnessParts(files).length : 1,
+      isAdapterKit(file) ? harnessParts(files).length : 1,
       file,
     );
   const harnesses = harnessParts(files);
@@ -86,12 +86,10 @@ test('the release plan includes each file once, with one kit selection per insta
     const selected = plan(part)
       .split('\n')
       .find((line) => line.startsWith(part + ' '));
-    assert.ok(selected?.includes(adapterCases));
+    assert.ok(selected?.split(' ').some(isAdapterKit));
     assert.ok(together.includes(selected));
     for (const file of selected.split(' ').slice(1))
-      assert.ok(
-        file === adapterCases || file.startsWith('python/harnesses/' + part.slice(8) + '/'),
-      );
+      assert.ok(isAdapterKit(file) || file.startsWith('python/harnesses/' + part.slice(8) + '/'));
   }
   assert.doesNotMatch(plan('harness-kit'), /test_adapters\.py/);
 });
