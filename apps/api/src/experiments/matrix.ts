@@ -260,3 +260,33 @@ export function retainMatrix(original: Plan, draft: Draft) {
   plan.matrix = original.matrix;
   if (original.comparisons) plan.comparisons = original.comparisons;
 }
+
+/** Make a new private identity for each run, preserving the original selections and aliases. */
+export async function copyMatrix(db: Db, projectId: string, ownerId: string, plan: Plan) {
+  const copies = new Map<string, string>();
+  if (!plan.matrix) return copies;
+  for (const cell of plan.matrix.cells) {
+    if (!cell.configVersionId || cell.equivalentTo || !cell.resolved) continue;
+    const { resolved, reason } = await inspectCell(db, projectId, cell.selection);
+    if (!resolved || resolved.contentHash !== cell.resolved.contentHash)
+      throw new ConflictException(
+        reason ?? 'These settings no longer reproduce the selected config.',
+      );
+    const copy = await materializeConfig(db, projectId, ownerId, resolved);
+    copies.set(cell.configVersionId, copy.id);
+  }
+  function copied(id: string) {
+    const version = copies.get(id);
+    if (!version) throw new ConflictException('A selected matrix cell is missing.');
+    return version;
+  }
+  if (plan.baselineId) plan.baselineId = copied(plan.baselineId);
+  for (const other of plan.compared) other.configVersionId = copied(other.configVersionId);
+  for (const pair of plan.comparisons ?? []) {
+    pair.referenceId = copied(pair.referenceId);
+    pair.configVersionId = copied(pair.configVersionId);
+  }
+  for (const cell of plan.matrix.cells)
+    if (cell.configVersionId) cell.configVersionId = copied(cell.configVersionId);
+  return copies;
+}

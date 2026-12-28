@@ -1,6 +1,6 @@
 import { checkTarget } from '../access/access.guard.js';
 import type { Caller } from '../access/caller.js';
-import { requireDraftOwner, retainMatrix, selectMatrix } from './matrix.js';
+import { copyMatrix, requireDraftOwner, retainMatrix, selectMatrix } from './matrix.js';
 import { configPartNames, differencesBetween } from '../configs/config-difference.js';
 import { currentJudge } from '../judge/judge-choice.js';
 import { registryPrices } from './registry-prices.js';
@@ -396,18 +396,24 @@ export class Experiments {
       if (!published) throw new ConflictException('Choose task versions published together.');
       plan.taskSetVersionId = published.id;
     }
-    return this.database.experiment.create({
-      data: {
-        projectId,
-        name: derivedName('Copy', source.name),
-        ownerId,
-        createdById: ownerId,
-        plan: toJson(plan),
-        variable: variableOf(plan.presets),
-        copiedFromId: source.id,
+    return this.database.$transaction(
+      async (tx) => {
+        await copyMatrix(tx, projectId, ownerId, plan);
+        return tx.experiment.create({
+          data: {
+            projectId,
+            name: derivedName('Copy', source.name),
+            ownerId,
+            createdById: ownerId,
+            plan: toJson(plan),
+            variable: variableOf(plan.presets),
+            copiedFromId: source.id,
+          },
+          select: { id: true },
+        });
       },
-      select: { id: true },
-    });
+      { timeout: START_LIMIT_MS },
+    );
   }
 
   private async prepareRepeat(database: Prisma.TransactionClient, projectId: string, id: string) {
@@ -449,6 +455,9 @@ export class Experiments {
           });
         }
         await this.checkReady(transaction, projectId, plan, adjusted);
+        const copies = await copyMatrix(transaction, projectId, ownerId, plan);
+        for (const config of estimate.configs)
+          config.configVersionId = copies.get(config.configVersionId) ?? config.configVersionId;
         const repeat = await transaction.experiment.create({
           data: {
             projectId,
@@ -471,6 +480,7 @@ export class Experiments {
           estimate,
           tokenLimit,
           repeatedFromId: id,
+          copies,
           seed: draw >= originalSeed ? draw + 1 : draw,
           startedById: ownerId,
         });
