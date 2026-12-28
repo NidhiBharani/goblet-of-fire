@@ -416,6 +416,11 @@ model TaskVersion {
   startedFromId String? @db.Uuid
   authorId       String            @db.Uuid
   source         String
+  /// Ordered immutable snapshot for readers loading the whole version in one query.
+  stepData       Json
+  steps          TaskStep[]
+  taskWeight     Float             @default(1)
+  overallPassMark Float            @default(100)
   sessions       Json
   limits         Json
   reasoning      String
@@ -446,6 +451,29 @@ model TaskVersion {
   trials         Trial[]
 
   @@unique([taskId, number])
+}
+
+/// One instruction and its assessment. Position and session both start at 1.
+model TaskStep {
+  taskVersionId String      @db.Uuid
+  taskVersion   TaskVersion @relation(fields: [taskVersionId], references: [id])
+  position      Int
+  prompt        String
+  session       Int
+  resetWorkspace Boolean
+  files         Json
+  limits        Json
+  weight        Float
+  required      Boolean
+  stopOnFailure Boolean
+  reasoning     String
+  answer        Json
+  criteria      Json
+  passMark      Float
+  scoring       Json
+  checks        Json
+
+  @@id([taskVersionId, position])
 }
 
 /// The states in docs/prd/rules.md that an experiment can be in so far.
@@ -722,6 +750,8 @@ enum TrialResult {
 
 /// One execution of a trial in its own container. A retry adds one to the same trial.
 model Attempt {
+  /// Intermediate decisions are kept outside output supplied by the harness.
+  stepGrades Json? @db.Json
   id         String       @id @default(uuid(7)) @db.Uuid
   trialId    String       @db.Uuid
   trial      Trial        @relation(fields: [trialId], references: [id])
