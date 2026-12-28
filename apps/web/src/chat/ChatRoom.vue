@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { configSettingsSchema } from '@goblet/api/config';
 import { z } from 'zod';
 import { RouterLink } from 'vue-router';
 import { showMoment } from '../experiments/show-moment';
 import { useAnswer } from '../api/use-answer';
 import { holds, useSession } from '../access/session';
-import { callApi, reasonOf } from '../api/call-api';
+import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useChanges } from '../api/use-changes';
 import SettingsList from '../configs/SettingsList.vue';
@@ -19,7 +20,7 @@ import FormField from '../ui/FormField.vue';
 import ChatTabs from './ChatTabs.vue';
 import ChatSetup from './ChatSetup.vue';
 import ReplyDetails from './ReplyDetails.vue';
-import { conversations, conversation, type Choices, type Chat } from './answers';
+import { conversations, conversation, type Choices } from './answers';
 import { madeOf, selection, problem, profileNames } from './setup';
 
 const props = defineProps<{
@@ -54,11 +55,17 @@ const history = computed(
   () => records.value?.filter((c) => c.deploymentId === (props.deployment?.id ?? null)) ?? [],
 );
 const setup = ref(selection(props.options, props.version));
-const chat = ref<Chat>();
+const chatId = ref('');
+const path = (id: string) => root + '/chats/' + id;
+const {
+  data: chat,
+  failure: streamError,
+  retry: retryChat,
+  readAgain: read,
+} = useAnswer(() => (chatId.value ? path(chatId.value) : undefined), conversation);
 const text = ref('');
 const selected = ref('');
 const sent = ref('');
-const streamError = ref('');
 const deployed = computed(() =>
   props.options.configs.find((c) => c.configVersionId === props.version),
 );
@@ -88,11 +95,10 @@ const refused = computed(() => {
 });
 const replying = computed(() => chat.value?.state === 'replying');
 const ended = computed(() => chat.value?.state === 'ended');
-const disabled = computed(() => busy.value || replying.value);
+const disabled = computed(() => busy.value || replying.value || (!!chatId.value && !chat.value));
 const canSend = computed(
   () => !!text.value.trim() && !disabled.value && !refused.value && !changed.value && !ended.value,
 );
-const path = (id: string) => root + '/chats/' + id;
 const replies = computed(
   () =>
     chat.value?.sessions.flatMap((s) => s.replies).filter((r) => r.reply !== null || r.failed) ??
@@ -138,39 +144,23 @@ watch(signature, () => {
 function open(event: Event) {
   if (!(event.target instanceof HTMLSelectElement)) return;
   const id = event.target.value;
-  return run(async () => {
-    const result = await callApi('GET', path(id), { answer: conversation });
-    if (result.deploymentId !== (props.deployment?.id ?? null))
-      throw new Error('Choose a conversation from this history.');
-    const { harnessBuildId, modelEntryId, settings } = result.config;
-    if (!props.deployment)
-      setup.value = {
-        harnessBuildId,
-        modelEntryId,
-        settings: structuredClone(settings),
-        configVersionId: result.configVersionId ?? '',
-      };
-    sent.value = signature.value;
-    text.value = '';
-    selected.value = '';
-    streamError.value = '';
-    chat.value = result;
-  });
+  const record = history.value.find((c) => c.id === id);
+  if (!record) return;
+  const { harnessBuildId, modelEntryId, settings } = record.config;
+  if (!props.deployment)
+    setup.value = {
+      harnessBuildId,
+      modelEntryId,
+      settings: configSettingsSchema.parse(settings),
+      configVersionId: record.configVersionId ?? '',
+    };
+  sent.value = signature.value;
+  text.value = '';
+  selected.value = '';
+  failure.value = undefined;
+  chatId.value = id;
 }
 
-async function read() {
-  const before = chat.value;
-  if (!before) return;
-  try {
-    const result = await callApi('GET', path(before.id), { answer: conversation });
-    if (chat.value === before) {
-      chat.value = result;
-      streamError.value = '';
-    }
-  } catch (error) {
-    streamError.value = reasonOf(error);
-  }
-}
 useChanges(
   () => (chat.value && !ended.value && !busy.value ? path(chat.value.id) + '/progress' : undefined),
   read,
@@ -181,8 +171,10 @@ useChanges(
 );
 
 async function end() {
-  if (chat.value && !ended.value)
-    chat.value = await callApi('POST', path(chat.value.id) + '/end', { answer: conversation });
+  if (chat.value && !ended.value) {
+    await callApi('POST', path(chat.value.id) + '/end', { answer: conversation });
+    await read();
+  }
 }
 async function start() {
   const previous = chat.value;
@@ -192,8 +184,7 @@ async function start() {
   });
   sent.value = signature.value;
   selected.value = '';
-  streamError.value = '';
-  chat.value = result;
+  chatId.value = result.id;
   void readAgain();
   return result;
 }
@@ -207,7 +198,6 @@ function send() {
     });
     selected.value = '';
     text.value = '';
-    chat.value = { ...current, state: 'replying' };
     await read();
   });
 }
@@ -231,10 +221,9 @@ const endedWhy = computed(() => {
 function fresh() {
   return run(async () => {
     await end();
-    chat.value = undefined;
+    chatId.value = '';
     text.value = '';
     selected.value = '';
-    streamError.value = '';
   });
 }
 </script>
@@ -282,7 +271,8 @@ function fresh() {
     </template>
   </AppNote>
   <ErrorNote v-if="historyError" what="Conversations" :retry>{{ historyError }}</ErrorNote>
-  <ErrorNote v-if="failure || streamError">{{ failure || streamError }}</ErrorNote>
+  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="streamError" what="Conversation" :retry="retryChat">{{ streamError }}</ErrorNote>
   <div class="columns">
     <AppCard flush title="Conversation">
       <template #aside>
@@ -312,7 +302,7 @@ function fresh() {
         label="Previous conversation"
         class="history"
       >
-        <select v-bind="field" :value="chat?.id ?? ''" :disabled="disabled" @change="open">
+        <select v-bind="field" :value="chatId" :disabled="busy || replying" @change="open">
           <option value="" disabled>Choose a conversation</option>
           <option v-for="item in history" :key="item.id" :value="item.id">
             {{ item.config.name
@@ -323,7 +313,8 @@ function fresh() {
       </FormField>
       <div class="messages" tabindex="0" role="log" aria-label="Conversation">
         <div>
-          <p v-if="!chat" class="muted">Send a message to start a chat.</p>
+          <p v-if="!chatId" class="muted">Send a message to start a chat.</p>
+          <p v-else-if="!chat && !streamError" class="muted">Loading conversation…</p>
           <template v-for="group in chat?.sessions" :key="group.id">
             <p class="divider">
               Session {{ group.number
