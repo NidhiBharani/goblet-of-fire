@@ -1,67 +1,48 @@
-import { configSettingsSchema, type ConfigSettings } from '@goblet/api/config';
-import { refusals } from '@goblet/api/allowed-options';
-import { profileProblem } from '../configs/coverage';
-import { composition, harnessText } from '../ui/words';
-import type { Choices } from './answers';
+import type { ConfigPair, ConfigSelection } from '@goblet/api/config';
+import { ref, shallowRef, watch } from 'vue';
+import type { LocationQuery } from 'vue-router';
+import type { z } from 'zod';
+import { callApi, reasonOf } from '../api/call-api';
 
-export interface Selection {
-  harnessBuildId: string;
-  modelEntryId: string;
-  settings: ConfigSettings;
-  configVersionId: string;
-}
-/** What answers in a chat or the API, in one line. */
-export function madeOf(config: { harness: string; model: string; settings: ConfigSettings }) {
-  return composition(harnessText(config.harness), config.model, config.settings.memoryMode);
-}
-export function selection(options: Choices, id: string): Selection {
-  const saved = options.configs.find((c) => c.configVersionId === id);
-  const pair = options.pairs.find((p) => !p.reason) ?? options.pairs[0];
+export function preselected(query: LocationQuery): ConfigPair {
+  const pin = (name: string) => (typeof query[name] === 'string' ? query[name] : '');
   return {
-    harnessBuildId: saved?.harnessBuildId ?? pair?.harnessBuildId ?? '',
-    modelEntryId: saved?.modelEntryId ?? pair?.modelEntryId ?? '',
-    configVersionId: id,
-    settings: configSettingsSchema.parse(
-      saved?.settings ?? {
-        temperature: null,
-        thinkingEffort: null,
-        maxOutputTokens: null,
-        stepBudget: 30,
-        tokenBudget: 200000,
-      },
-    ),
+    modelConfigVersionId: pin('modelConfigVersionId'),
+    harnessConfigVersionId: pin('harnessConfigVersionId'),
   };
 }
-export function pairFor(options: Choices, setup: Selection) {
-  return options.pairs.find(
-    (p) => p.harnessBuildId === setup.harnessBuildId && p.modelEntryId === setup.modelEntryId,
+
+/** Keep the previous reply from authorising a different selection while a preview is pending. */
+export function usePreview<T extends z.ZodType>(
+  path: string,
+  selection: () => ConfigSelection | undefined,
+  answer: T,
+) {
+  const data = shallowRef<z.output<T>>();
+  const failure = ref<string>();
+  watch(
+    selection,
+    (input, _, onCleanup) => {
+      data.value = undefined;
+      failure.value = undefined;
+      if (!input?.modelConfigVersionId || !input.harnessConfigVersionId) return;
+      let current = true;
+      const timer = setTimeout(() => {
+        void callApi('POST', path, { body: input, answer }).then(
+          (result) => {
+            if (current) data.value = result;
+          },
+          (error: unknown) => {
+            if (current) failure.value = reasonOf(error);
+          },
+        );
+      }, 160);
+      onCleanup(() => {
+        current = false;
+        clearTimeout(timer);
+      });
+    },
+    { immediate: true, flush: 'sync' },
   );
-}
-export function problem(options: Choices, setup: Selection) {
-  const refusal = profileProblem(
-    profileNames(options),
-    setup.settings.profiles,
-    setup.harnessBuildId,
-  );
-  if (refusal) return refusal;
-  if (setup.configVersionId) {
-    const saved = options.configs.find((c) => c.configVersionId === setup.configVersionId);
-    return saved ? saved.reason : 'This config version is unavailable. Choose another config.';
-  }
-  const pair = pairFor(options, setup);
-  if (!pair) return 'Choose an available harness and model.';
-  if (pair.reason) return pair.reason;
-  const parsed = configSettingsSchema.safeParse(setup.settings);
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Check the settings.';
-  const first = refusals(pair.options, parsed.data)[0];
-  return first ? first.reason + ' ' + first.instead : null;
-}
-export function profileNames(options: Choices) {
-  return options.profiles.flatMap((p) =>
-    p.versions.map((v) => ({
-      id: v.id,
-      name: p.name + ' v' + String(v.number),
-      incompatibleBuilds: v.refusals,
-    })),
-  );
+  return { data, failure };
 }

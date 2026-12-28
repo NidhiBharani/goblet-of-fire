@@ -1,46 +1,86 @@
 <script setup lang="ts">
-import { configVersionListSchema } from '@goblet/api/config';
+import {
+  modelConfigVersionSchema,
+  harnessConfigVersionSchema,
+  harnessSettingsSchema,
+  configSettingsSchema,
+} from '@goblet/api/config';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
-import SettingsList from '../configs/SettingsList.vue';
+import { preselected, usePreview } from './setup';
+import PairFields from './PairFields.vue';
+import ConfigSummary from './ConfigSummary.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import CheckField from '../ui/CheckField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import { configVersionName, madeOfVersion } from '../ui/words';
+import { madeOfVersion } from '../ui/words';
 import { type Edit, channelName, selection } from './deployments';
 
-const props = defineProps<{ root: string; edit: Edit }>();
+const props = defineProps<{
+  projectId: string;
+  root: string;
+  edit: Edit;
+  channel: 'chat' | 'api';
+}>();
 const emit = defineEmits<{ close: []; saved: [id: string] }>();
 const { edit } = props;
 const row = 'row' in edit ? edit.row : undefined;
-const choosing = edit.kind === 'New deployment' || edit.kind === 'Switch version';
+const choosing = edit.kind === 'New deployment' || edit.kind === 'Switch versions';
 const route = useRoute();
+const verify = choosing || edit.kind === 'Restore versions' || edit.kind === 'Enable deployment';
 const {
-  data,
-  failure: loadError,
-  retry,
+  data: models,
+  failure: modelFailure,
+  retry: retryModels,
 } = useAnswer(
-  () => (choosing ? props.root + '/config-versions' : undefined),
-  configVersionListSchema,
+  () => (choosing ? props.root + '/model-config-versions' : undefined),
+  modelConfigVersionSchema.array(),
 );
-const choices = computed(() =>
-  data.value?.filter(
-    (v) => v.settings.profiles.mode !== 'each_agents_own' && v.versionId !== row?.configVersionId,
-  ),
+const {
+  data: harnesses,
+  failure: harnessFailure,
+  retry: retryHarnesses,
+} = useAnswer(
+  () => (choosing ? props.root + '/harness-config-versions' : undefined),
+  harnessConfigVersionSchema.array(),
 );
 const name = ref('');
-const channel = ref('chat');
 const enabled = ref(false);
-const versionId = ref(typeof route.query['version'] === 'string' ? route.query['version'] : '');
-const version = computed(() => choices.value?.find((v) => v.versionId === versionId.value));
 const target =
-  edit.kind === 'Restore version' ? edit.change.version : row ? selection(row)?.version : null;
+  edit.kind === 'Restore versions' ? edit.change.version : row ? selection(row)?.version : null;
+const pair = ref(
+  target
+    ? {
+        modelConfigVersionId: target.modelConfigVersionId ?? '',
+        harnessConfigVersionId: target.harnessConfigVersionId ?? '',
+      }
+    : preselected(route.query),
+);
+const unchanged = computed(
+  () =>
+    edit.kind === 'Switch versions' &&
+    pair.value.modelConfigVersionId === row?.modelConfigVersionId &&
+    pair.value.harnessConfigVersionId === row.harnessConfigVersionId,
+);
+const { data: preview, failure: problem } = usePreview(
+  props.root + '/deployments/preview',
+  () => (verify ? pair.value : undefined),
+  z.object({
+    settings: configSettingsSchema,
+    harnessSettings: harnessSettingsSchema.optional(),
+    model: z.string(),
+    harness: z.object({ name: z.string(), version: z.string() }),
+    warnings: z.string().array(),
+  }),
+);
+const blocked = computed(() => verify && (!preview.value || unchanged.value));
 const calls = ref(row?.callsPerMinute);
 const spend = ref(row?.dailySpendUsd);
 const { run, busy, failure } = useAction();
@@ -49,13 +89,13 @@ function body() {
     case 'New deployment':
       return {
         name: name.value,
-        channel: channel.value,
+        channel: props.channel,
         enabled: enabled.value,
-        configVersionId: versionId.value,
+        ...pair.value,
       };
-    case 'Switch version':
-      return { configVersionId: versionId.value };
-    case 'Restore version':
+    case 'Switch versions':
+      return pair.value;
+    case 'Restore versions':
       return { restoreChangeId: edit.change.id };
     case 'Edit limits':
       return { callsPerMinute: calls.value, dailySpendUsd: spend.value };
@@ -65,6 +105,7 @@ function body() {
   }
 }
 function save() {
+  if (blocked.value) return;
   return run(async () => {
     const path =
       props.root +
@@ -84,47 +125,50 @@ function save() {
     <form id="deployment" class="stack" @submit.prevent="save">
       <p v-if="row">
         <b>{{ row.name }}</b> · {{ channelName(row.channel)
-        }}<template v-if="target"> · {{ configVersionName(target) }}</template>
+        }}<template v-if="target"> · {{ target.name }}</template>
       </p>
       <div v-else class="fields">
         <FormField v-slot="{ field }" label="Deployment name"
           ><input v-bind="field" v-model.trim="name" maxlength="150" required
         /></FormField>
-        <FormField v-slot="{ field }" label="Channel"
-          ><select v-bind="field" v-model="channel">
-            <option value="chat">Chat</option>
-            <option value="api">API</option>
-          </select></FormField
-        >
+        <p>{{ channelName(channel) }}</p>
       </div>
       <template v-if="choosing">
-        <ErrorNote v-if="loadError" what="Config versions" :retry>{{ loadError }}</ErrorNote>
-        <LoadingState v-else-if="!choices" />
-        <p v-else-if="!choices.length">
-          Save another config version with one profile or No profile first.
-        </p>
-        <FormField v-else v-slot="{ field }" label="Config version">
-          <select v-bind="field" v-model="versionId" required>
-            <option disabled value="">Choose a saved version</option>
-            <option v-for="v in choices" :key="v.versionId" :value="v.versionId">
-              {{ configVersionName(v) }}
-            </option>
-          </select>
-        </FormField>
-        <template v-if="version">
-          <p class="muted">{{ madeOfVersion(version) }}</p>
-          <details>
-            <summary>Harness and model settings</summary>
-            <SettingsList :settings="version.settings" />
-          </details>
-        </template>
-        <CheckField
-          v-if="!row"
-          v-model="enabled"
-          label="Enable deployment"
-          hint="Leave disabled to set limits before accepting requests."
-        />
+        <ErrorNote v-if="modelFailure" what="Model configs" :retry="retryModels">{{
+          modelFailure
+        }}</ErrorNote>
+        <ErrorNote v-else-if="harnessFailure" what="Harness configs" :retry="retryHarnesses">{{
+          harnessFailure
+        }}</ErrorNote>
+        <LoadingState v-else-if="!models || !harnesses" />
+        <PairFields v-else v-model="pair" :models :harnesses />
+        <p v-if="unchanged" class="muted">Choose a different model or harness version.</p>
       </template>
+      <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+      <template v-else-if="preview">
+        <p class="muted">{{ madeOfVersion(preview) }}</p>
+        <AppNote v-for="warning in preview.warnings" :key="warning" tone="warn"
+          >{{ warning
+          }}<template v-if="warning === 'Not evaluated'"
+            >. No experiment has scored these exact settings. Deployment is still
+            available.</template
+          ></AppNote
+        >
+        <details>
+          <summary>Model and harness settings</summary>
+          <ConfigSummary
+            :project-id
+            :settings="preview.settings"
+            :harness="preview.harnessSettings"
+          />
+        </details>
+      </template>
+      <CheckField
+        v-if="!row"
+        v-model="enabled"
+        label="Enable deployment"
+        hint="Leave disabled to set limits before accepting requests."
+      />
       <template v-if="edit.kind === 'Edit limits'">
         <div class="fields">
           <FormField v-slot="{ field }" label="Calls per minute"
@@ -137,15 +181,15 @@ function save() {
         <p class="muted">Daily spend resets at midnight UTC. The project budget still applies.</p>
       </template>
       <p v-else-if="edit.kind === 'Disable deployment'">
-        New messages will stop immediately. History and the selected version will be kept.
+        New messages will stop immediately. History and both versions will be kept.
       </p>
       <p v-else-if="edit.kind === 'Enable deployment'">
-        New messages will use this version and the recorded limits.
+        New messages will use these versions and the recorded limits.
       </p>
       <p v-else-if="row">
         {{
           row.enabled
-            ? 'Only this deployment will switch to the selected version.'
+            ? 'Only this deployment will switch to the selected versions.'
             : 'This deployment will stay disabled.'
         }}
         Limits will stay the same.
@@ -153,12 +197,7 @@ function save() {
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     </form>
     <template #actions="{ close }">
-      <button
-        class="button primary"
-        type="submit"
-        form="deployment"
-        :disabled="busy || (choosing && !version)"
-      >
+      <button class="button primary" type="submit" form="deployment" :disabled="busy || blocked">
         Confirm
       </button>
       <button class="button" type="button" :disabled="busy" @click="close">Cancel</button>

@@ -15,7 +15,7 @@ import { typedText } from '../typed-text.js';
 import { deployedProfile, resolveDeployment } from './deployments.js';
 import { configPairSchema, type ConfigPair } from '../configs/config.schema.js';
 import { materializeConfig } from '../configs/resolve-config.js';
-import { ChatConfigs, eligible, fail, missing, type Tx } from './config.js';
+import { showHarness, ChatConfigs, eligible, fail, missing, type Tx } from './config.js';
 
 const confirmed = z.literal(true);
 const createSchema = configPairSchema.extend({
@@ -258,14 +258,11 @@ export class DeploymentsController {
   @Needs('config.live', projectInAddress)
   async preview(
     @Param('projectId') projectId: string,
+    @CurrentCaller() caller: Caller,
     @Body({ schema: configPairSchema }) input: ConfigPair,
   ) {
-    const { name, contentHash, warnings, settings, model, harness } = await eligible(
-      this.db,
-      projectId,
-      input,
-      409,
-    );
+    const { name, contentHash, warnings, settings, model, harness, harnessSettings } =
+      await eligible(this.db, projectId, input, 409);
     const evaluated = (await evaluatedSettings(this.db, projectId, [contentHash])).has(contentHash);
     return {
       ...input,
@@ -275,6 +272,7 @@ export class DeploymentsController {
       settings,
       model,
       harness,
+      ...(showHarness(caller, projectId) && { harnessSettings }),
       warnings: evaluated ? warnings : [...warnings, 'Not evaluated'],
     };
   }

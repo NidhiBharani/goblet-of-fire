@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { configSettingsSchema } from '@goblet/api/config';
+import type { ConfigSelection } from '@goblet/api/config';
 import { z } from 'zod';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import { showMoment } from '../experiments/show-moment';
 import { useAnswer } from '../api/use-answer';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useChanges } from '../api/use-changes';
-import SettingsList from '../configs/SettingsList.vue';
-import { harnessBuild, harnessText } from '../ui/words';
+import ConfigSummary from './ConfigSummary.vue';
+import { composition, harnessText } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import CodeBlock from '../ui/CodeBlock.vue';
@@ -20,13 +20,12 @@ import FormField from '../ui/FormField.vue';
 import ChatTabs from './ChatTabs.vue';
 import ChatSetup from './ChatSetup.vue';
 import ReplyDetails from './ReplyDetails.vue';
-import { conversations, conversation, type Choices } from './answers';
-import { madeOf, selection, problem, profileNames } from './setup';
+import { conversations, conversation, chatPreview, type Choices } from './answers';
+import { preselected, usePreview } from './setup';
 
 const props = defineProps<{
   projectId: string;
   options: Choices;
-  version: string;
   deployment?: Choices['deployments'][number];
 }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -54,7 +53,7 @@ const {
 const history = computed(
   () => records.value?.filter((c) => c.deploymentId === (props.deployment?.id ?? null)) ?? [],
 );
-const setup = ref(selection(props.options, props.version));
+const setup = ref<ConfigSelection>(preselected(useRoute().query));
 const chatId = ref('');
 const path = (id: string) => root + '/chats/' + id;
 const {
@@ -66,38 +65,47 @@ const {
 const text = ref('');
 const selected = ref('');
 const sent = ref('');
-const deployed = computed(() =>
-  props.options.configs.find((c) => c.configVersionId === props.version),
+const pair = computed(() =>
+  props.deployment
+    ? {
+        modelConfigVersionId: props.deployment.modelConfigVersionId ?? '',
+        harnessConfigVersionId: props.deployment.harnessConfigVersionId ?? '',
+      }
+    : setup.value,
 );
-const paused = computed(() => !!props.deployment && !props.deployment.enabled);
-const input = computed(() => {
-  if (props.deployment) return { deploymentId: props.deployment.id };
-  const { configVersionId, harnessBuildId, modelEntryId, settings } = setup.value;
-  return configVersionId
-    ? { configVersionId }
-    : { setup: { harnessBuildId, modelEntryId, settings } };
-});
+const { data: preview, failure: problem } = usePreview(
+  root + '/chat-options',
+  () => pair.value,
+  chatPreview,
+);
+const input = computed(() =>
+  props.deployment ? { deploymentId: props.deployment.id } : setup.value,
+);
 const signature = computed(() => JSON.stringify(input.value));
 const changed = computed(
   () =>
     !!chat.value &&
     (props.deployment
-      ? chat.value.configVersionId !== props.version
+      ? chat.value.configVersionId !== props.deployment.configVersionId
       : signature.value !== sent.value),
 );
-const refused = computed(() => {
-  if (!props.deployment) return problem(props.options, setup.value);
-  if (paused.value)
-    return 'This deployment is disabled. Previous conversations are still available.';
-  return deployed.value
-    ? deployed.value.reason
-    : 'This deployment has no available config version.';
-});
+const paused = computed(() => props.deployment && !props.deployment.enabled);
+const refused = computed(() =>
+  paused.value
+    ? 'This deployment is disabled. Previous conversations are still available.'
+    : problem.value,
+);
 const replying = computed(() => chat.value?.state === 'replying');
 const ended = computed(() => chat.value?.state === 'ended');
 const disabled = computed(() => busy.value || replying.value || (!!chatId.value && !chat.value));
 const canSend = computed(
-  () => !!text.value.trim() && !disabled.value && !refused.value && !changed.value && !ended.value,
+  () =>
+    !!preview.value &&
+    !!text.value.trim() &&
+    !disabled.value &&
+    !refused.value &&
+    !changed.value &&
+    !ended.value,
 );
 const replies = computed(
   () =>
@@ -107,34 +115,10 @@ const replies = computed(
 const chosen = computed(
   () => replies.value.find((r) => r.id === selected.value) ?? replies.value.at(-1),
 );
-const picked = computed(() => {
-  const { harnessBuildId, modelEntryId, settings, configVersionId } =
-    props.deployment && deployed.value ? deployed.value : setup.value;
-  const build = props.options.harnessBuilds.find((b) => b.id === harnessBuildId);
-  const saved = props.options.configs.find((c) => c.configVersionId === configVersionId);
-  return {
-    name: saved?.name ?? 'Unsaved',
-    version: saved?.version ?? null,
-    harness: build ? harnessBuild(build) : 'Unavailable',
-    model: props.options.models.find((m) => m.id === modelEntryId)?.name ?? 'Unavailable',
-    settings,
-  };
-});
-const active = computed(() => chat.value?.config ?? picked.value);
-const profile = computed(() => {
-  const name = (id: string | null) =>
-    id === null
-      ? 'No profile'
-      : (profileNames(props.options).find((v) => v.id === id)?.name ?? 'Profile version ' + id);
-  if (chat.value) return name(chat.value.config.profileVersionId);
-  if (props.deployment)
-    return props.deployment.unresolved
-      ? 'Profile choice required'
-      : name(props.deployment.profileVersionId);
-  const p = setup.value.settings.profiles;
-  if (p.mode === 'each_agents_own') return 'Legacy profile selection';
-  return name(p.mode === 'named' ? p.profileVersionId : null);
-});
+const active = computed(() => chat.value?.config ?? preview.value);
+const privateChanges = computed(
+  () => Object.keys((chat.value ? chat.value.config : setup.value).overrides ?? {}).length > 0,
+);
 watch(failure, (reason) => {
   if (reason && props.deployment) emit('refresh');
 });
@@ -146,14 +130,14 @@ function open(event: Event) {
   const id = event.target.value;
   const record = history.value.find((c) => c.id === id);
   if (!record) return;
-  const { harnessBuildId, modelEntryId, settings } = record.config;
-  if (!props.deployment)
+  if (!props.deployment) {
+    const { modelConfigVersionId, harnessConfigVersionId, overrides } = record.config;
     setup.value = {
-      harnessBuildId,
-      modelEntryId,
-      settings: configSettingsSchema.parse(settings),
-      configVersionId: record.configVersionId ?? '',
+      modelConfigVersionId: modelConfigVersionId ?? '',
+      harnessConfigVersionId: harnessConfigVersionId ?? '',
+      overrides,
     };
+  }
   sent.value = signature.value;
   text.value = '';
   selected.value = '';
@@ -234,26 +218,57 @@ function fresh() {
         >Private conversations count towards project spend and stay out of experiment results.</span
       >
       <template #actions>
-        <RouterLink
-          v-if="holds(session, 'config.live', projectId) && setup.configVersionId && !refused"
-          class="button"
-          :to="{ path: root + '/deployments', query: { version: setup.configVersionId } }"
-          >Deploy this version</RouterLink
+        <div
+          v-if="holds(session, 'config.live', projectId) && !setup.overrides && preview"
+          class="page-actions"
         >
+          <RouterLink
+            class="button"
+            :to="{
+              path: root + '/chat-deployments',
+              query: {
+                modelConfigVersionId: setup.modelConfigVersionId,
+                harnessConfigVersionId: setup.harnessConfigVersionId,
+              },
+            }"
+            >Deploy to Chat</RouterLink
+          >
+          <RouterLink
+            class="button"
+            :to="{
+              path: root + '/api-deployments',
+              query: {
+                modelConfigVersionId: setup.modelConfigVersionId,
+                harnessConfigVersionId: setup.harnessConfigVersionId,
+              },
+            }"
+            >Deploy to API</RouterLink
+          >
+        </div>
       </template>
     </PageHead>
     <ChatTabs :project-id />
-    <ChatSetup v-model="setup" :options :disabled>
+    <ChatSetup v-model="setup" :options :disabled :project-id :allowed="preview?.options">
       <template #summary>
-        <p class="page-actions">
-          <b>{{ madeOf(picked) }}</b>
+        <p v-if="preview" class="page-actions">
+          <b>{{
+            composition(harnessText(preview.harness), preview.model, preview.settings.memoryMode)
+          }}</b>
         </p>
       </template>
+      <AppNote v-for="warning in preview?.warnings" :key="warning" tone="warn">{{
+        warning
+      }}</AppNote>
       <ErrorNote v-if="refused">{{ refused }}</ErrorNote>
       <AppNote v-if="changed" tone="warn"
         >Replay these messages with the new settings. The original conversation stays available.
         <template #actions>
-          <button class="button" type="button" :disabled="!!refused" @click="run(start)">
+          <button
+            class="button"
+            type="button"
+            :disabled="!!refused || !preview"
+            @click="run(start)"
+          >
             Apply and replay
           </button>
         </template>
@@ -262,14 +277,17 @@ function fresh() {
   </template>
   <AppNote v-else-if="refused" tone="warn">{{ refused }}</AppNote>
   <AppNote v-else-if="changed" tone="warn">
-    This conversation used a different config version. Start a new chat or replay its messages with
-    the current version.
+    This conversation used a different pair. Start a new chat or replay its messages with the
+    current versions.
     <template #actions>
-      <button class="button" :disabled="disabled" @click="run(start)">
+      <button class="button" :disabled="disabled || !preview" @click="run(start)">
         Replay with current version
       </button>
     </template>
   </AppNote>
+  <template v-if="deployment">
+    <AppNote v-for="warning in preview?.warnings" :key="warning" tone="warn">{{ warning }}</AppNote>
+  </template>
   <ErrorNote v-if="historyError" what="Conversations" :retry>{{ historyError }}</ErrorNote>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <ErrorNote v-if="streamError" what="Conversation" :retry="retryChat">{{ streamError }}</ErrorNote>
@@ -305,8 +323,7 @@ function fresh() {
         <select v-bind="field" :value="chatId" :disabled="busy || replying" @change="open">
           <option value="" disabled>Choose a conversation</option>
           <option v-for="item in history" :key="item.id" :value="item.id">
-            {{ item.config.name
-            }}{{ item.config.version ? ' v' + String(item.config.version) : '' }} ·
+            {{ item.config.name }}{{ item.config.overrides ? ' · Private changes' : '' }} ·
             {{ showMoment(item.createdAt) }}
           </option>
         </select>
@@ -397,19 +414,22 @@ function fresh() {
         />
         <p v-else class="muted">Details appear after a reply.</p>
       </AppCard>
-      <AppCard v-if="!deployment || chat || deployed" title="Active config">
-        <SettingsList :settings="active.settings" :profile="profile">
+      <AppCard v-if="active" title="Active config">
+        <ConfigSummary :project-id :settings="active.settings" :harness="active.harnessSettings">
           <template v-if="deployment">
             <dt>Deployment</dt>
             <dd>{{ deployment.name }}</dd>
           </template>
           <dt>Config</dt>
-          <dd>{{ active.name }} {{ active.version ? 'v' + String(active.version) : '' }}</dd>
+          <dd>
+            {{ active.name }}
+            <p v-if="privateChanges">Private changes</p>
+          </dd>
           <dt>Harness</dt>
           <dd>{{ harnessText(active.harness) }}</dd>
           <dt>Model</dt>
           <dd>{{ active.model }}</dd>
-        </SettingsList>
+        </ConfigSummary>
       </AppCard>
     </div>
   </div>
