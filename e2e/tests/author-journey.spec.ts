@@ -5,7 +5,7 @@ test('an Author opens a task and carries its question into the editor', async ({
   await signIn(page, 'author');
   await page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Tasks', exact: true })
+    .getByRole('link', { name: 'Task Sets', exact: true })
     .click();
   await page.getByRole('link', { name: 'Order total', exact: true }).click();
   await page.getByRole('link', { name: 'Edit task' }).click();

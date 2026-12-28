@@ -10,9 +10,9 @@ test('an engineer keeps optional email choices and has no admin controls', async
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
   await expect(button(page, 'Create role')).toHaveCount(0);
   await expect(link(page, 'View all')).toHaveCount(0);
-  await link(page, 'Configs').click();
-  await link(page, 'House config').click();
-  await expect(page.getByRole('heading', { name: 'House config' })).toBeVisible();
+  await link(page, 'Model Configs').click();
+  await link(page, 'House model').click();
+  await expect(page.getByRole('heading', { name: 'House model' })).toBeVisible();
   await expect(button(page, 'Archive')).toHaveCount(0);
   await expect(button(page, 'Delete')).toHaveCount(0);
   await page.getByRole('link', { name: /^Account of/ }).click();
@@ -216,7 +216,7 @@ test('archiving the open project never points its settings at another project', 
   await button(page, 'New project').click();
   await page.getByLabel('Project name').fill('Archive from here');
   await button(page, 'Create project').click();
-  await expect(page).toHaveURL(/\/profiles$/);
+  await expect(page).toHaveURL(/\/harness-configs$/);
   await link(page, 'Project settings').click();
   const row = page.getByRole('row').filter({ hasText: 'Archive from here' });
   const archive = row.getByRole('button', { name: 'Archive project' });

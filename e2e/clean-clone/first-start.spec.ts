@@ -33,7 +33,7 @@ async function signIn(page: Page, email: string): Promise<void> {
 }
 
 async function runSeededTrial(page: Page, result: string): Promise<void> {
-  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: 'Total a messy sales file' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(heading(page, /^Trial \d+$/)).toBeVisible();
@@ -61,7 +61,7 @@ test('a default start has one account, 32 tasks and no canned model', async ({ p
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await expect(heading(page, 'Setup')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Task Sets' }).click();
   await expect(page.getByRole('main').getByRole('link')).toHaveCount(32);
   await expect(page.getByRole('cell', { name: /^Project tasks/ })).toHaveCount(32);
   await page.getByLabel('Destination set').selectOption({ label: 'Project tasks' });
