@@ -2,7 +2,7 @@ import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { taskListSchema, validationSchema, type TaskSummary } from '../src/tasks/task.schema.js';
-import { versionsToRun } from './platform.js';
+import { savedPair } from './platform.js';
 import { WholePlatform } from './whole-platform.js';
 
 let platform: WholePlatform;
@@ -73,11 +73,22 @@ test.each(keys)(
       ]);
   },
 );
+async function runSample(task: TaskSummary) {
+  const pair = await savedPair(platform.admin, base);
+  const started = await platform.admin.call('POST', base + '/trials', {
+    ...pair,
+    taskVersionId: task.versionId,
+  });
+  expect(started.status).toBe(202);
+  const trial = await platform.waitForEnd(z.object({ id: z.guid() }).parse(started.body).id);
+  expect(trial.config).toMatchObject(pair);
+  return trial;
+}
 test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
   'The default harness runs %s to a passing grade',
   async (key) => {
     const task = sample(key);
-    const trial = await platform.runTrial(task.name, 'House config');
+    const trial = await runSample(task);
     expect(trial).toMatchObject({ result: 'passed', grade: { passed: true } });
     expect(trial.attempts.at(-1)?.trace.filter((e) => e.type === 'session_started')).toHaveLength(
       task.sessionCount,
@@ -87,7 +98,7 @@ test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
 
 test('a pass without memory warns after the cost is shown and leaves the task usable', async () => {
   const task = sample('FIL-05');
-  const { configVersionId } = await versionsToRun(platform.admin, platform.project, task.name);
+  const pair = await savedPair(platform.admin, base);
   const validation = base + '/task-versions/' + task.versionId + '/validation';
   const path = validation + '/memory-required';
   const { admin, engineer } = platform;
@@ -95,8 +106,8 @@ test('a pass without memory warns after the cost is shown and leaves the task us
     name: 'memory_required',
     outcome: 'not_run',
   });
-  expect((await engineer.call('POST', path + '/estimate', { configVersionId })).status).toBe(403);
-  const estimate = await admin.call('POST', path + '/estimate', { configVersionId });
+  expect((await engineer.call('POST', path + '/estimate', pair)).status).toBe(403);
+  const estimate = await admin.call('POST', path + '/estimate', pair);
   expect(estimate.body).toMatchObject({
     memoryMode: 'off',
     count: 3,
@@ -107,14 +118,18 @@ test('a pass without memory warns after the cost is shown and leaves the task us
   const { estimateId } = z
     .object({ estimateId: z.string(), costUsd: z.number().nullable() })
     .parse(estimate.body);
-  expect((await admin.call('POST', path, { configVersionId, estimateId: 'stale' })).status).toBe(
-    409,
-  );
-  const started = await admin.call('POST', path, { configVersionId, estimateId });
+  expect((await admin.call('POST', path, { ...pair, estimateId: 'stale' })).status).toBe(409);
+  const started = await admin.call('POST', path, { ...pair, estimateId });
   const { trialIds } = z.object({ trialIds: z.array(z.string()).length(3) }).parse(started.body);
   for (const id of trialIds) {
     const trial = await platform.waitForEnd(id);
-    expect(trial).toMatchObject({ result: 'passed', terms: { memoryPilot: true }, run: null });
+    expect(trial).toMatchObject({
+      result: 'passed',
+      terms: { memoryPilot: true },
+      config: pair,
+      harnessSettings: { memoryMode: 'off', seedMemoryVersionId: null },
+      run: null,
+    });
     const trace = trial.attempts.at(-1)?.trace ?? [];
     expect(trace.filter((e) => e.type === 'session_started')).toHaveLength(2);
     expect(trace.filter((e) => ['memory_loaded', 'memory_written'].includes(e.type))).toHaveLength(
@@ -128,5 +143,5 @@ test('a pass without memory warns after the cost is shown and leaves the task us
   expect(check?.detail).toContain('does not test memory');
   expect(check?.trialIds).toEqual(trialIds);
   expect(check?.unfinishedTrials).toBe(0);
-  expect((await platform.runTrial(task.name, 'House config')).result).toBe('passed');
+  expect((await runSample(task)).result).toBe('passed');
 });
