@@ -574,3 +574,53 @@ def test_aggregate_refuses_a_missing_assessment_without_a_stop() -> None:
         },
     )
     assert response.status_code == 422
+
+
+def test_a_single_step_preserves_its_own_pass_rule() -> None:
+    client = TestClient(app)
+    grade = client.post(
+        "/grade",
+        json={
+            "checks": [{**ANSWER_EQUALS, "weight": 4}, ANSWER_CONTAINS],
+            "files": [],
+            "final_answer": "$1,116.00",
+            "scoring": {"rule": "weighted", "passMark": 80, "rubricWeight": 0},
+        },
+    ).json()
+    result = client.post(
+        "/aggregate", json={"assessments": [{"step": 1, "grade": grade}], "pass_mark": 100}
+    ).json()
+    assert result["score"] == result["pass_mark"] == 80
+    assert result["passed"]
+
+
+@pytest.mark.parametrize("required", ["criterion", "check"])
+def test_other_steps_cannot_compensate_for_a_required_check_or_criterion(required: str) -> None:
+    client = TestClient(app)
+    right = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+    ).json()
+    wrong = client.post(
+        "/grade",
+        json={
+            "checks": [{**ANSWER_EQUALS, "required": required == "check"}],
+            "files": [],
+            "final_answer": "wrong",
+            "rubric_result": {
+                "marks": [],
+                "score": 0,
+                "pass_mark": 80,
+                "passed": False,
+                "required_met": required != "criterion",
+            },
+        },
+    ).json()
+    result = client.post(
+        "/aggregate",
+        json={
+            "assessments": [{"step": 1, "grade": right}, {"step": 2, "grade": wrong}],
+            "pass_mark": 50,
+        },
+    ).json()
+    assert result["score"] == 50
+    assert not result["passed"]

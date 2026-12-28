@@ -137,6 +137,7 @@ export const [isScorePart, parseScorePart] = definition('ScorePart');
 export const [isCriterion, parseCriterion] = definition('Criterion');
 export const [isJudgeMark, parseJudgeMark] = definition('JudgeMark');
 export const [isRubricResult, parseRubricResult] = definition('RubricResult');
+export const [isJudgeTurn, parseJudgeTurn] = definition('JudgeTurn');
 export const [isJudgeRequest, parseJudgeRequest] = definition('JudgeRequest');
 export const [isJudgeResult, parseJudgeResult] = definition('JudgeResult');
 export const [isLabelledMark, parseLabelledMark] = definition('LabelledMark');

@@ -3284,6 +3284,19 @@
         }
       }
     },
+    "JudgeTurn": {
+      "description": "Only the prompts and evidence the judge can see, never another assessment.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session", "prompt", "reply", "files", "removed_files"],
+      "properties": {
+        "session": { "type": "integer", "minimum": 1 },
+        "prompt": { "type": "string" },
+        "reply": { "type": "string" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/StartingFile" } },
+        "removed_files": { "type": "array", "items": { "$ref": "#/$defs/WorkspacePath" } }
+      }
+    },
     "JudgeRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -3300,6 +3313,8 @@
         "token"
       ],
       "properties": {
+        "scope": { "enum": ["step", "task"], "default": "step" },
+        "trajectory": { "type": "array", "items": { "$ref": "#/$defs/JudgeTurn" }, "default": [] },
         "question": {
           "type": "string",
           "minLength": 1
