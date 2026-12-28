@@ -1,6 +1,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   configSettingsSchema,
+  harnessSettingsSchema,
   type ConfigSummary,
   type ConfigVersionAnswer,
 } from './config.schema.js';
@@ -26,6 +27,14 @@ export async function readConfigVersions(
           ? 'Shared memory carries over between trials. There will be no verdict.'
           : null,
       ...describeVersion(version),
+      ...(version.modelConfigVersionId
+        ? {
+            modelConfigVersionId: version.modelConfigVersionId,
+            harnessConfigVersionId: version.harnessConfigVersionId,
+            modelEntryVersionId: version.modelEntryVersionId,
+            harnessSettings: harnessSettingsSchema.parse(version.harnessSettings),
+          }
+        : {}),
       note: version.note,
       startedFromId: version.startedFromId,
       savedById: version.savedById,
