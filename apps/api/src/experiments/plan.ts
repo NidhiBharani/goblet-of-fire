@@ -243,6 +243,13 @@ export function plannedComparisons(plan: Plan): number {
   );
 }
 
+/** Compact label for lists in which the baseline is implicit. */
+export function comparisonLabel(plan: Plan, referenceId: string, configVersionId: string) {
+  const name = (id: string) => plan.compared.find((one) => one.configVersionId === id)?.label ?? id;
+  const other = name(configVersionId);
+  return referenceId === plan.baselineId ? other : other + ' against ' + name(referenceId);
+}
+
 /** A config version as one of the compared, under a label the person can change. */
 export function comparedAs(version: {
   versionId: string;

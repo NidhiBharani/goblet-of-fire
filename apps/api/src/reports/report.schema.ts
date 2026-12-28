@@ -103,6 +103,7 @@ export const reportAnswer = snapshotSchema.extend({
   resultsByAgent: snapshotSchema.shape.byAgent.shape.leftOut,
   findings: z.array(
     z.object({
+      reference: z.string(),
       config: z.string(),
       verdict: z.enum(['better', 'worse', 'same', 'inconclusive', 'no_verdict']),
       words: z.string(),

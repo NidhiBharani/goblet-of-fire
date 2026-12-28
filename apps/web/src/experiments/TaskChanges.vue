@@ -28,7 +28,6 @@ import { showPercent, showPoints } from './verdict-words';
 const props = defineProps<{
   address: string;
   projectId: string;
-  baseline: string;
   outcome: ComparisonOutcome;
   labels: PlanLabels;
   leavesOut: boolean;
@@ -45,10 +44,15 @@ const { busy, run, failure: pairError } = useAction();
 /** Opens one trial of each config side by side. The API picks two that ended differently, if any did. */
 function compare(task: string) {
   return run(async () => {
-    const path =
-      props.address + '/tasks/' + task + '/trial-pair?configVersionId=' + props.outcome.config;
+    const { reference, config } = props.outcome;
+    const query = new URLSearchParams({ referenceId: reference, configVersionId: config });
+    const path = props.address + '/tasks/' + task + '/trial-pair?' + query.toString();
     const pair = await callApi('GET', path, { answer: trialPairSchema });
-    if (route.query.task === task)
+    if (
+      route.query.task === task &&
+      props.outcome.reference === reference &&
+      props.outcome.config === config
+    )
       await router.push({
         name: 'trial-comparison',
         params: { projectId: props.projectId },
@@ -57,7 +61,8 @@ function compare(task: string) {
   });
 }
 const evidence = computed(() => new Map(data.value?.map((task) => [task.taskVersionId, task])));
-const sides = computed(() => [props.baseline, props.outcome.config]);
+const baseline = computed(() => props.outcome.reference);
+const sides = computed(() => [baseline.value, props.outcome.config]);
 type Evidence = TaskResults[number]['configs'][number];
 
 function reasons(side: Evidence) {
@@ -284,10 +289,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                             params: { projectId, trialId: trial.id },
                             query: {
                               ...route.query,
-                              config:
-                                exploratory || side.configVersionId === baseline
-                                  ? route.query.config
-                                  : side.configVersionId,
+                              config: exploratory ? route.query.config : outcome.config,
                             },
                           }"
                           >{{ project?.demo ? 'Demo · ' : '' }}Trial {{ trial.index }}</RouterLink

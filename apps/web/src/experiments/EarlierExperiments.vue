@@ -24,7 +24,7 @@ defineProps<{ projectId: string; earlier: ExperimentAnswer['earlierExperiments']
           </th>
           <td>
             <dl v-if="one.verdicts.length">
-              <template v-for="v in one.verdicts" :key="v.configVersionId">
+              <template v-for="v in one.verdicts" :key="v.referenceId + '/' + v.configVersionId">
                 <dt>{{ v.label }}</dt>
                 <dd><VerdictBadge :verdict="v.verdict" /></dd>
               </template>

@@ -4,7 +4,7 @@ import { describeEarlier } from '../experiments/follow-up.js';
 import { differencesBetween } from '../configs/config-difference.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
-import { planSchema, type Plan } from '../experiments/plan.js';
+import { comparisonLabel, plannedPairs, planSchema, type Plan } from '../experiments/plan.js';
 import type { Results } from '../experiments/results.schema.js';
 import { labels, reviewed } from '../reviews/labels.js';
 import type { Db } from '../trail/sources.js';
@@ -87,8 +87,8 @@ export async function limitations(
   const tasks = new Map(versions.map((v) => [v.id, v.taskId]));
   const configs = await readConfigVersions(db, { config: { projectId }, runs: { some: {} } });
   function parts(p: Plan) {
-    const base = configs.find((c) => c.versionId === p.baselineId);
-    return p.compared.flatMap((c) => {
+    return plannedPairs(p).flatMap((c) => {
+      const base = configs.find((v) => v.versionId === c.referenceId);
       const other = configs.find((v) => v.versionId === c.configVersionId);
       return base && other ? [differencesBetween(base, other).join(',')] : [];
     });
@@ -164,8 +164,7 @@ export async function limitations(
       several
         .map(
           (c) =>
-            (plan.compared.find((v) => v.configVersionId === c.configVersionId)?.label ??
-              'Config') +
+            comparisonLabel(plan, c.referenceId, c.configVersionId) +
             ' changes ' +
             c.differences.join(', ') +
             '.',
