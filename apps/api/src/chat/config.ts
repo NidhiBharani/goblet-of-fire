@@ -3,10 +3,16 @@ import { z } from 'zod';
 import { available } from '../adapters/builds.js';
 import { inspectConfig } from '../capabilities/check-config.js';
 import {
+  type ResolvedConfig,
+  type ConfigSelection,
+  type ConfigOverrides,
+  configOverridesSchema,
+  modelSettingsSchema,
   configSettingsSchema,
   profilesSchema,
   harnessSettingsSchema,
 } from '../configs/config.schema.js';
+import { resolveConfig } from '../configs/resolve-config.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
@@ -27,6 +33,10 @@ export const deploymentSetup = setupSchema.extend({
 export type Setup = z.infer<typeof setupSchema>;
 export const snapshot = setupSchema.extend({
   harnessSettings: harnessSettingsSchema.optional(),
+  overrides: configOverridesSchema.optional(),
+  modelConfigVersionId: z.guid().optional(),
+  harnessConfigVersionId: z.guid().optional(),
+  contentHash: z.string().optional(),
   name: z.string(),
   version: z.number().nullable(),
   slug: z.string().nullable(),
@@ -54,9 +64,6 @@ export function buildReason(status: Parameters<typeof available>[0]) {
 @Injectable()
 export class ChatConfigs {
   constructor(@Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore) {}
-  async reason(tx: Tx, input: Setup) {
-    return (await this.inspect(tx, input)).reason;
-  }
   private async inspect(tx: Tx, input: Setup) {
     const build = await tx.harnessBuild.findUnique({
       where: { id: input.harnessBuildId },
@@ -76,64 +83,64 @@ export class ChatConfigs {
       throw error;
     }
   }
+  // Only the current deployment and its own immutable change log can supply this ID.
   async resolve(
     tx: Tx,
     projectId: string,
-    {
-      configVersionId: id,
-      setup,
-    }: { configVersionId?: string | undefined; setup?: Setup | undefined },
-    deployment?: { frozen: { profileVersionId: string | null } | null },
+    id: string,
+    frozen: { profileVersionId: string | null } | null,
   ) {
-    if (!id && !setup) missing();
-    const saved = id
-      ? ((await tx.configVersion.findFirst({
-          where: { id, config: { projectId, archivedAt: null } },
-          include: { config: true },
-        })) ?? missing())
-      : null;
-    const input =
-      setup ??
-      (deployment ? deploymentSetup : setupSchema).parse({
-        harnessBuildId: saved?.harnessBuildId,
-        modelEntryId: saved?.modelEntryId,
-        settings: saved?.settings,
-      });
+    const saved =
+      (await tx.configVersion.findFirst({
+        where: { id, config: { projectId, archivedAt: null } },
+        include: { config: true },
+      })) ?? missing();
+    const { modelConfigVersionId, harnessConfigVersionId } = saved;
+    if (modelConfigVersionId && harnessConfigVersionId) {
+      const resolved = await eligible(
+        tx,
+        projectId,
+        { modelConfigVersionId, harnessConfigVersionId },
+        409,
+      );
+      if (resolved.contentHash !== saved.contentHash)
+        fail(409, 'config_cannot_run', 'The saved settings have changed. Select new versions.');
+      return conversationConfig(resolved, id);
+    }
+    const input = deploymentSetup.parse({
+      harnessBuildId: saved.harnessBuildId,
+      modelEntryId: saved.modelEntryId,
+      settings: saved.settings,
+    });
     if (input.settings.profiles.mode === 'each_agents_own') {
-      if (!deployment?.frozen)
+      if (!frozen)
         fail(
           409,
           'profile_choice_required',
           'Save a version with one profile or No profile before deploying.',
         );
-      input.settings.profiles = deployment.frozen.profileVersionId
-        ? { mode: 'named', profileVersionId: deployment.frozen.profileVersionId }
+      input.settings.profiles = frozen.profileVersionId
+        ? { mode: 'named', profileVersionId: frozen.profileVersionId }
         : { mode: 'none' };
     }
     // Pin the same model and pair versions that passed validation.
     const checked = await this.inspect(tx, input);
-    if (checked.reason !== null) fail(deployment ? 409 : 422, 'config_cannot_run', checked.reason);
+    if (checked.reason !== null) fail(409, 'config_cannot_run', checked.reason);
     const {
       build,
       modelName,
       versions: { modelEntryVersionId, pairEntryId },
     } = checked;
     const { settings } = input;
-    const profiles = await lockProfiles(
-      tx,
-      projectId,
-      settings.profiles,
-      build,
-      deployment?.frozen,
-    );
+    const profiles = await lockProfiles(tx, projectId, settings.profiles, build, frozen);
     const profileVersionId = profiles.mode === 'named' ? profiles.profileVersionId : null;
     return {
-      configVersionId: id ?? null,
+      configVersionId: id,
       config: {
         ...input,
-        name: saved?.config.name ?? 'Unsaved',
-        slug: saved?.config.slug ?? null,
-        version: saved?.number ?? null,
+        name: saved.config.name,
+        slug: saved.config.slug,
+        version: saved.number,
         harness: build.name + ' ' + build.version,
         model: modelName,
         memory: settings.memoryMode,
@@ -145,29 +152,88 @@ export class ChatConfigs {
     };
   }
 }
-export function visible(value: unknown) {
+export async function eligible(
+  tx: Tx,
+  projectId: string,
+  input: ConfigSelection,
+  status: 409 | 422,
+) {
+  try {
+    return await resolveConfig(tx, projectId, input);
+  } catch (error) {
+    if (error instanceof BadRequestException) fail(status, 'config_cannot_run', error.message);
+    throw error;
+  }
+}
+
+export async function checkConversation(tx: Tx, projectId: string, value: unknown) {
+  const config = snapshot.parse(value);
+  const { modelConfigVersionId, harnessConfigVersionId, harnessSettings } = config;
+  if (!modelConfigVersionId || !harnessConfigVersionId) return;
+  const resolved = await eligible(
+    tx,
+    projectId,
+    {
+      modelConfigVersionId,
+      harnessConfigVersionId,
+      overrides: { ...modelSettingsSchema.strip().parse(config.settings), ...harnessSettings },
+    },
+    409,
+  );
+  if (config.contentHash !== resolved.contentHash)
+    fail(
+      409,
+      'config_cannot_run',
+      'The saved settings have changed. Choose new versions and replay.',
+    );
+}
+
+export function conversationConfig(
+  resolved: ResolvedConfig,
+  configVersionId: string | null = null,
+  overrides?: ConfigOverrides,
+) {
   const {
-    name,
-    version,
-    harness,
-    model,
-    memory,
-    slug,
-    settings,
+    modelConfigVersionId,
+    harnessConfigVersionId,
+    contentHash,
     harnessBuildId,
     modelEntryId,
-    profileVersionId,
-  } = snapshot.parse(value);
+    settings,
+    harnessSettings,
+    name,
+    model,
+    harness,
+    image,
+    versions,
+  } = resolved;
   return {
-    name,
-    version,
-    harness,
-    model,
-    memory,
-    slug,
-    settings,
-    harnessBuildId,
-    modelEntryId,
-    profileVersionId,
+    configVersionId,
+    config: {
+      ...(overrides && { overrides }),
+      modelConfigVersionId,
+      harnessConfigVersionId,
+      contentHash,
+      harnessBuildId,
+      modelEntryId,
+      settings,
+      harnessSettings,
+      name,
+      model,
+      image,
+      version: null,
+      slug: null,
+      harness: harness.name + ' ' + harness.version,
+      memory: settings.memoryMode,
+      profileVersionId: null,
+      familyId: versions.modelEntryVersionId,
+      pairId: versions.pairEntryId,
+    },
   };
+}
+
+const publicConfig = snapshot.omit({ image: true, pairId: true }).strip();
+export function visible(value: unknown, showHarness = false) {
+  const { familyId, harnessSettings, ...config } = publicConfig.parse(value);
+  return { ...config, modelEntryVersionId: familyId, ...(showHarness && { harnessSettings }) };
 }

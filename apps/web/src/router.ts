@@ -190,6 +190,30 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'api.manage' } },
     },
     {
+      path: '/projects/:projectId/:kind(model-configs|harness-configs)',
+      component: page(() => import('./configs/ConfigLibrary.vue')),
+      props: true,
+      meta: { opensTo: { permission: 'config.view' } },
+    },
+    {
+      path: '/projects/:projectId/:kind(model-configs|harness-configs)/new',
+      component: page(() => import('./configs/ConfigVersionPage.vue')),
+      props: ({ params }) => ({ ...params, edit: true }),
+      meta: { opensTo: { permission: 'config.edit' } },
+    },
+    {
+      path: '/projects/:projectId/:kind(model-configs|harness-configs)/:configId/:versionId/edit',
+      component: page(() => import('./configs/ConfigVersionPage.vue')),
+      props: ({ params }) => ({ ...params, edit: true }),
+      meta: { opensTo: { permission: 'config.edit' } },
+    },
+    {
+      path: '/projects/:projectId/:kind(model-configs|harness-configs)/:configId/:versionId?',
+      component: page(() => import('./configs/ConfigVersionPage.vue')),
+      props: true,
+      meta: { opensTo: { permission: 'config.view' } },
+    },
+    {
       path: '/projects/:projectId/configs',
       component: page(() => import('./configs/ConfigsPage.vue')),
       props: true,
