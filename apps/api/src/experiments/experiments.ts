@@ -18,7 +18,8 @@ import {
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, explainRefusal, refuseInvalid } from '../capabilities/check-config.js';
-import { configSettingsSchema, type ConfigVersionAnswer } from '../configs/config.schema.js';
+import { draftProfile } from './draft-profile.js';
+import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
@@ -66,6 +67,7 @@ import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import {
+  editablePlan,
   effectivePlan,
   emptyPlan,
   nowComparing,
@@ -272,7 +274,7 @@ export class Experiments {
         where: { projectId, id: savedSetupId },
       });
       if (!setup) throw new MissingSetup('No such setup.');
-      const plan = { ...setupSchema.parse(setup).plan, hypothesis: '' };
+      const plan = editablePlan({ ...setupSchema.parse(setup).plan, hypothesis: '' });
       const limits = await this.limits.read();
       const parts = {
         ...(await readParts(this.database, projectId, false)),
@@ -320,7 +322,7 @@ export class Experiments {
     return (
       (
         await this.database.taskSetVersion.findFirst({
-          where: { set: { projectId } },
+          where: { set: { projectId, archivedAt: null } },
           orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
         })
       )?.id ?? null
@@ -366,7 +368,7 @@ export class Experiments {
     if (newerTaskVersionIds.length) {
       const published = await this.database.taskSetVersion.findFirst({
         where: {
-          set: { projectId },
+          set: { projectId, archivedAt: null },
           taskVersionIds: { hasEvery: plan.tasks.map((t) => t.taskVersionId) },
         },
         orderBy: { createdAt: 'desc' },
@@ -521,7 +523,8 @@ export class Experiments {
           followsId,
           ...rest
         } = experiment;
-        const plan = effectivePlan(experiment, this.executionDefaults);
+        const storedPlan = effectivePlan(experiment, this.executionDefaults);
+        const plan = lockedAt ? storedPlan : editablePlan(storedPlan);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
             ? null
@@ -553,7 +556,7 @@ export class Experiments {
             : []
           : (
               await transaction.taskSetVersion.findMany({
-                where: { set: { projectId } },
+                where: { set: { projectId, archivedAt: null } },
                 select: { id: true, number: true, set: { select: { name: true } } },
                 orderBy: [{ set: { name: 'asc' } }, { number: 'desc' }],
               })
@@ -571,11 +574,12 @@ export class Experiments {
         const budget = lock ? (await readSpend(transaction, id)).budget(cap) : null;
         const parts = await this.planParts(transaction, projectId, plan, {
           isDraft: lock === null,
+          original: storedPlan,
         });
         if (!lock) {
           plan.prices = await registryPrices(transaction, plan.prices);
           const ids = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
-          parts.configProblems = {};
+          parts.configProblems ??= {};
           for (const version of parts.configVersions) {
             if (
               !ids.has(version.versionId) ||
@@ -586,7 +590,7 @@ export class Experiments {
               (r) => r.setting !== 'modelEntryId',
             );
             if (reasons.length)
-              parts.configProblems[version.versionId] = reasons.map(explainRefusal);
+              (parts.configProblems[version.versionId] ??= []).push(...reasons.map(explainRefusal));
           }
         }
         const review = reviewPlan(plan, parts);
@@ -832,7 +836,7 @@ export class Experiments {
     database: Prisma.TransactionClient,
     projectId: string,
     plan: Plan,
-    { isDraft }: { isDraft: boolean },
+    { isDraft, original }: { isDraft: boolean; original?: Plan },
   ): Promise<PlanParts> {
     const [{ taskVersions, ...parts }, limits] = await Promise.all([
       readParts(database, projectId, isDraft),
@@ -840,15 +844,28 @@ export class Experiments {
     ]);
     const set = plan.taskSetVersionId
       ? await database.taskSetVersion.findUnique({
-          where: { id: plan.taskSetVersionId, set: { projectId } },
+          where: {
+            id: plan.taskSetVersionId,
+            set: { projectId, ...(isDraft && original ? { archivedAt: null } : {}) },
+          },
         })
       : null;
+    const configProblems: Record<string, string[]> = {};
+    if (isDraft && original) {
+      const selected = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
+      for (const version of parts.configVersions) {
+        if (!selected.has(version.versionId)) continue;
+        const issue = await draftProfile(database, projectId, original, version);
+        if (issue) configProblems[version.versionId] = [issue.message];
+      }
+    }
     const byId = new Map(taskVersions.map((v) => [v.versionId, v]));
     const { defaults } = await storedDefaults(database, projectId);
     return {
       executionDefaults: defaults?.execution ?? this.executionDefaults,
       projectDefaults: defaults,
       ...parts,
+      configProblems,
       defaultJudgeId: isDraft ? ((await currentJudge(database))?.modelEntryId ?? null) : null,
       tasks: (set?.taskVersionIds ?? []).flatMap((id) => byId.get(id) ?? []),
       limits,
@@ -875,23 +892,31 @@ export class Experiments {
     await checkCap(this.database, projectId, plan.execution.spendingCap);
     const limits = await this.limits.read();
     await checkConfigChanges(this.database, plan, configChanges, limits);
-    await this.checkLimits(this.readPlan(stored.plan), { name, plan, configChanges }, limits);
+    const original = this.readPlan(stored.plan);
+    await this.checkLimits(original, { name, plan, configChanges }, limits);
     await this.database.$transaction(async (transaction) => {
       const ids = [
         ...(plan.baselineId ? [plan.baselineId] : []),
         ...plan.compared.map((c) => c.configVersionId),
       ];
-      const configs = await transaction.configVersion.findMany({ where: { id: { in: ids } } });
+      const configs = await readConfigVersions(transaction, {
+        id: { in: ids },
+        config: { projectId },
+      });
       const reasons = [];
+      const changes = [...configChanges];
       for (const config of configs) {
-        const proposed = configChanges.find((c) => c.configVersionId === config.id) ?? {
-          ...config,
-          settings: configSettingsSchema.parse(config.settings),
-        };
-        reasons.push(...(await checkConfig(transaction, proposed)));
+        const proposed = changes.find((c) => c.configVersionId === config.versionId);
+        if (!proposed) {
+          const issue = await draftProfile(transaction, projectId, original, config);
+          if (issue && !issue.change)
+            throw new BadRequestException(config.name + ' ' + issue.message);
+          if (issue?.change) changes.push(issue.change);
+        }
+        reasons.push(...(await checkConfig(transaction, proposed ?? config)));
       }
       refuseInvalid(reasons);
-      const madeFrom = await saveConfigChanges(transaction, configChanges, savedById);
+      const madeFrom = await saveConfigChanges(transaction, changes, savedById);
       const versions = await readConfigVersions(transaction, {
         id: { in: [...madeFrom].flat() },
       });
@@ -975,9 +1000,13 @@ export class Experiments {
         if (experiment.state !== 'draft') {
           throw new ConflictException('The run has already started.');
         }
-        const plan = this.readPlan(experiment.plan);
+        const original = this.readPlan(experiment.plan);
+        const plan = editablePlan(original);
         plan.prices = await registryPrices(transaction, plan.prices);
-        const parts = await this.planParts(transaction, projectId, plan, { isDraft: true });
+        const parts = await this.planParts(transaction, projectId, plan, {
+          isDraft: true,
+          original,
+        });
         await this.checkReady(transaction, projectId, plan, parts);
         const averages = await readTrialAverages(transaction, projectId);
         await lockPlan(transaction, {
@@ -1089,7 +1118,7 @@ async function readPlannedConfigs(database: Prisma.TransactionClient, ...plans: 
 
 /** The preview and the copy carry the same setup, without the source's hypothesis. */
 function withoutHypothesis(plan: Plan): Plan {
-  return { ...plan, hypothesis: '' };
+  return { ...editablePlan(plan), hypothesis: '' };
 }
 
 /** The end of a name that would be too long is left out, whole characters at a time. */

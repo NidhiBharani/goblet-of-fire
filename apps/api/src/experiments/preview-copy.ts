@@ -50,7 +50,6 @@ export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'>
         },
       ];
     }),
-    agents: [],
     tasks: plan.tasks.flatMap(({ taskVersionId, main }) => {
       const version = taskVersions.find(({ versionId }) => versionId === taskVersionId);
       if (!version) return [];

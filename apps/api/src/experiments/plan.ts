@@ -216,6 +216,15 @@ export const emptyPlan: Plan = {
   sampleSize: null,
 };
 
+// Only editable plans use the current comparison rules. Never rewrite a lock or a repeat.
+export function editablePlan(plan: Plan): Plan {
+  const draft = { ...plan };
+  delete draft.agentIds;
+  draft.compared = plan.compared.map(({ configVersionId, label }) => ({ configVersionId, label }));
+  if (plan.analysis.groupBy === 'agent') draft.analysis = { ...plan.analysis, groupBy: 'measure' };
+  return draft;
+}
+
 /** Keep the lock intact while carrying later changes into reviews and new plans. */
 export function effectivePlan(
   row: {

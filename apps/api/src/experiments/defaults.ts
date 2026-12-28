@@ -19,9 +19,11 @@ export async function storedDefaults(db: Prisma.TransactionClient, projectId: st
     select: { startingMode: true, experimentDefaults: true },
   });
   if (!project) throw new NotFoundException();
+  const defaults = projectPlanSchema.nullable().parse(project.experimentDefaults);
+  if (defaults?.analysis.groupBy === 'agent') defaults.analysis.groupBy = 'measure';
   return {
     reviewMode: project.startingMode,
-    defaults: projectPlanSchema.nullable().parse(project.experimentDefaults),
+    defaults,
   };
 }
 

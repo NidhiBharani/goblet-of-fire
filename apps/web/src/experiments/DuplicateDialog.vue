@@ -102,10 +102,6 @@ async function duplicate(): Promise<void> {
             </td>
           </tr>
           <tr>
-            <th scope="row">Agents</th>
-            <td>{{ preview.agents.join(', ') || 'None' }}</td>
-          </tr>
-          <tr>
             <th scope="row">Tasks</th>
             <td>{{ counts }}</td>
           </tr>
