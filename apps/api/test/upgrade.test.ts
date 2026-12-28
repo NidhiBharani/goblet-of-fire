@@ -47,6 +47,7 @@ beforeAll(async () => {
       '20261229010000_task_ownership',
       '20261229020000_harness_profiles',
       '20261229030000_deployments',
+      '20261229130000_deployment_history',
     ]) {
       prepare(url, migration);
       runPrisma(
@@ -426,4 +427,30 @@ test('an unassigned private draft stays archived and restores at the end of Proj
   expect(await read('/tasks')).toContainEqual(
     expect.objectContaining({ taskId: orphan, taskSetId: project, number: 0, hasMyDraft: true }),
   );
+});
+
+test('deployment history pins the old profile per publication and never assigns an ambiguous mapping', async () => {
+  const rows = await deployments();
+  for (const d of rows.filter((d) => d.slug === 'file-analyst')) {
+    expect(d).toMatchObject({
+      profileVersionId: '00000000-0000-7000-8000-000000000091',
+      enabled: true,
+    });
+  }
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      slug: 'retired-analyst',
+      profileVersionId: '00000000-0000-7000-8000-000000000092',
+      enabled: false,
+    }),
+  );
+  const ambiguous = rows.find((d) => d.slug === 'ambiguous' && d.channel === 'chat');
+  expect(ambiguous).toMatchObject({ enabled: false, profileVersionId: null });
+  if (!ambiguous) throw new Error('Missing deployment');
+  const result = await admin.call('PUT', project + '/deployments/' + ambiguous.id, {
+    enabled: true,
+    confirmed: true,
+  });
+  expect(result.status).toBe(409);
+  expect((await deployments()).find((d) => d.id === ambiguous.id)).toEqual(ambiguous);
 });
