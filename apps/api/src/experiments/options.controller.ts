@@ -62,20 +62,21 @@ export class OptionsController {
   }
 
   @Post('experiments/:experimentId/grid/preview')
-  @Needs(['experiment.run', 'config.edit'], projectInAddress)
+  @Needs(['experiment.run', 'config.edit', 'experiment.view', 'config.view'], projectInAddress)
   preview(
     @Param('projectId') project: string,
     @Param('experimentId', ParseUUIDPipe) id: string,
     @Body({ schema: gridSchema }) grid: Grid,
+    @CurrentCaller() caller: Caller,
   ) {
     return this.db.$transaction(
-      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db)),
+      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller, false),
       { timeout: 60000 },
     );
   }
 
   @Post('experiments/:experimentId/grid')
-  @Needs(['experiment.run', 'config.edit'], projectInAddress)
+  @Needs(['experiment.run', 'config.edit', 'experiment.view', 'config.view'], projectInAddress)
   grid(
     @Param('projectId') project: string,
     @Param('experimentId', ParseUUIDPipe) id: string,
@@ -83,7 +84,7 @@ export class OptionsController {
     @CurrentCaller() caller: Caller,
   ) {
     return this.db.$transaction(
-      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller.id),
+      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller, true),
       { timeout: 60000 },
     );
   }
@@ -103,7 +104,7 @@ export class OptionsController {
     return this.db.$transaction((tx) => setBudget(tx, project, caller.id, input.amountUsd));
   }
   @Post('experiments/:experimentId/follow-up')
-  @Needs('experiment.run', projectInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   followUp(
     @Param('projectId') project: string,
     @Param('experimentId', ParseUUIDPipe) id: string,

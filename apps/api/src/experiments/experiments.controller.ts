@@ -75,7 +75,7 @@ export class ExperimentsController {
   }
 
   @Post()
-  @Needs('experiment.run', projectInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   async create(
     @Param('projectId') projectId: string,
     @Body({ schema: newExperimentSchema }) experiment: NewExperiment,
@@ -99,24 +99,21 @@ export class ExperimentsController {
     return this.experiments.configVersions(projectId, id);
   }
 
-  /**
-   * A draft holds its hypothesis and can carry changes to its configs, so it is changed only by
-   * those who may write the one and edit the other.
-   */
+  /** Editing a reusable config in the same request needs its own permission. */
   @Put(':experimentId')
-  @Needs(['experiment.run', 'config.edit', 'report.edit'], experimentInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   async save(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
     @Body({ schema: draftSchema }) draft: Draft,
     @CurrentCaller() caller: Caller,
   ): Promise<ExperimentAnswer> {
-    return this.experiments.save(projectId, id, draft, caller.id);
+    return this.experiments.save(projectId, id, draft, caller);
   }
 
   /** What a copy would hold, for a person to look at before it is made. */
   @Get(':experimentId/copy-preview')
-  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  @Needs(['experiment.view', 'experiment.run', 'config.view'], projectInAddress)
   async previewCopy(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
@@ -126,7 +123,7 @@ export class ExperimentsController {
 
   /** Makes a draft of the caller's own with the plan of an experiment in any state. */
   @Post(':experimentId/copies')
-  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  @Needs(['experiment.view', 'experiment.run', 'config.view'], projectInAddress)
   async copy(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
@@ -137,7 +134,7 @@ export class ExperimentsController {
   }
 
   @Get(':experimentId/repeat-preview')
-  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  @Needs(['experiment.view', 'experiment.run', 'config.view'], projectInAddress)
   async previewRepeat(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
@@ -146,7 +143,7 @@ export class ExperimentsController {
   }
 
   @Post(':experimentId/repeats')
-  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  @Needs(['experiment.view', 'experiment.run', 'config.view'], projectInAddress)
   async repeat(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
@@ -158,7 +155,7 @@ export class ExperimentsController {
 
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
   @Post(':experimentId/start')
-  @Needs(['experiment.run', 'experiment.control'], experimentInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   @HttpCode(202)
   async start(
     @Param('projectId') projectId: string,
@@ -166,7 +163,7 @@ export class ExperimentsController {
     @Body({ schema: startSchema }) start: Start,
     @CurrentCaller() caller: Caller,
   ): Promise<ExperimentAnswer> {
-    return this.experiments.start(projectId, id, start, caller.id);
+    return this.experiments.start(projectId, id, start, caller);
   }
 
   /** Starts no new trial, and lets those that are going end. */

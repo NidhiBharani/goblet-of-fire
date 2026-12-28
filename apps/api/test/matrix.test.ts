@@ -230,3 +230,90 @@ test('a private version cannot be edited, forged, shared as a setup or supplied 
   expect(JSON.stringify(await read(other))).not.toContain(plan.baselineId);
   expect(await read(other + '/config-versions')).toEqual([]);
 });
+
+import { call, engineer } from './project-fixture.js';
+
+test('view and run permissions suffice only on the runner’s own draft and never grant library edits', async () => {
+  const runner = z
+    .object({ id: z.guid(), email: z.string() })
+    .array()
+    .parse(await read('/api/accounts'))
+    .find((r) => r.email === 'engineer@test.example');
+  if (!runner) throw new Error('Missing runner');
+  const role = z.object({ id: z.guid() }).parse(
+    await make('/api/roles', {
+      name: 'Experiment runner',
+      grants: {
+        'experiment.run': 'yes',
+        'experiment.view': 'yes',
+        'config.view': 'yes',
+        'task.view': 'yes',
+      },
+    }),
+  );
+  const membership = sample + '/people/' + runner.id;
+  const { request } = await choices();
+  const options = { ...request, settings: { stepBudget: [6, 8] } };
+  const others = await draft();
+  await call('PUT', membership, { roles: [role.id] });
+  try {
+    const run = (method: string, path: string, body?: unknown) => engineer.call(method, path, body);
+    for (const suffix of ['/matrix', '/matrix/preview'])
+      expect((await run('POST', others + suffix, options)).status).toBe(403);
+    expect((await run('POST', others + '/start')).status).toBe(403);
+    const own = await makeDraft(engineer, sample.split('/').at(-1) ?? '', {
+      main: ['Order total'],
+      compared: [],
+    });
+    const before = await readExperiment(engineer, own);
+    expect((await run('PUT', others, { name: 'Change', plan: before.plan })).status).toBe(403);
+    expect(
+      (
+        await run('PUT', own, {
+          name: 'Change',
+          plan: before.plan,
+          configChanges: [
+            {
+              configVersionId: before.plan.baselineId,
+              reason: 'Edit',
+              harnessBuildId: randomUUID(),
+              modelEntryId: randomUUID(),
+              settings: {
+                temperature: null,
+                thinkingEffort: null,
+                maxOutputTokens: null,
+                tokenBudget: 4000,
+                stepBudget: 8,
+                profiles: { mode: 'none' },
+              },
+            },
+          ],
+        })
+      ).status,
+    ).toBe(403);
+    expect((await run('POST', own + '/matrix/preview', options)).status).toBe(201);
+    expect((await run('POST', own + '/matrix', options)).status).toBe(201);
+    const { plan, name } = await readExperiment(engineer, own);
+    expect((await run('PUT', own, { name, plan })).status).toBe(200);
+    await call('PUT', '/api/roles/' + role.id, {
+      name: 'Experiment runner',
+      grants: { 'experiment.run': 'yes', 'config.view': 'yes' },
+    });
+    for (const suffix of ['/matrix', '/matrix/preview', '/start'])
+      expect((await run('POST', own + suffix, options)).status).toBe(403);
+    expect((await run('PUT', own, { name, plan })).status).toBe(403);
+    await call('PUT', '/api/roles/' + role.id, {
+      name: 'Experiment runner',
+      grants: {
+        'experiment.run': 'yes',
+        'experiment.view': 'yes',
+        'config.view': 'yes',
+        'task.view': 'yes',
+      },
+    });
+    expect((await run('POST', own + '/start')).status).toBe(202);
+    expect((await run('POST', own + '/matrix', options)).status).toBe(409);
+  } finally {
+    await call('PUT', membership, { roles: ['engineer'] });
+  }
+});

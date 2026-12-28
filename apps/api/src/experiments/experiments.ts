@@ -1,4 +1,6 @@
-import { retainMatrix } from './matrix.js';
+import { checkTarget } from '../access/access.guard.js';
+import type { Caller } from '../access/caller.js';
+import { requireDraftOwner, retainMatrix } from './matrix.js';
 import { configPartNames, differencesBetween } from '../configs/config-difference.js';
 import { currentJudge } from '../judge/judge-choice.js';
 import { registryPrices } from './registry-prices.js';
@@ -898,12 +900,14 @@ export class Experiments {
     projectId: string,
     id: string,
     { name, plan, configChanges }: Draft,
-    savedById: string,
+    caller: Caller,
   ): Promise<ExperimentAnswer> {
     const stored = isId(id)
       ? await this.database.experiment.findUnique({ where: { id, projectId } })
       : null;
+    requireDraftOwner(caller, stored?.ownerId, 'report.edit');
     if (!stored) throw noSuchExperiment();
+    if (configChanges.length) checkTarget(caller, 'config.edit', { projectId });
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
     const original = this.readPlan(stored.plan);
     retainMatrix(original, { name, plan, configChanges });
@@ -915,6 +919,7 @@ export class Experiments {
     await this.checkLimits(original, { name, plan, configChanges }, limits);
     await this.database.$transaction(async (transaction) => {
       const locked = await this.lockRow(transaction, projectId, id);
+      requireDraftOwner(caller, locked.ownerId, 'report.edit');
       if (locked.state !== 'draft') throw await this.reasonNotDraft(transaction, projectId, id);
       retainMatrix(this.readPlan(locked.plan), { name, plan, configChanges });
       const ids = plannedIds(plan);
@@ -935,7 +940,8 @@ export class Experiments {
         reasons.push(...(await checkConfig(transaction, proposed ?? config)));
       }
       refuseInvalid(reasons);
-      const madeFrom = await saveConfigChanges(transaction, changes, savedById);
+      if (changes.length) checkTarget(caller, 'config.edit', { projectId });
+      const madeFrom = await saveConfigChanges(transaction, changes, caller.id);
       const versions = await readConfigVersions(transaction, {
         id: { in: [...madeFrom].flat() },
       });
@@ -1009,13 +1015,14 @@ export class Experiments {
     projectId: string,
     id: string,
     { seed = randomInt(LARGEST_SEED + 1) }: Start,
-    startedById: string,
+    caller: Caller,
   ): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     await this.database.$transaction(
       async (transaction) => {
         // The plan that is checked is the one that is locked, and only one start gets to it.
         const experiment = await this.lockRow(transaction, projectId, id);
+        requireDraftOwner(caller, experiment.ownerId, 'experiment.control');
         if (experiment.state !== 'draft') {
           throw new ConflictException('The run has already started.');
         }
@@ -1034,7 +1041,7 @@ export class Experiments {
           plan,
           seed,
           estimate: estimatePlan(plan, parts.configVersions, averages, parts),
-          startedById,
+          startedById: caller.id,
         });
       },
       { timeout: START_LIMIT_MS },

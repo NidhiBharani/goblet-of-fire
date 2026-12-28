@@ -32,14 +32,14 @@ import {
 export class SetupsController {
   constructor(@Inject(Database) private readonly db: Database) {}
   @Get()
-  @Needs('experiment.run', projectInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   async list(@Param('projectId') projectId: string) {
     return setupsSchema.parse(
       await this.db.savedSetup.findMany({ where: { projectId }, orderBy: { name: 'asc' } }),
     );
   }
   @Post()
-  @Needs('experiment.run', projectInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   async save(
     @Param('projectId') projectId: string,
     @Body({ schema: newSetupSchema }) input: NewSetup,
@@ -65,7 +65,7 @@ export class SetupsController {
   }
   @Delete(':setupId')
   @HttpCode(204)
-  @Needs('experiment.run', projectInAddress)
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   async remove(
     @Param('projectId') projectId: string,
     @Param('setupId', ParseUUIDPipe) id: string,
