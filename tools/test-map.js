@@ -15,6 +15,34 @@ export const roles = ['admin', 'engineer', 'author', 'reviewer', 'decision-maker
 
 // First matching rule wins. More specific entries precede shared directories.
 const sources = [
+  [/^apps\/api\/src\/orchestrator\/chat-worker\./, 'chat'],
+  [/^apps\/api\/src\/orchestrator\/task-work\./, 'tasks reviews'],
+  [/^apps\/api\/src\/orchestrator\/(rescore|trial-grader)\./, 'results reviews tasks'],
+  [/^apps\/api\/src\/orchestrator\/(statistical-calibrator|results-worker)\./, 'results'],
+  [
+    /^apps\/api\/src\/orchestrator\/(model-gateway|internal-call|dispatcher|orchestrator-settings|heartbeat)\./,
+    'models experiments results tasks reviews chat',
+  ],
+  [
+    /^apps\/api\/src\/orchestrator\/(attempt-|trial-|workspace-|docker-|egress-|ending)/,
+    'experiments results tasks reviews models',
+  ],
+  [/^apps\/api\/src\/trials\/memory-pilots/, 'tasks results'],
+  [/^apps\/api\/src\/judge\/score-versions/, 'reviews results reports'],
+  [/^apps\/api\/src\/models\/assignments/, 'models reviews results'],
+  [/^apps\/api\/src\/experiments\/project-budget\./, 'experiments results reviews chat reports'],
+  [/^apps\/api\/src\/experiments\/(experiment-trials|follow-up|grid)\./, 'experiments results'],
+  [
+    /^apps\/web\/src\/experiments\/(AnalysisConditions|JudgeReliabilityCard|SettingsAppliedCard|settings-applied-words|RescoreJudge)/,
+    'results',
+  ],
+  [/^apps\/web\/src\/experiments\/(SpendingCapField|ExperimentFailure)/, 'experiments'],
+  [
+    /^apps\/web\/src\/experiments\/(ExperimentHead|ExperimentTabs|EarlierExperiments|RepeatPreview)/,
+    'experiments results reports',
+  ],
+  [/^apps\/web\/src\/tasks\/(AddedReplies|may-send|modes)/, 'reviews'],
+  [/^apps\/web\/src\/access\/ExampleResult/, 'platform'],
   [/^apps\/(api|web)\/src\/experiments\/(Report|RunMatrix)/, 'reports'],
   [
     /^apps\/(api|web)\/src\/experiments\/(.*(result|verdict|failure|validity|calibration|diagnosis)|trial|comparison-request|insight|spend|task-groups|CostAndSpend|ScoreVersions|TaskChanges|GroupResults|RateComparison|LowSignalTasks|ExploratoryComparison)/i,
