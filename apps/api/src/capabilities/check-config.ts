@@ -1,5 +1,4 @@
-import { requireBuild } from '../adapters/builds.js';
-import { settingNames, configSettingsSchema } from '../configs/config.schema.js';
+import { settingNames } from '../configs/config.schema.js';
 import { refusals, type Refusal } from './allowed-options.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -10,6 +9,7 @@ import { adapterSchema, familySchema, pairSchema } from './capabilities.schema.j
 export interface Selection {
   harnessBuildId: string;
   modelEntryId: string;
+  modelEntryVersionId?: string | null | undefined;
 }
 export async function adapterEntry(
   database: Prisma.TransactionClient,
@@ -23,7 +23,7 @@ export async function adapterEntry(
 
 export async function configOptions(
   database: Prisma.TransactionClient,
-  { harnessBuildId, modelEntryId }: Selection,
+  { harnessBuildId, modelEntryId, modelEntryVersionId }: Selection,
 ) {
   const [build, model] = await Promise.all([
     database.harnessBuild.findUnique({ where: { id: harnessBuildId } }),
@@ -45,7 +45,17 @@ export async function configOptions(
   if (!chosen)
     throw new BadRequestException('No adapter entry. Choose a harness with a capability entry.');
   const adapter = adapterSchema.parse(chosen.entry);
-  const version = model.currentVersion;
+  // Eligibility is live. The family and limits come from the exact catalog version selected.
+  const version =
+    modelEntryVersionId && modelEntryVersionId !== model.currentVersionId
+      ? await database.modelEntryVersion.findUnique({
+          where: { id: modelEntryVersionId, modelEntryId },
+        })
+      : model.currentVersion;
+  if (!version)
+    throw new BadRequestException(
+      'This model entry version is unavailable. Save a new model config version with an approved entry.',
+    );
   const family = withOutputLimit(familySchema.parse(version.capabilities), version.maxOutputTokens);
   const overrides = pairs
     .map((row) => ({ id: row.id, entry: pairSchema.parse(row.entry) }))
@@ -118,15 +128,4 @@ export function refuseInvalid(reasons: Refusal[]) {
       message: reasons.map(explainRefusal).join(' '),
       refusals: reasons,
     });
-}
-
-export async function trialVersions(database: Prisma.TransactionClient, configVersionId: string) {
-  const config = await database.configVersion.findUniqueOrThrow({ where: { id: configVersionId } });
-  await requireBuild(database, config.harnessBuildId);
-  const checked = await inspectConfig(database, {
-    ...config,
-    settings: configSettingsSchema.parse(config.settings),
-  });
-  refuseInvalid(checked.reasons);
-  return checked.versions;
 }
