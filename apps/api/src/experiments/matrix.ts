@@ -22,7 +22,7 @@ import {
   editablePlan,
   plannedComparisons,
   planSchema,
-  uniqueComparisons,
+  distinctComparisons,
   type Plan,
   type ComparisonPair,
 } from './plan.js';
@@ -88,9 +88,8 @@ async function inspectCell(db: Db, projectId: string, selection: Selection) {
   }
 }
 
-function additionalPairs({ request, dimensions, cells }: Matrix, baselineId: string | null) {
+function* additionalPairs({ request, dimensions, cells }: Matrix): Generator<ComparisonPair> {
   const byKey = new Map(cells.map((c) => [c.key, c.configVersionId]));
-  const pairs: ComparisonPair[] = [];
   for (const { reference, candidate } of request.pairs ?? []) {
     const referenceId = byKey.get(reference);
     const configVersionId = byKey.get(candidate);
@@ -98,7 +97,7 @@ function additionalPairs({ request, dimensions, cells }: Matrix, baselineId: str
       throw new BadRequestException(
         'Choose compatible selected cells for both sides of a comparison.',
       );
-    pairs.push({ referenceId, configVersionId });
+    yield { referenceId, configVersionId };
   }
   for (const dimension of new Set(request.compareBy)) {
     if (!dimensions.includes(dimension))
@@ -111,12 +110,11 @@ function additionalPairs({ request, dimensions, cells }: Matrix, baselineId: str
       const together = contentHash({ ...versions, ...overrides, [dimension]: undefined });
       const other = groups.get(together) ?? new Set<string>();
       if (other.has(configVersionId)) continue;
-      for (const referenceId of other) pairs.push({ referenceId, configVersionId });
+      for (const referenceId of other) yield { referenceId, configVersionId };
       other.add(configVersionId);
       groups.set(together, other);
     }
   }
-  return uniqueComparisons(baselineId, pairs);
 }
 
 export async function selectMatrix(
@@ -182,7 +180,14 @@ export async function selectMatrix(
           .toWellFormed(),
       });
   }
-  plan.comparisons = additionalPairs(matrix, plan.baselineId);
+  plan.comparisons = [];
+  for (const pair of distinctComparisons(plan.baselineId, additionalPairs(matrix))) {
+    if (plan.compared.length + plan.comparisons.length >= 10_000)
+      throw new BadRequestException(
+        'Choose fewer dimensions or cells for at most 10,000 planned comparisons.',
+      );
+    plan.comparisons.push(pair);
+  }
   return { versions, matrix };
 }
 

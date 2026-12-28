@@ -193,19 +193,28 @@ export function uniqueComparisons(
   baselineId: string | null,
   comparisons: ComparisonPair[],
 ): ComparisonPair[] {
+  return Array.from(distinctComparisons(baselineId, comparisons));
+}
+
+/** Iterate lazily so a large Cartesian product can stop before expanding all pairs. */
+export function* distinctComparisons(
+  baselineId: string | null,
+  comparisons: Iterable<ComparisonPair>,
+) {
   const seen = new Set<string>();
-  return comparisons.filter(({ referenceId, configVersionId }) => {
+  for (const pair of comparisons) {
+    const { referenceId, configVersionId } = pair;
     if (
       referenceId === configVersionId ||
       referenceId === baselineId ||
       configVersionId === baselineId
     )
-      return false;
+      continue;
     const key = [referenceId, configVersionId].sort().join('/');
-    if (seen.has(key)) return false;
+    if (seen.has(key)) continue;
     seen.add(key);
-    return true;
-  });
+    yield pair;
+  }
 }
 
 export function comparisonProblem(plan: Plan): string | null {
