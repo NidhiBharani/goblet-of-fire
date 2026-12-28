@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { configVersionSchema } from '../src/configs/config.schema.js';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
@@ -41,7 +42,13 @@ beforeAll(async () => {
   platform = await Platform.start({}, (url) => {
     prepare(url, LAST, 'milestone-1.sql');
     prepare(url, '20261227400000_runs', 'milestone-2.sql');
-    prepare(url, '20261228110200_deleted_spend', 'task-ownership.sql', 'milestone-8-live.sql');
+    prepare(
+      url,
+      '20261228110200_deleted_spend',
+      'task-ownership.sql',
+      'milestone-8-live.sql',
+      'legacy-plans.sql',
+    );
     // Retry each conversion before deploying later migrations.
     for (const migration of [
       '20261229010000_task_ownership',
@@ -236,8 +243,23 @@ test('a saved chat keeps its replies and both channels have one shared allowance
   const limits = { callsPerMinute: 11, dailySpendUsd: 0.75 };
   for (const d of rows)
     expect(d).toMatchObject({ legacyAgentId: chat.legacyAgentId, sharedAllowance: limits });
-  const usage = await admin.call('GET', project + '/agents/' + chat.legacyAgentId + '/api-limits');
-  expect(usage.body).toMatchObject({ ...limits, spentTodayUsd: 0.75, unknownReplies: 0 });
+  const dashboard = dashboardSchema.parse((await admin.call('GET', project + '/dashboard')).body);
+  expect(dashboard.liveUsage).toMatchObject({
+    value: 2,
+    chats: 1,
+    deployments: 2,
+    callsByDay: [0, 0, 0, 0, 0, 0, 2],
+  });
+  for (const row of rows) {
+    const usage = dashboard.deployments.find((d) => d.id === row.id);
+    expect(usage).toMatchObject({
+      channel: row.channel,
+      calls: 1,
+      spentTodayUsd: row.channel === 'chat' ? 0.25 : 0.5,
+      unknownReplies: 0,
+      sharedAllowance: { ...limits, spentTodayUsd: 0.75, unknownReplies: 0 },
+    });
+  }
   const budget = await admin.call('GET', project + '/budget');
   const { byPurpose } = projectBudgetSchema.parse(budget.body);
   expect(byPurpose).toContainEqual({ purpose: 'chat', spentUsd: 0.25, unknownPriceCalls: 0 });
@@ -265,12 +287,16 @@ test.each([
     expect(await read('agents')).toContainEqual(
       expect.objectContaining({ ...agent, profileId: anyId, taskCount: 1 }),
     );
-    expect(await read('task-sets/' + id + '/versions')).toMatchObject([
-      { number: 1, taskVersionIds: [taskVersionId] },
-    ]);
-    expect(await read('tasks')).toMatchObject([
-      { ...task, checkTypes: ['final_answer_matches'], allowedDomains: [] },
-    ]);
+    expect(await read('task-sets/' + id + '/versions')).toContainEqual(
+      expect.objectContaining({ number: 1, taskVersionIds: [taskVersionId] }),
+    );
+    expect(await read('tasks')).toContainEqual(
+      expect.objectContaining({
+        ...task,
+        checkTypes: ['final_answer_matches'],
+        allowedDomains: [],
+      }),
+    );
     expect(await read(`task-versions/${taskVersionId}`)).toMatchObject({
       ...task,
       note: 'Made by setup',
@@ -374,6 +400,9 @@ test('an earlier run still opens and a saved plan starts with the same config ve
   });
   // It is from before spending caps, and needs one to start.
   const saved = await readExperiment(admin, draft);
+  expect(saved.plan).not.toHaveProperty('agentIds');
+  expect(saved.plan.taskSetVersionId).toEqual(anyId);
+  expect((await readExperiment(admin, running)).plan.agentIds).toHaveLength(1);
   const execution = { ...saved.plan.execution, spendingCap: { unit: 'tokens', amount: 1_000_000 } };
   const body = { name: saved.name, plan: { ...saved.plan, execution } };
   expect((await admin.call('PUT', draft, body)).status).toBe(200);
@@ -510,4 +539,114 @@ test('deployment history pins the old profile per publication and never assigns 
   });
   expect(result.status).toBe(409);
   expect((await deployments()).find((d) => d.id === ambiguous.id)).toEqual(ambiguous);
+});
+
+const oldPlan = project + '/experiments/00000000-0000-7000-8000-00000000013';
+const mappedConfig = '00000000-0000-7000-8000-000000000093';
+const firstProfile = '00000000-0000-7000-8000-000000000091';
+
+test('a repeat keeps different recorded profiles of one config and leaves its source untouched', async () => {
+  const address = oldPlan + '1';
+  const original = await readExperiment(admin, address);
+  const before = await admin.call('GET', address + '/trials');
+  const made = await admin.call('POST', address + '/repeats');
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  const repeat = project + '/experiments/' + z.object({ id: z.guid() }).parse(made.body).id;
+  expect((await readExperiment(admin, repeat)).plan).toEqual(original.plan);
+  const trials = z
+    .array(
+      z.object({
+        configVersionId: z.guid(),
+        taskVersionId: z.guid(),
+        profileVersionId: z.guid().nullable(),
+      }),
+    )
+    .parse((await admin.call('GET', repeat + '/trials')).body);
+  expect(trials).toHaveLength(4);
+  expect(trials.filter((t) => t.configVersionId === mappedConfig)).toEqual(
+    expect.arrayContaining([
+      {
+        configVersionId: mappedConfig,
+        taskVersionId: sampleProject.taskVersionId,
+        profileVersionId: firstProfile,
+      },
+      {
+        configVersionId: mappedConfig,
+        taskVersionId: '00000000-0000-7000-8000-000000000130',
+        profileVersionId: '00000000-0000-7000-8000-000000000092',
+      },
+    ]),
+  );
+  expect((await readExperiment(admin, address)).plan).toEqual(original.plan);
+  expect(await admin.call('GET', address + '/trials')).toEqual(before);
+});
+
+test('a draft with competing profiles explains the version choice and cannot launch', async () => {
+  const address = oldPlan + '2';
+  const draft = await readExperiment(admin, address);
+  expect(draft.review.ready).toBe(false);
+  const reasons = draft.review.readiness
+    .filter((r) => r.state === 'blocked')
+    .map((r) => r.text)
+    .join();
+  expect(reasons).toMatch(
+    /House config v3.*Saved instructions v1.*Saved instructions v2.*No profile/i,
+  );
+  expect((await admin.call('POST', address + '/start')).status).toBe(409);
+  expect((await readExperiment(admin, address)).lock).toBeNull();
+  const plan = { ...draft.plan, baselineId: '01a2b457-dc28-736c-b3ce-d30c7acc33bb' };
+  expect((await admin.call('PUT', address, { name: draft.name, plan })).status).toBe(200);
+  expect((await admin.call('POST', address + '/start')).status).toBe(202);
+});
+
+test('saving an older draft with only one applicable profile preserves that exact version', async () => {
+  const address = oldPlan + '3';
+  const { name, plan } = await readExperiment(admin, address);
+  expect(plan.analysis.groupBy).toBe('measure');
+  expect(plan).not.toHaveProperty('agentIds');
+  expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
+  const saved = await readExperiment(admin, address);
+  const config = await admin.call(
+    'GET',
+    project + '/config-versions/' + (saved.plan.baselineId ?? ''),
+  );
+  expect(config.body).toMatchObject({
+    settings: { profiles: { mode: 'named', profileVersionId: firstProfile } },
+  });
+  expect((await admin.call('POST', address + '/start')).status).toBe(202);
+  expect((await admin.call('GET', address + '/trials')).body).toContainEqual(
+    expect.objectContaining({ profileVersionId: firstProfile }),
+  );
+});
+
+test('an archived publication stays readable but cannot supply a new plan', async () => {
+  const base = '/api/projects/00000000-0000-7000-8000-000000000901';
+  const setId = '00000000-0000-7000-8000-000000000904';
+  const read = async (path: string) => (await admin.call('GET', base + path)).body;
+  const publication = '/task-sets/' + setId + '/versions';
+  const [published] = z
+    .object({ id: z.guid() })
+    .array()
+    .parse(await read(publication));
+  if (!published) throw new Error('Missing historical publication');
+  const tasks = taskListSchema.parse(await read('/tasks?taskSetId=' + setId));
+  const items = [...tasks.map((t) => 'task/' + t.taskId), 'task_set/' + setId];
+  for (const item of items)
+    expect((await admin.call('POST', base + '/items/' + item + '/archive')).status).toBe(201);
+  try {
+    const name = 'Active sets only';
+    const { id } = z
+      .object({ id: z.guid() })
+      .parse((await admin.call('POST', base + '/experiments', { name })).body);
+    const address = base + '/experiments/' + id;
+    const draft = await readExperiment(admin, address);
+    expect(draft.taskSetChoices).toEqual([]);
+    expect(draft.plan.taskSetVersionId).toBeNull();
+    const plan = { ...draft.plan, taskSetVersionId: published.id };
+    expect((await admin.call('PUT', address, { name, plan })).status).toBe(400);
+    expect(await read(publication)).toMatchObject([published]);
+  } finally {
+    for (const item of items.reverse())
+      await admin.call('POST', base + '/items/' + item + '/restore');
+  }
 });

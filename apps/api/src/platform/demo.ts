@@ -72,7 +72,18 @@ function mark(value: unknown): unknown {
     const runs = 'runs' in value && Array.isArray(value.runs) ? { runs: value.runs.map(mark) } : {};
     // The recorded task versions predate ownership and came from Project tasks.
     const task = 'taskId' in value && 'versionId' in value ? { taskSetId: demoId } : {};
-    return { ...task, ...value, ...runs, demo: true, demoSource: demoLabel };
+    // The original dashboard recorded empty agent placeholders, not deployments.
+    const dashboard =
+      'liveConfigs' in value && 'liveUsage' in value
+        ? {
+            deployments: [],
+            liveUsage: {
+              ...z.record(z.string(), z.unknown()).parse(value.liveUsage),
+              deployments: 0,
+            },
+          }
+        : {};
+    return { ...task, ...value, ...runs, ...dashboard, demo: true, demoSource: demoLabel };
   }
   return value;
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { chatCalls } from '../experiments/priced-calls.js';
-import type { Deployment, DeploymentChannel } from '../generated/prisma/client.js';
+import { Prisma, type Deployment, type DeploymentChannel } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { type ChatConfigs, fail, missing, type Tx } from './config.js';
 
@@ -41,16 +41,38 @@ export async function resolveDeployment(tx: Tx, configs: ChatConfigs, d: Deploym
   );
 }
 
-export async function deploymentSpend(tx: Tx, ids: string[]) {
-  const today = new Date();
+// Count charges once per deployment. The shared allowance is a second ceiling
+// on the same charges, never a separate bill.
+export async function deploymentCharges(tx: Tx, ids: string[], now = new Date()) {
+  const today = new Date(now);
   today.setUTCHours(0, 0, 0, 0);
   const rows = await tx.$queryRaw`
-    SELECT COALESCE(SUM(usd),0)::float8 AS "spentTodayUsd",
+    SELECT "deploymentId", COALESCE(SUM(usd),0)::numeric AS "spentTodayUsd",
            (COUNT(DISTINCT "replyId") FILTER (WHERE usd IS NULL))::int AS "unknownReplies"
-    FROM (${chatCalls}) calls WHERE "deploymentId"=ANY(${ids}::uuid[]) AND "createdAt">=${today}`;
-  return z
-    .tuple([z.object({ spentTodayUsd: z.number(), unknownReplies: z.number() })])
-    .parse(rows)[0];
+    FROM (${chatCalls}) calls WHERE "deploymentId"=ANY(${ids}::uuid[]) AND "createdAt">=${today}
+    GROUP BY "deploymentId"`;
+  const charges = z
+    .array(
+      z.object({
+        deploymentId: z.guid(),
+        spentTodayUsd: z.instanceof(Prisma.Decimal),
+        unknownReplies: z.number(),
+      }),
+    )
+    .parse(rows);
+  const byDeployment = new Map(charges.map((c) => [c.deploymentId, c]));
+  return (group: string[]) => {
+    let spent = new Prisma.Decimal(0);
+    let unknownReplies = 0;
+    for (const id of group) {
+      const charge = byDeployment.get(id);
+      if (charge) {
+        spent = spent.plus(charge.spentTodayUsd);
+        unknownReplies += charge.unknownReplies;
+      }
+    }
+    return { spentTodayUsd: spent.toNumber(), unknownReplies };
+  };
 }
 
 type Limits = Pick<Deployment, 'callsPerMinute' | 'dailySpendUsd'>;
@@ -63,7 +85,11 @@ async function allowances(tx: Tx, d: Deployment) {
     });
     caps.push({ ids: shared.deployments.map((item) => item.id), limits: shared });
   }
-  return caps;
+  const charges = await deploymentCharges(
+    tx,
+    caps.flatMap((cap) => cap.ids),
+  );
+  return caps.map((cap) => ({ ...cap, ...charges(cap.ids) }));
 }
 
 // A replay reserves all of its turns at admission. Earlier replies may have
@@ -72,8 +98,7 @@ export async function replayStop(tx: Tx, id: string, versionId: string | null) {
   const deployment = await tx.deployment.findUniqueOrThrow({ where: { id } });
   if (!deployment.enabled) return 'Deployment disabled';
   if (deployment.configVersionId !== versionId) return 'Deployment version changed';
-  for (const { ids, limits } of await allowances(tx, deployment)) {
-    const { spentTodayUsd } = await deploymentSpend(tx, ids);
+  for (const { limits, spentTodayUsd } of await allowances(tx, deployment)) {
     if (limits.dailySpendUsd.lte(spentTodayUsd)) return 'Daily spend limit reached';
   }
   return null;
@@ -82,16 +107,17 @@ export async function replayStop(tx: Tx, id: string, versionId: string | null) {
 // Called inside the same serialized admission transaction as insertion of
 // the replies. Conversations, including upgraded ones, own every charge once.
 export async function admitDeployment(tx: Tx, d: Deployment, count: number) {
-  for (const { ids, limits } of await allowances(tx, d)) await enforce(tx, ids, limits, count);
+  for (const { ids, limits, spentTodayUsd } of await allowances(tx, d))
+    await enforce(tx, ids, limits, spentTodayUsd, count);
 }
 async function enforce(
   tx: Tx,
   ids: string[],
   { callsPerMinute, dailySpendUsd }: Limits,
+  spentTodayUsd: number,
   count: number,
 ) {
   const label = ids.length > 1 ? 'The shared allowance' : 'This deployment';
-  const { spentTodayUsd } = await deploymentSpend(tx, ids);
   if (dailySpendUsd.lte(spentTodayUsd))
     fail(
       429,

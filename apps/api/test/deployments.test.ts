@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import {
   newPassword,
   Platform,
@@ -308,4 +309,55 @@ test('Chat choices include paused deployments and omit API access and management
     enabled: false,
   });
   expect(options.deployments.some((d) => d.id === api)).toBe(false);
+});
+
+test('parallel messages use the last place once and dashboard usage follows the deployment through a restore', async () => {
+  const chat = await create('Returns', 'chat');
+  const api = await create('Returns', 'api');
+  const original = (await read(chat)).changes[0]?.id;
+  const change = (body: object, tail = '') =>
+    admin.call('PUT', path + '/' + chat + tail, { ...body, confirmed: true });
+  await change({ callsPerMinute: 1, dailySpendUsd: 1 }, '/limits');
+  const open = async (body: object) =>
+    project + '/chats/' + id.parse((await admin.call('POST', project + '/chats', body)).body).id;
+  const first = await open({ deploymentId: chat });
+  const second = await open({ deploymentId: chat });
+  const privateChat = await open({ configVersionId });
+  const send = (chat: string) => admin.call('POST', chat + '/messages', { text: 'Order detail' });
+  const replies = await Promise.all([send(first), send(second)]);
+  expect(replies.map((r) => r.status).sort()).toEqual([202, 429]);
+  expect((await send(privateChat)).status).toBe(202);
+  await change({ enabled: false });
+  await change({ configVersionId: (await otherConfig('Returns revision')).versionId });
+  await change({ restoreChangeId: original });
+  const answer = await admin.call('GET', project + '/dashboard');
+  expect(answer.status).toBe(200);
+  const usage = dashboardSchema.parse(answer.body).deployments;
+  expect(usage.find((d) => d.id === chat)).toMatchObject({
+    id: chat,
+    name: 'Returns',
+    channel: 'chat',
+    enabled: false,
+    configVersionId,
+    calls: 1,
+    chats: 2,
+    spentTodayUsd: 0,
+    unknownReplies: 0,
+    callsPerMinute: 1,
+  });
+  expect(usage.find((d) => d.id === api)).toMatchObject({
+    id: api,
+    name: 'Returns',
+    channel: 'api',
+    enabled: true,
+    configVersionId,
+    calls: 0,
+    chats: 0,
+    spentTodayUsd: 0,
+    unknownReplies: 0,
+  });
+  expect(JSON.stringify(answer.body)).not.toContain('Order detail');
+  await change({ enabled: true });
+  expect((await send(replies[0].status === 429 ? first : second)).status).toBe(429);
+  for (const path of [first, second, privateChat]) await admin.call('POST', path + '/end');
 });

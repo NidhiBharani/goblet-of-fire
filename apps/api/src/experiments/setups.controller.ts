@@ -1,4 +1,4 @@
-import { effectivePlan } from './plan.js';
+import { editablePlan, effectivePlan } from './plan.js';
 import {
   Body,
   ConflictException,
@@ -42,7 +42,7 @@ export class SetupsController {
       where: { projectId, archivedAt: null, id: input.experimentId },
     });
     if (!experiment) throw noSuchExperiment();
-    const plan = setupSchema.shape.plan.strip().parse(effectivePlan(experiment));
+    const plan = setupSchema.shape.plan.strip().parse(editablePlan(effectivePlan(experiment)));
     const [row] = await this.db.savedSetup.createManyAndReturn({
       data: [{ projectId, ownerId: caller.id, name: input.name, plan: toJson(plan) }],
       skipDuplicates: true,

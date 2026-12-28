@@ -3,8 +3,7 @@ import { customRoles } from '../platform/roles.js';
 import { budget } from '../experiments/project-budget.js';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { accessRequestSchema } from '../accounts/account.schema.js';
-import { callsByDay, liveUsage } from '../chat/config.js';
-import { readConfigVersions } from '../configs/config-versions.js';
+import { deploymentUsage } from './deployment-usage.js';
 import { planSchema } from '../experiments/plan.js';
 import { summary } from '../reviews/reviews.js';
 import type { Db } from '../trail/sources.js';
@@ -186,25 +185,24 @@ export async function dashboard(
       endedAt: r.endedAt,
       openAt: open(r),
     }));
+  // A historical run can retain its per-agent breakdown. New plans compare configs directly.
+  const historical =
+    latest && experiments.some((e) => e.id === latest && planSchema.parse(e.plan).agentIds?.length);
   const byConfigAndAgent = latestRuns.map((r) => ({
     configVersionId: r.configVersion.versionId,
     passRate: r.passRate,
-    agents: r.byAgent.map((a) => ({
+    agents: (historical ? r.byAgent : []).map((a) => ({
       id: a.agentId,
       name: r.taskVersions.find((t) => t.agent?.id === a.agentId)?.agent?.name ?? a.agentId,
       passRate: a.passRate,
     })),
   }));
   const monthly = demo ? null : await budget(db, projectId);
-  const usage = demo ? [] : await liveUsage(db, projectId);
-  const versions = await readConfigVersions(db, {
-    config: { projectId },
-    id: { in: usage.flatMap((a) => (a.configVersionId ? [a.configVersionId] : [])) },
-  });
-  const liveConfigs = usage.map((a) => ({
-    ...a,
-    live: versions.find((v) => v.versionId === a.configVersionId) ?? null,
-  }));
+  const grants = { ...platformGrants(caller), ...projectGrants(caller, projectId) };
+  const usage = await deploymentUsage(
+    db,
+    !demo && grants['agent.view'] === 'yes' ? projectId : null,
+  );
   return dashboardSchema.parse({
     ...(demo
       ? { decisionRequired: null, pendingActions: [] }
@@ -217,19 +215,9 @@ export async function dashboard(
       comparedWith: monthly?.amountUsd ?? 'No budget set',
       unknownPriceCalls: monthly?.unknownPriceCalls ?? 0,
     },
-    liveUsage: {
-      value: usage.reduce((n, a) => n + a.calls, 0),
-      chats: usage.reduce((n, a) => n + a.chats, 0),
-      agents: usage.filter((a) => a.chats || a.calls).length,
-      callsByDay: await callsByDay(
-        db,
-        usage.map((a) => a.id),
-      ),
-      period: 'Last 7 days',
-    },
+    ...usage,
     runs,
     latestVerdicts,
     byConfigAndAgent,
-    liveConfigs,
   });
 }

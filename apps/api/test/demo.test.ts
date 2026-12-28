@@ -1,4 +1,5 @@
 import { taskVersionListSchema, taskVersionSchema } from '../src/tasks/task.schema.js';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { test, expect } from 'vitest';
 import { Platform, newPassword, Visitor, usePasswordLink } from './platform.js';
@@ -37,7 +38,8 @@ test('first start without keys serves one read-only recorded verdict and trace a
     expect(experimentSchema.parse(await get(path))).toMatchObject({ savedChecks: [] });
     const results = resultsSchema.parse(await get(path + '/results'));
     if (results.state !== 'worked out') throw new Error(results.state);
-    expect(await get('/dashboard')).toMatchObject({
+    expect(dashboardSchema.parse(await get('/dashboard'))).toMatchObject({
+      deployments: [],
       latestVerdicts: [{ experimentId: experiment.id, verdict: 'better' }],
     });
     expect(await get(path + '/score-versions')).toMatchObject([{ number: 1, official: true }]);

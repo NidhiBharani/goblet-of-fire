@@ -10,6 +10,7 @@ import { recordActivity } from '../platform/activity.js';
 import { granting } from '../platform/roles.js';
 import { explainSaveError } from '../projects/names.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { SETTINGS, type Settings } from '../settings.js';
 import { typedText } from '../typed-text.js';
 import { resolveDeployment } from './deployments.js';
 import { ChatConfigs, fail, missing, snapshot, type Tx } from './config.js';
@@ -47,6 +48,7 @@ async function existing(tx: Tx, { projectId, deploymentId }: Address) {
 async function record(
   tx: Tx,
   caller: Caller,
+  publicUrl: string,
   d: Deployment,
   action: 'created' | 'switched' | 'restored' | 'enabled' | 'disabled' | 'limits',
   restoredFromId: number | null = null,
@@ -93,6 +95,8 @@ async function record(
       },
       select: { email: true },
     });
+    const link = new URL('/projects/' + projectId + '/deployments', publicUrl);
+    link.searchParams.set('deployment', d.id);
     for (const { email } of people)
       await Emails.queue(tx, {
         kind: 'live_config_change',
@@ -106,7 +110,8 @@ async function record(
           String(version.number) +
           '. Changed by ' +
           caller.name +
-          '.',
+          '.\n' +
+          link.href,
       });
   }
   return { ...d, dailySpendUsd: dailySpendUsd.toNumber() };
@@ -116,6 +121,7 @@ async function record(
 export class DeploymentsController {
   constructor(
     @Inject(Database) private readonly db: Database,
+    @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(ChatConfigs) private readonly configs: ChatConfigs,
   ) {}
 
@@ -200,7 +206,7 @@ export class DeploymentsController {
         const d = await tx.deployment.create({
           data: { projectId, name, channel, configVersionId, enabled },
         });
-        return record(tx, caller, d, 'created');
+        return record(tx, caller, this.settings.publicUrl, d, 'created');
       })
       .catch(explainSaveError);
   }
@@ -240,7 +246,7 @@ export class DeploymentsController {
             ? 'enabled'
             : 'disabled'
           : 'switched';
-      return record(tx, caller, updated, action, restoredFromId);
+      return record(tx, caller, this.settings.publicUrl, updated, action, restoredFromId);
     });
   }
 
@@ -257,7 +263,7 @@ export class DeploymentsController {
         where: { id },
         data: { callsPerMinute, dailySpendUsd },
       });
-      return record(tx, caller, updated, 'limits');
+      return record(tx, caller, this.settings.publicUrl, updated, 'limits');
     });
   }
 }

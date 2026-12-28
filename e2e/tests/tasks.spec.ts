@@ -341,7 +341,9 @@ authorTest(
     await expect(page.getByRole('link', { name: 'Project tasks', exact: true })).toBeVisible();
     await page.goto(base + '/tasks');
     await field('Filter by task set').selectOption({ label: 'Arithmetic' });
-    await page.getByRole('link', { name: 'Calculate total', exact: true }).click();
+    const original = page.getByRole('link', { name: 'Calculate total', exact: true });
+    await expect(original).toHaveCount(1);
+    await original.click();
     await expect(page.getByText('Add 40 and 2.')).toBeVisible();
   },
 );

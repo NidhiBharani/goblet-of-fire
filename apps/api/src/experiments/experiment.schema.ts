@@ -122,7 +122,6 @@ export const copyPreviewSchema = z.object({
   configs: z.array(
     configSummarySchema.extend({ label: z.string().nullable(), misfits: misfitsSchema }),
   ),
-  agents: z.array(z.string()),
   tasks: z.array(
     z.object({
       versionId: z.string(),
