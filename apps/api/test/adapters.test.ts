@@ -173,13 +173,25 @@ async function builds() {
   return adapterListSchema.parse(answer.body).flatMap((section) => section.builds);
 }
 
-test('removing a build in use names the config and leaves it installed', async () => {
+test('removing a build in use names every saved harness and leaves it installed', async () => {
   const used = (await builds()).find(({ usedBy }) =>
-    usedBy.some(({ name }) => name === 'House config'),
+    usedBy.some(({ name }) => name === 'House harness'),
   );
-  if (!used) throw new Error('The sample build must name its config');
+  if (!used) throw new Error('The sample build must name its harness config');
   const answer = await admin.call('POST', `/api/harness-builds/${used.id}/remove`);
-  expect(answer).toMatchObject({ status: 409, body: { configs: ['House config'] } });
+  expect(answer).toMatchObject({
+    status: 409,
+    body: {
+      configs: [
+        'Coding',
+        'File analysis',
+        'Focused business',
+        'House harness',
+        'Mixed use',
+        'House config',
+      ],
+    },
+  });
   expect((await builds()).find(({ id }) => id === used.id)?.installed).toBe(true);
 });
 

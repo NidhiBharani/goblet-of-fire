@@ -275,7 +275,9 @@ test('trials keep their prices and map versions, and disabling the model names a
   });
   const disabledReason: unknown = expect.stringContaining('disabled');
   const disabled = await admin.call('POST', '/api/' + path + '/disable', {});
-  expect(disabled.body).toMatchObject({ configs: [{ name: 'House config' }] });
+  expect(disabled.body).toMatchObject({
+    configs: [{ name: 'House model' }, { name: 'House config' }],
+  });
   expect((await startTrial()).started).toMatchObject({
     status: 400,
     body: {
@@ -309,7 +311,7 @@ test('an admin adds a named model as a draft and can see which configs and runs 
   expect((await add()).status).toBe(409);
   const { model } = await parts();
   expect(await read('model-entries/' + model.id)).toMatchObject({
-    configs: [{ name: 'House config' }],
+    configs: [{ name: 'House model' }, { name: 'House config' }],
     runs: [],
     requiresRescore: false,
   });
