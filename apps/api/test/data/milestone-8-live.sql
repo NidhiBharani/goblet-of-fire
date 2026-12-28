@@ -61,8 +61,13 @@ INSERT INTO "ChatReply" (id, "sessionId", "agentId", number, text, answer, files
 SELECT uuidv7(), s.id, c."agentId", 1, 'Currency?', 'USD', '[{"path":"amount.txt","content":"USD"}]', 1
 FROM "Chat" c JOIN "ChatSession" s ON s."chatId"=c.id
 WHERE c.id IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
+-- Chat reserved this replay turn yesterday, but the model call happened today.
+-- The API trace predates event times and must fall back to its reply time.
+UPDATE "ChatReply" SET "createdAt"=now() - interval '25 hours'
+WHERE "sessionId" IN (SELECT id FROM "ChatSession" WHERE "chatId"='00000000-0000-7000-8000-000000000098');
 INSERT INTO "ChatTraceEvent" ("replyId", position, event)
-SELECT r.id, 1, '{"type":"model_call"}' FROM "ChatReply" r JOIN "ChatSession" s ON s.id=r."sessionId"
+SELECT r.id, 1, CASE WHEN s."chatId"='00000000-0000-7000-8000-000000000098'
+  THEN json_build_object('type','model_call','time',now()) ELSE '{"type":"model_call"}'::json END FROM "ChatReply" r JOIN "ChatSession" s ON s.id=r."sessionId"
 WHERE s."chatId" IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
 INSERT INTO "ChatModelCall" ("replyId",position,purpose,"modelAskedFor","costUsd","durationMs","rateLimitWaitMs",retries,ending)
 SELECT r.id, 1, CASE WHEN c."keyId" IS NULL THEN 'chat' ELSE 'api' END, 'deepseek-v4-pro',
@@ -166,3 +171,22 @@ VALUES ('00000000-0000-7000-8000-000000000162','00000000-0000-7000-8000-00000000
 INSERT INTO "ChatReply" (id,"sessionId","agentId",number,text,answer,files,seconds,"createdAt")
 VALUES (uuidv7(),'00000000-0000-7000-8000-000000000162','00000000-0000-7000-8000-000000000094',
         1,'Currency?','EUR','[{"path":"amount.txt","content":"EUR"}]',1,'2026-12-19 12:00:00+00');
+
+-- A prior API request used the one slot allowed by a low-rate publication.
+INSERT INTO "ApiLimits" ("agentId","callsPerMinute","dailySpendUsd")
+SELECT id,1,10 FROM "Agent" WHERE slug='recorded';
+INSERT INTO "ApiKey" (id,"agentId",name,hash,details)
+SELECT '00000000-0000-7000-8000-000000000163',id,'Low rate','LOW_RATE_KEY_HASH',false
+FROM "Agent" WHERE slug='recorded';
+INSERT INTO "Chat" (id,"projectId","agentId","keyId",session,"configVersionId",config,state,"updatedAt")
+SELECT '00000000-0000-7000-8000-000000000164',c."projectId",a.id,'00000000-0000-7000-8000-000000000163',
+       'recent',c."configVersionId",c.config,'ended',now()
+FROM "Agent" a JOIN "Chat" c ON c."agentId"=a.id WHERE a.slug='recorded';
+INSERT INTO "ChatSession" (id,"chatId",number)
+VALUES ('00000000-0000-7000-8000-000000000165','00000000-0000-7000-8000-000000000164',1);
+INSERT INTO "ChatReply" (id,"sessionId","agentId",number,text,answer,seconds)
+SELECT uuidv7(),'00000000-0000-7000-8000-000000000165',id,1,'Currency?','USD',1 FROM "Agent" WHERE slug='recorded';
+INSERT INTO "ChatTraceEvent" ("replyId", position, event)
+SELECT id,1,'{"type":"model_call"}' FROM "ChatReply" WHERE "sessionId"='00000000-0000-7000-8000-000000000165';
+INSERT INTO "ChatModelCall" ("replyId",position,purpose,"modelAskedFor","durationMs","rateLimitWaitMs",retries,ending)
+SELECT id,1,'api','deepseek-v4-pro',1,0,0,'answered' FROM "ChatReply" WHERE "sessionId"='00000000-0000-7000-8000-000000000165';

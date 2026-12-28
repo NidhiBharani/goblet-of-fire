@@ -12,8 +12,8 @@ import { explainSaveError } from '../projects/names.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { typedText } from '../typed-text.js';
-import { resolveDeployment } from './deployments.js';
-import { ChatConfigs, deploymentSetup, fail, missing, type Tx } from './config.js';
+import { deployedProfile, resolveDeployment } from './deployments.js';
+import { ChatConfigs, fail, missing, type Tx } from './config.js';
 
 const confirmed = z.literal(true);
 const createSchema = z.strictObject({
@@ -153,19 +153,11 @@ export class DeploymentsController {
       ({ dailySpendUsd, sharedAllowance, changes, legacyProfiles, ...deployment }) => {
         const history = changes.map(({ changedBy, configVersion: v, dailySpendUsd, ...change }) => {
           const version = v?.config.projectId === projectId ? v : null;
-          const profiles = version
-            ? deploymentSetup.shape.settings.parse(version.settings).profiles
-            : null;
-          const frozen = legacyProfiles.find((p) => p.configVersionId === change.configVersionId);
           return {
             ...change,
             changedBy: changedBy.name,
             dailySpendUsd: dailySpendUsd?.toNumber() ?? null,
-            profileVersionId:
-              profiles?.mode === 'named'
-                ? profiles.profileVersionId
-                : (frozen?.profileVersionId ?? null),
-            unresolved: profiles?.mode === 'each_agents_own' && !frozen,
+            ...deployedProfile(version, change.configVersionId, legacyProfiles),
             version: version
               ? {
                   name: version.config.name,
@@ -183,7 +175,6 @@ export class DeploymentsController {
           changes: history,
           dailySpendUsd: dailySpendUsd.toNumber(),
           sharedAllowance: sharedAllowance && {
-            callsPerMinute: sharedAllowance.callsPerMinute,
             dailySpendUsd: sharedAllowance.dailySpendUsd.toNumber(),
           },
         };

@@ -87,12 +87,7 @@ export async function deploymentUsage(db: Db, projectId: string | null) {
       ...counts.get(id),
       ...charges([id]),
       sharedAllowance: sharedAllowance && {
-        callsPerMinute: sharedAllowance.callsPerMinute,
         dailySpendUsd: sharedAllowance.dailySpendUsd.toNumber(),
-        callsLastMinute: shared.reduce(
-          (total, id) => total + (counts.get(id)?.callsLastMinute ?? 0),
-          0,
-        ),
         ...charges(shared),
       },
     };

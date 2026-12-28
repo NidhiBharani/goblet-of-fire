@@ -78,7 +78,7 @@ Omit `session` for a single reply. Each response identifies the actual `config.n
 
 Existing `/api/v1/agents/{slug}/chat` addresses and active keys still work for their migrated API deployment. Remove `config` from requests, even if it matches the selected version. Overrides return HTTP 422 with `config_override` before any work starts.
 
-The new address is `/api/v1/deployments/{deploymentId}/chat`. It stays the same across version changes and restores. A follow-up after a version change returns HTTP 409 with `deployment_changed`. Start a new session. Disabled deployments reject messages, including follow-ups, with `deployment_disabled`. Previously inactive deployments remain disabled until explicitly configured and enabled. Migrated Chat and API deployments also retain their shared allowance.
+The new address is `/api/v1/deployments/{deploymentId}/chat`. It stays the same across version changes and restores. A follow-up after a version change returns HTTP 409 with `deployment_changed`. Start a new session. Disabled deployments reject messages, including follow-ups, with `deployment_disabled`. Previously inactive deployments remain disabled until explicitly configured and enabled. Migrated Chat and API deployments retain their shared daily spending limit. Each deployment has its own calls-per-minute limit.
 
 ## Add a harness
 

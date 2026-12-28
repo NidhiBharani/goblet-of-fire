@@ -31,7 +31,6 @@ function limit(d: Deployment) {
   if (d.callsLastMinute >= d.callsPerMinute) return 'Rate limit reached';
   const shared = d.sharedAllowance;
   if (shared && shared.spentTodayUsd >= shared.dailySpendUsd) return 'Shared daily limit reached';
-  if (shared && shared.callsLastMinute >= shared.callsPerMinute) return 'Shared rate limit reached';
   return null;
 }
 </script>
@@ -90,28 +89,27 @@ function limit(d: Deployment) {
             {{ counted(d.calls, 'call') }}
             <p v-if="d.channel === 'chat'" class="muted">{{ counted(d.chats, 'chat') }}</p>
           </td>
+          <td class="number">{{ d.callsLastMinute }} of {{ d.callsPerMinute }}</td>
           <td class="number">
-            {{ d.callsLastMinute }} of {{ d.callsPerMinute }}
-            <p v-if="d.sharedAllowance" class="muted">
-              Shared {{ d.sharedAllowance.callsLastMinute }} of
-              {{ d.sharedAllowance.callsPerMinute }}
-            </p>
-          </td>
-          <td class="number">
-            {{ showCost(d.spentTodayUsd) }} of {{ showCost(d.dailySpendUsd) }}
+            <template v-if="d.unknownReplies">Known spend </template
+            >{{ showCost(d.spentTodayUsd) }} of {{ showCost(d.dailySpendUsd) }}
             <p v-if="d.unknownReplies" class="muted">
               {{ counted(d.unknownReplies, 'reply', 'replies') }} with unknown cost
             </p>
             <p v-if="d.sharedAllowance" class="muted">
-              Shared {{ showCost(d.sharedAllowance.spentTodayUsd) }} of
+              Shared known spend {{ showCost(d.sharedAllowance.spentTodayUsd) }} of
               {{ showCost(d.sharedAllowance.dailySpendUsd) }}
+              <template v-if="d.sharedAllowance.unknownReplies">
+                · {{ counted(d.sharedAllowance.unknownReplies, 'reply', 'replies') }} with unknown
+                cost
+              </template>
             </p>
           </td>
         </tr>
       </tbody>
     </DataTable>
     <p v-if="deployments.some((d) => d.sharedAllowance)" class="muted">
-      Shared limits cover both channels. Each charge counts once.
+      A shared daily spend limit covers both channels. Each charge counts once.
     </p>
     <p v-if="budget" class="muted">
       {{ showMonth(budget.month) }} project spend includes

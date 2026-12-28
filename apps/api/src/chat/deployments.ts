@@ -2,7 +2,50 @@ import { z } from 'zod';
 import { chatCalls } from '../experiments/priced-calls.js';
 import { Prisma, type Deployment, type DeploymentChannel } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
-import { type ChatConfigs, fail, missing, type Tx } from './config.js';
+import { type ChatConfigs, deploymentSetup, fail, missing, type Tx } from './config.js';
+
+// Only the choice for this publication can stand in for old profile mappings.
+export function deployedProfile(
+  version: { settings: unknown } | null,
+  configVersionId: string | null,
+  legacyProfiles: { configVersionId: string; profileVersionId: string | null }[],
+) {
+  const profiles = version ? deploymentSetup.shape.settings.parse(version.settings).profiles : null;
+  const frozen =
+    profiles?.mode === 'each_agents_own'
+      ? legacyProfiles.find((p) => p.configVersionId === configVersionId)
+      : null;
+  return {
+    profileVersionId:
+      profiles?.mode === 'named' ? profiles.profileVersionId : (frozen?.profileVersionId ?? null),
+    unresolved: profiles?.mode === 'each_agents_own' && !frozen,
+  };
+}
+
+export const deploymentProfileSelection = {
+  configVersion: { select: { settings: true } },
+  legacyProfiles: { select: { configVersionId: true, profileVersionId: true } },
+} as const;
+
+export async function servingProfile(tx: Tx, projectId: string, profileId: string) {
+  const versions = await tx.behaviourProfileVersion.findMany({
+    where: { profileId },
+    select: { id: true },
+  });
+  const ids = new Set(versions.map((v) => v.id));
+  const live = await tx.deployment.findMany({
+    where: { projectId, enabled: true },
+    select: { name: true, configVersionId: true, ...deploymentProfileSelection },
+  });
+  return live.find((d) => {
+    const { profileVersionId } = deployedProfile(
+      d.configVersion,
+      d.configVersionId,
+      d.legacyProfiles,
+    );
+    return profileVersionId && ids.has(profileVersionId);
+  });
+}
 
 /** Hold through admission only. All management writes lock the project first. */
 export async function requireDeployment(
@@ -67,21 +110,19 @@ export async function deploymentCharges(tx: Tx, ids: string[], now = new Date())
   };
 }
 
-type Limits = Pick<Deployment, 'callsPerMinute' | 'dailySpendUsd'>;
-async function allowances(tx: Tx, d: Deployment) {
-  const caps: { ids: string[]; limits: Limits }[] = [{ ids: [d.id], limits: d }];
-  if (d.legacyAgentId) {
-    const shared = await tx.apiLimits.findUniqueOrThrow({
-      where: { agentId: d.legacyAgentId },
-      include: { deployments: { select: { id: true } } },
-    });
-    caps.push({ ids: shared.deployments.map((item) => item.id), limits: shared });
-  }
-  const charges = await deploymentCharges(
-    tx,
-    caps.flatMap((cap) => cap.ids),
-  );
-  return caps.map((cap) => ({ ...cap, ...charges(cap.ids) }));
+// The old publication shared a spending budget. Rate windows belong to individual deployments.
+async function exhaustedAllowance(tx: Tx, d: Deployment) {
+  const shared = d.legacyAgentId
+    ? await tx.apiLimits.findUniqueOrThrow({
+        where: { agentId: d.legacyAgentId },
+        select: { dailySpendUsd: true, deployments: { select: { id: true } } },
+      })
+    : null;
+  const ids = shared?.deployments.map((item) => item.id) ?? [d.id];
+  const charges = await deploymentCharges(tx, ids);
+  if (d.dailySpendUsd.lte(charges([d.id]).spentTodayUsd)) return 'This deployment';
+  if (shared?.dailySpendUsd.lte(charges(ids).spentTodayUsd)) return 'The shared allowance';
+  return null;
 }
 
 // A replay reserves all of its turns at admission. Earlier replies may have
@@ -90,42 +131,31 @@ export async function replayStop(tx: Tx, id: string, versionId: string | null) {
   const deployment = await tx.deployment.findUniqueOrThrow({ where: { id } });
   if (!deployment.enabled) return 'Deployment disabled';
   if (deployment.configVersionId !== versionId) return 'Deployment version changed';
-  for (const { limits, spentTodayUsd } of await allowances(tx, deployment)) {
-    if (limits.dailySpendUsd.lte(spentTodayUsd)) return 'Daily spend limit reached';
-  }
+  if (await exhaustedAllowance(tx, deployment)) return 'Daily spend limit reached';
   return null;
 }
 
 // Called inside the same serialized admission transaction as insertion of
 // the replies. Conversations, including upgraded ones, own every charge once.
 export async function admitDeployment(tx: Tx, d: Deployment, count: number) {
-  for (const { ids, limits, spentTodayUsd } of await allowances(tx, d))
-    await enforce(tx, ids, limits, spentTodayUsd, count);
-}
-async function enforce(
-  tx: Tx,
-  ids: string[],
-  { callsPerMinute, dailySpendUsd }: Limits,
-  spentTodayUsd: number,
-  count: number,
-) {
-  const label = ids.length > 1 ? 'The shared allowance' : 'This deployment';
-  if (dailySpendUsd.lte(spentTodayUsd))
+  const label = await exhaustedAllowance(tx, d);
+  if (label)
     fail(
       429,
       'daily_spend_reached',
       label + ' reached its daily spend limit. Try again after midnight UTC.',
     );
+  const { callsPerMinute } = d;
   if (count > callsPerMinute)
     fail(
       429,
       'calls_per_minute_reached',
-      label + ' cannot accept that many messages in one minute.',
+      'This deployment cannot accept that many messages in one minute.',
     );
   if (!count) return;
   const first = await tx.chatReply.findFirst({
     where: {
-      session: { chat: { deploymentId: { in: ids } } },
+      session: { chat: { deploymentId: d.id } },
       createdAt: { gt: new Date(Date.now() - 60000) },
     },
     orderBy: { createdAt: 'desc' },
@@ -133,7 +163,7 @@ async function enforce(
     select: { createdAt: true },
   });
   if (first)
-    fail(429, 'calls_per_minute_reached', label + ' reached its calls per minute limit.', {
+    fail(429, 'calls_per_minute_reached', 'This deployment reached its calls per minute limit.', {
       retryAfter: Math.max(1, Math.ceil((first.createdAt.getTime() + 60000 - Date.now()) / 1000)),
     });
 }

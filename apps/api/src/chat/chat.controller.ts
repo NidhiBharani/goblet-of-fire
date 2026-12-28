@@ -22,6 +22,7 @@ import { isId } from '../is-id.js';
 import { profileCapabilities } from '../configs/adapter-settings.js';
 import { incompatibleProfile, profileRequirements } from '../configs/lock-profiles.js';
 import { buildReason, ChatConfigs, missing, snapshot, visible } from './config.js';
+import { deployedProfile, deploymentProfileSelection } from './deployments.js';
 import { continuing, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
 
 type Address = { projectId: string; chatId: string };
@@ -39,7 +40,13 @@ export class ChatController {
     // Chat members need the selected version and state, without deployment management access.
     const deployments = await this.db.deployment.findMany({
       where: { projectId, channel: 'chat' },
-      select: { id: true, name: true, configVersionId: true, enabled: true },
+      select: {
+        id: true,
+        name: true,
+        configVersionId: true,
+        enabled: true,
+        ...deploymentProfileSelection,
+      },
       orderBy: { name: 'asc' },
     });
     const builds = await this.db.harnessBuild.findMany({ include: { status: true } });
@@ -115,7 +122,10 @@ export class ChatController {
       }),
     }));
     return {
-      deployments,
+      deployments: deployments.map(({ configVersion, legacyProfiles, ...d }) => ({
+        ...d,
+        ...deployedProfile(configVersion, d.configVersionId, legacyProfiles),
+      })),
       profiles,
       configs,
       pairs,
