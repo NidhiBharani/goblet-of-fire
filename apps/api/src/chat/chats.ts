@@ -8,16 +8,19 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
 import { chatCalls, totalCost } from '../experiments/priced-calls.js';
-import { agent, ChatConfigs, fail, missing, setupSchema, visible, type Tx } from './config.js';
-import { admit, invalidKey } from './limits.js';
+import { ChatConfigs, fail, missing, setupSchema, visible, type Tx } from './config.js';
+import { admitDeployment, requireDeployment, resolveDeployment } from './deployments.js';
+import type { Deployment } from '../generated/prisma/client.js';
+import { invalidKey } from './limits.js';
 
 export const startSchema = z
   .strictObject({
+    deploymentId: z.guid().optional(),
     setup: setupSchema.optional(),
     configVersionId: z.guid().optional(),
     replayOf: z.guid().optional(),
   })
-  .refine((x) => !!x.setup !== !!x.configVersionId);
+  .refine((x) => [x.deploymentId, x.setup, x.configVersionId].filter(Boolean).length === 1);
 export const messageSchema = z.strictObject({ text: typedText.pipe(z.string().min(1)) });
 export const files = z.array(z.object({ path: z.string(), content: z.string().nullable() }));
 export async function usage(db: Tx, { id, seconds }: { id: string; seconds: number | null }) {
@@ -38,13 +41,33 @@ const sessions = {
 export async function owned(tx: Tx, projectId: string, accountId: string, id: string) {
   if (!isId(id)) missing();
   return (
-    (await tx.chat.findFirst({ where: { id, projectId, accountId }, include: { sessions } })) ??
-    missing()
+    (await tx.chat.findFirst({
+      where: { id, projectId, accountId, keyId: null },
+      include: { sessions, deployment: { select: { name: true } } },
+    })) ?? missing()
   );
 }
-export function available(state: string) {
-  if (state === 'ended') fail(409, 'chat_ended', 'This chat has ended.');
-  if (state === 'replying') fail(409, 'reply_going', 'A reply is already in progress.');
+type Conversation = Omit<Awaited<ReturnType<typeof owned>>, 'deployment'>;
+
+/** Sessions and turns both continue the original conversation, never a different version. */
+export async function continuing(tx: Tx, chat: Conversation, api?: Deployment) {
+  const deployment =
+    api ??
+    (chat.deploymentId
+      ? await requireDeployment(tx, chat.projectId, chat.deploymentId, 'chat')
+      : null);
+  if (!deployment && (chat.agentId || chat.keyId)) missing();
+  if (chat.state === 'ended') fail(409, 'chat_ended', 'This chat has ended.');
+  if (chat.state === 'replying') fail(409, 'reply_going', 'A reply is already in progress.');
+  if (deployment && chat.configVersionId !== deployment.configVersionId)
+    fail(
+      409,
+      'deployment_changed',
+      api
+        ? 'The deployment changed version. Use a new session.'
+        : 'The deployment changed version. Start a new chat or replay these messages.',
+    );
+  return deployment;
 }
 /** Removes what can only be a key. Other text is left alone: people chat about code and passwords. */
 export function redact(text: string) {
@@ -64,35 +87,42 @@ export class Chats {
   async start(
     projectId: string,
     accountId: string | null,
-    input: z.infer<typeof startSchema> & { agentId?: string },
+    input: z.infer<typeof startSchema>,
     app?: AppCall,
   ) {
     return this.db.$transaction(async (tx) => {
       // Serialize admission only. A slow harness never holds this lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
-      const { agentId = null, configVersionId, setup, replayOf } = input;
+      const { deploymentId = null, configVersionId, setup, replayOf } = input;
+      if (app && !deploymentId) invalidKey();
+      const deployment = deploymentId
+        ? await requireDeployment(tx, projectId, deploymentId, app ? 'api' : 'chat')
+        : null;
       // Revocation ends every open chat for the key. It must either see
       // this chat or commit before admission checks the key again.
       if (app) {
         const active = await tx.$queryRaw<unknown[]>`
-          SELECT 1 FROM "ApiKey" WHERE id=${app.keyId}::uuid AND "agentId"=${agentId}::uuid
+          SELECT 1 FROM "ApiKey" WHERE id=${app.keyId}::uuid AND "deploymentId"=${deploymentId}::uuid
           AND "revokedAt" IS NULL FOR SHARE`;
         if (!active.length) invalidKey();
       }
       await admitSpend(tx, projectId);
-      if (agentId && (await agent(tx, projectId, agentId)).archivedAt) missing();
-      const selected = await this.configs.resolve(tx, projectId, agentId, configVersionId, setup);
-      if (app?.session) {
+      const selected = deployment
+        ? await resolveDeployment(tx, this.configs, deployment)
+        : await this.configs.resolve(tx, projectId, null, configVersionId, setup);
+      if (app?.session && deployment) {
         const open = await tx.chat.findFirst({
           where: {
-            agentId,
+            projectId,
+            deploymentId,
             keyId: app.keyId,
             session: app.session,
-            configVersionId: selected.configVersionId,
             state: { not: 'ended' },
           },
+          orderBy: { updatedAt: 'desc' },
+          include: { sessions },
         });
-        if (open) return this.enqueue(tx, open.id, app.message);
+        if (open) return this.enqueue(tx, open, app.message, deployment);
       }
       if (
         (await tx.chat.count({ where: { state: { not: 'ended' } } })) >=
@@ -101,16 +131,16 @@ export class Chats {
         fail(503, 'chats_busy', 'All chat containers are busy. End a chat or try again later.');
       const previous =
         replayOf && accountId ? await owned(tx, projectId, accountId, replayOf) : null;
-      if (previous?.deploymentId) missing();
+      if (previous && previous.deploymentId !== deploymentId) missing();
       const groups = previous
         ? previous.sessions.map((s) => s.replies.map((r) => r.text))
         : [app ? [app.message] : []];
       const count = groups.flat().length;
-      if (count && agentId) await admit(tx, agentId, count);
+      if (deployment) await admitDeployment(tx, deployment, count);
       const chat = await tx.chat.create({
         data: {
           projectId,
-          agentId,
+          deploymentId,
           accountId,
           ...selected,
           keyId: app?.keyId ?? null,
@@ -121,7 +151,7 @@ export class Chats {
             create: groups.map((group, i) => ({
               number: i + 1,
               replies: {
-                create: group.map((text, j) => ({ text: redact(text), agentId, number: j + 1 })),
+                create: group.map((text, j) => ({ text: redact(text), number: j + 1 })),
               },
             })),
           },
@@ -134,16 +164,16 @@ export class Chats {
   async message(projectId: string, accountId: string, id: string, text: string) {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
+      const chat = await owned(tx, projectId, accountId, id);
       await admitSpend(tx, projectId);
-      await owned(tx, projectId, accountId, id);
-      return this.enqueue(tx, id, text);
+      return this.enqueue(tx, chat, text);
     });
   }
-  private async enqueue(tx: Tx, id: string, text: string) {
-    const chat = await tx.chat.findUniqueOrThrow({ where: { id }, include: { sessions } });
-    available(chat.state);
+  private async enqueue(tx: Tx, chat: Conversation, text: string, api?: Deployment) {
+    const { id } = chat;
+    const deployment = await continuing(tx, chat, api);
     const s = chat.sessions.at(-1) ?? missing();
-    if (chat.agentId) await admit(tx, chat.agentId, 1);
+    if (deployment) await admitDeployment(tx, deployment, 1);
     if (
       !(
         await tx.chat.updateMany({
@@ -156,7 +186,6 @@ export class Chats {
     const reply = await tx.chatReply.create({
       data: {
         sessionId: s.id,
-        agentId: chat.agentId,
         text: redact(text),
         number: s.replies.length + 1,
       },
@@ -169,6 +198,7 @@ export class Chats {
       id,
       agentId: chat.agentId,
       deploymentId: chat.deploymentId,
+      deploymentName: chat.deployment?.name ?? null,
       configVersionId: chat.configVersionId,
       config: visible(chat.config),
       state: chat.state,

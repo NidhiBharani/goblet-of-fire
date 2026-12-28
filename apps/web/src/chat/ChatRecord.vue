@@ -18,9 +18,15 @@ const { data, failure, retry } = useAnswer(
 
 <template>
   <PageHead title="Chat record">
-    <template #breadcrumb
-      ><RouterLink :to="`/projects/${projectId}/chat`">Chat</RouterLink> / Chat record</template
-    >
+    <template #breadcrumb>
+      <RouterLink
+        v-if="data?.deploymentId"
+        :to="{ path: `/projects/${projectId}/chat`, query: { deployment: data.deploymentId } }"
+        >Chat · {{ data.deploymentName }}</RouterLink
+      >
+      <RouterLink v-else-if="data" :to="`/projects/${projectId}/playground`">Playground</RouterLink>
+      / Chat record
+    </template>
     <span v-if="data" class="muted"
       >{{ data.config.name }} {{ data.config.version ? `v${data.config.version}` : '' }}</span
     >
@@ -34,7 +40,7 @@ const { data, failure, retry } = useAnswer(
       <dd class="quoted">{{ reply.text }}</dd>
       <dt>Reply</dt>
       <dd>
-        <AppNote v-if="reply.failed" tone="bad">The agent could not finish this reply.</AppNote>
+        <AppNote v-if="reply.failed" tone="bad">The harness could not finish this reply.</AppNote>
         <span v-else-if="reply.reply === null" class="muted">Reply in progress</span>
         <p v-else class="quoted">{{ reply.reply || 'Empty reply' }}</p>
       </dd>
