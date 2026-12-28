@@ -16,16 +16,12 @@ import ApiSamples from './ApiSamples.vue';
 import ChatTabs from './ChatTabs.vue';
 import { deployments, selection } from './deployments';
 
-const props = defineProps<{ projectId: string; deploymentId?: string; agentId?: string }>();
+const props = defineProps<{ projectId: string; deploymentId: string }>();
 const session = useSession();
 const root = computed(() => '/projects/' + props.projectId);
 const { data, failure, retry } = useAnswer(() => root.value + '/deployments', deployments);
 const api = computed(() =>
-  data.value?.find(
-    (d) =>
-      d.channel === 'api' &&
-      (props.deploymentId ? d.id === props.deploymentId : d.legacyAgentId === props.agentId),
-  ),
+  data.value?.find((d) => d.channel === 'api' && d.id === props.deploymentId),
 );
 const version = computed(() => api.value && selection(api.value)?.version);
 const address = computed(

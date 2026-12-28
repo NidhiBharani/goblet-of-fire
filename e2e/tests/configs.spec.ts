@@ -29,6 +29,29 @@ function editor(page: Page) {
   };
 }
 
+test('retired authoring addresses return an admin to Setup', async ({ page }) => {
+  await signIn(page, 'admin');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Model Configs' }).click();
+  await expect(page).toHaveURL(/\/model-configs$/);
+  const root = page.url().replace(/model-configs$/, '');
+  for (const path of [
+    'profiles',
+    'configs',
+    'configs/new',
+    'configs/old',
+    'configs/old/edit',
+    'configs/old/versions',
+    'agents/old/api',
+  ]) {
+    await page.goto(root + path);
+    await expect(page).toHaveURL('/setup');
+    await expect(page.getByRole('heading', { name: 'Setup', level: 1 })).toBeVisible();
+  }
+  await nav.getByRole('link', { name: 'Harness Configs' }).click();
+  await expect(page.getByRole('link', { name: 'New harness config' })).toBeVisible();
+});
+
 test('a fresh project can pin a model entry, revise one setting and inspect both versions', async ({
   page,
 }) => {

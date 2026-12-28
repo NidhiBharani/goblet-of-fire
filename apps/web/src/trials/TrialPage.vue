@@ -289,10 +289,6 @@ const context = computed(() => {
               <dt>Harness build</dt>
               <dd>{{ harnessBuild(trial.harness) }}</dd>
             </template>
-            <template v-if="trial.profile">
-              <dt>Profile</dt>
-              <dd>{{ configVersionName(trial.profile) }}</dd>
-            </template>
             <dt>Task</dt>
             <dd>
               <RouterLink

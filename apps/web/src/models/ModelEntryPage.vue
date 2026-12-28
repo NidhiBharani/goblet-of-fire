@@ -286,7 +286,7 @@ const actions = { disable, restore, web: draft };
       </AppCard>
       <AppCard title="Used by">
         <dl class="values">
-          <dt>Configs</dt>
+          <dt>Model configs</dt>
           <dd v-if="!configs?.length" class="muted">None</dd>
           <dd v-else>
             <span v-for="config in configs" :key="config.id" class="line">{{ config.text }}</span>
@@ -309,8 +309,11 @@ const actions = { disable, restore, web: draft };
     <ModalDialog v-if="modal" v-slot="{ close: dismiss }" :title="titles[modal]" @close="close">
       <form class="stack" @submit.prevent="actions[modal]()">
         <template v-if="modal === 'disable'">
-          <p>Configs using this model cannot start until changed.</p>
-          <p v-if="!configs?.length" class="muted">No configs use this model.</p>
+          <p>
+            To start new trials with these model configs, select an available model in a new
+            version.
+          </p>
+          <p v-if="!configs?.length" class="muted">No model configs use this entry.</p>
           <ul v-else class="rows">
             <li v-for="config in configs" :key="config.id">{{ config.text }}</li>
           </ul>

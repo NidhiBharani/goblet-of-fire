@@ -1,4 +1,4 @@
-import type { ProfileAnswer, SkillAnswer } from '@goblet/api/profile';
+import type { SkillAnswer } from '@goblet/api/profile';
 import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
 import { queryClient } from '../api/query-client';
@@ -13,17 +13,6 @@ export function skillParts({ files }: Pick<SkillAnswer, 'files'>): Part[] {
   return files.map(({ path, content }) => ({ name: path, text: content }));
 }
 
-type ProfileContent = Pick<ProfileAnswer, 'instructions' | 'skills'> & {
-  seedMemory: { text: string } | null;
-};
-export function profileParts({ instructions, seedMemory, skills }: ProfileContent): Part[] {
-  return [
-    { name: 'System instructions', text: instructions },
-    { name: 'Seed memory', text: seedMemory?.text ?? '' },
-    { name: 'Skills', text: skills.map((s) => `${s.name} v${String(s.number)}`).join('\n') },
-  ];
-}
-
 /** Someone saved this version first, and the person has not seen it yet. */
 export class SavedFirst extends Error {
   constructor(readonly versionId: string) {
@@ -31,7 +20,7 @@ export class SavedFirst extends Error {
   }
 }
 
-type Kind = 'model_config' | 'harness_config' | 'profile' | 'skill' | 'seed_memory';
+type Kind = 'model_config' | 'harness_config' | 'skill' | 'seed_memory';
 const draftSchema = z.object({ id: z.string() });
 const reviewSchema = z.object({
   newer: z.object({ version: z.object({ versionId: z.string() }) }).nullable(),
