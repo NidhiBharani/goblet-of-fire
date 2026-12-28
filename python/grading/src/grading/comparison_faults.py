@@ -13,18 +13,19 @@ class Fault(TypedDict):
 
 
 def faults(request: ComparisonRequest) -> list[Fault]:
-    return [*_in_the_plan(request), *_in_the_tasks(request)]
+    return list(_in_the_plan(request)) or list(_in_the_tasks(request))
 
 
 def _in_the_plan(request: ComparisonRequest) -> Iterator[Fault]:
     groups = [group for task in request.tasks for group in task.groups]
-    configs = [request.baseline]
+    pairs: set[frozenset[str]] = set()
     for index, planned in enumerate(request.comparisons):
         at = ("body", "comparisons", index)
-        if planned.config in configs:
-            msg = "This config is the baseline or already compared with it"
+        pair = frozenset((planned.reference or request.baseline, planned.config))
+        if len(pair) != 2 or pair in pairs:
+            msg = "A comparison needs two different configs in a pair used only once"
             yield Fault(loc=(*at, "config"), msg=msg, type="config_repeated")
-        configs.append(planned.config)
+        pairs.add(pair)
         if request.exploratory and planned.planned_groups:
             msg = "An exploratory request has no planned verdict"
             yield Fault(loc=(*at, "planned_groups"), msg=msg, type="exploratory")
@@ -39,7 +40,12 @@ def _in_the_plan(request: ComparisonRequest) -> Iterator[Fault]:
 
 
 def _in_the_tasks(request: ComparisonRequest) -> Iterator[Fault]:
-    compared = sorted({planned.config for planned in request.comparisons})
+    configs = {
+        side
+        for planned in request.comparisons
+        for side in (planned.reference or request.baseline, planned.config)
+    }
+    compared = sorted(configs - {request.baseline})
     seen: set[str] = set()
     for index, task in enumerate(request.tasks):
         at = ("body", "tasks", index)

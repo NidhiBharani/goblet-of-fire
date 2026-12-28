@@ -3,6 +3,7 @@
     "too few main tasks, a task left out and groups": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -299,6 +300,7 @@
           ]
         },
         {
+          "reference": "house-v4",
           "config": "candidate-v2",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -1706,6 +1708,7 @@
     "three comparisons, corrected": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "better",
           "stopped_by": [],
@@ -1894,6 +1897,7 @@
           "groups": []
         },
         {
+          "reference": "house-v4",
           "config": "candidate-v2",
           "verdict": "better",
           "stopped_by": [],
@@ -2082,6 +2086,7 @@
           "groups": []
         },
         {
+          "reference": "house-v4",
           "config": "mistral-v1",
           "verdict": "better",
           "stopped_by": [],
@@ -2572,6 +2577,7 @@
     "worse, and inconclusive": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "worse",
           "stopped_by": [],
@@ -2760,6 +2766,7 @@
           "groups": []
         },
         {
+          "reference": "house-v4",
           "config": "candidate-v2",
           "verdict": "inconclusive",
           "stopped_by": [],
@@ -3171,6 +3178,7 @@
     "same": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "same",
           "stopped_by": [],
@@ -3513,6 +3521,7 @@
     "too many trials not scored": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -3860,6 +3869,7 @@
     "a verdict that would flip": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -4209,6 +4219,7 @@
     "trials awaiting diagnosis left out": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -4561,6 +4572,7 @@
     "cancelled, with no main task left": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -4708,6 +4720,7 @@
     "a planned verdict for one group of two": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "better",
           "stopped_by": [],
@@ -5573,6 +5586,7 @@
     "a group with enough main tasks and no planned verdict": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "memory-off-v1",
           "verdict": "better",
           "stopped_by": [],
@@ -6088,6 +6102,7 @@
     "an exploratory pair, with no verdict": {
       "comparisons": [
         {
+          "reference": "house-v4",
           "config": "candidate-v2",
           "verdict": "no_verdict",
           "stopped_by": [
@@ -6376,6 +6391,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "winner",
             "stopped_by": [
@@ -6491,6 +6507,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -6604,6 +6621,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -6716,6 +6734,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -6833,6 +6852,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -6947,6 +6967,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7061,6 +7082,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7176,6 +7198,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7290,6 +7313,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7404,6 +7428,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7520,6 +7545,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7635,6 +7661,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7762,6 +7789,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7876,6 +7904,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
@@ -7990,6 +8019,7 @@
       "change": {
         "comparisons": [
           {
+            "reference": "house-v4",
             "config": "memory-off-v1",
             "verdict": "no_verdict",
             "stopped_by": [
