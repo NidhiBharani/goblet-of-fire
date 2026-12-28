@@ -3693,6 +3693,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "prompt": {
+          "description": "The instruction given to the harness, including any incoming file conflicts.",
+          "type": ["string", "null"],
+          "default": null
+        },
         "status": {
           "type": "string",
           "enum": ["completed", "budget_reached", "interrupted"]

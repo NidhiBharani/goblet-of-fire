@@ -950,3 +950,34 @@ test.each(['none', 'failed_trials'] as const)(
     await omitted();
   },
 );
+
+test('a step judge credits a restored file but cannot cite an input or earlier file as new work', async () => {
+  const { admin, path, name, content, save, validate } = await rubric();
+  for (let n = 1; n <= 30; n++)
+    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
+      200,
+    );
+  await calibrate(path);
+  const version = await save(
+    [
+      {
+        prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+        answer: { finalAnswer: '41' },
+        checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '41' }],
+      },
+      { ...content, prompt: 'Compute the total.', files: [{ path: 'input.txt', content: '42' }] },
+      { ...content, prompt: 'Restore the total.' },
+    ],
+    null,
+    { startingFiles: [{ path: 'total.txt', content: '42' }] },
+  );
+  expect(await validate(version)).toMatchObject({ state: 'passed' });
+  await release(version);
+  // The scripted judge tries to quote 42 before 41. Only a new reply or file can support it.
+  const trial = await platform.runTrial(name);
+  expect(trial.grade?.assessments).toMatchObject([
+    { grade: { passed: true } },
+    { grade: { passed: false, rubric_result: { marks: [{ quote: '41' }] } } },
+    { grade: { passed: true, rubric_result: { marks: [{ quote: '42' }] } } },
+  ]);
+});

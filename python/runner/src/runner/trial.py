@@ -127,7 +127,7 @@ class Trial:
     ) -> Report:
         started = now()
         version, problem = self._manifest.version, None
-        question = step.prompt if step else self._spec.question
+        self._question = step.prompt if step else self._spec.question
         try:
             if step and step.position > 1:
                 if turn == 1:
@@ -137,12 +137,12 @@ class Trial:
             if not step or step.position == 1 or step.reset_workspace:
                 files.write_starting_files()
             if step:
-                question = files.introduce(question, step.files)
+                self._question = files.introduce(self._question, step.files)
                 self._before = files.snapshot()
             version = self._adapter.prepare(
                 self._spec.model_copy(
                     update={
-                        "question": question,
+                        "question": self._question,
                         "task_step": None,
                         "chat_turn": turn if step else self._spec.chat_turn,
                     }
@@ -174,7 +174,7 @@ class Trial:
             )
         if not problem:
             try:
-                for event in self._adapter.run_session(question):
+                for event in self._adapter.run_session(self._question):
                     if isinstance(event, (MemoryLoaded, MemoryWritten, SkillOffered, SkillUsed)):
                         event.session = self._session
                     if isinstance(event, MemoryWritten) and self._spec.memory.on:
@@ -206,6 +206,7 @@ class Trial:
             output.steps = [
                 StepOutput(
                     position=step.position,
+                    prompt=self._question,
                     status=(
                         "budget_reached"
                         if isinstance(ending, BudgetReached)
