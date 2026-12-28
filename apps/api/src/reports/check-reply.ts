@@ -32,7 +32,9 @@ export class CheckReply implements OnApplicationShutdown {
       { removeOnComplete: { age: 300 }, removeOnFail: true },
     );
     try {
-      return trialResultSchema.parse(await job.waitUntilFinished(this.events, 300000));
+      return trialResultSchema
+        .or(z.literal('rerun'))
+        .parse(await job.waitUntilFinished(this.events, 300000));
     } finally {
       await job.remove().catch(() => undefined);
     }

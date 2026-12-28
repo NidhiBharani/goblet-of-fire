@@ -3,10 +3,17 @@
   "title": "Contract",
   "description": "What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.",
   "anyOf": [
-    { "$ref": "#/$defs/RunFiguresRequest" },
-    { "$ref": "#/$defs/RunFiguresResult" },
+    {
+      "$ref": "#/$defs/RunFiguresRequest"
+    },
+    {
+      "$ref": "#/$defs/RunFiguresResult"
+    },
     {
       "$ref": "#/$defs/TrialSpec"
+    },
+    {
+      "$ref": "#/$defs/StepDecision"
     },
     {
       "$ref": "#/$defs/TraceEvent"
@@ -14,6 +21,7 @@
     {
       "$ref": "#/$defs/ExitCode"
     },
+    { "$ref": "#/$defs/AggregateRequest" },
     {
       "$ref": "#/$defs/GradeRequest"
     },
@@ -79,7 +87,6 @@
         "time_limit_seconds",
         "gateway_address",
         "trial_token",
-        "later_sessions",
         "instructions",
         "memory",
         "skills",
@@ -130,13 +137,6 @@
           "minimum": 0,
           "default": 0
         },
-        "later_sessions": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
         "instructions": {
           "type": "string"
         },
@@ -152,6 +152,17 @@
             "type": "string",
             "enum": ["files", "terminal", "web_search", "code_execution"]
           }
+        },
+        "task_step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStepInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       }
     },
@@ -238,6 +249,15 @@
         },
         {
           "$ref": "#/$defs/ErrorEvent"
+        },
+        {
+          "$ref": "#/$defs/TaskStepStarted"
+        },
+        {
+          "$ref": "#/$defs/TaskStepEnded"
+        },
+        {
+          "$ref": "#/$defs/TaskStepSkipped"
         }
       ]
     },
@@ -969,12 +989,49 @@
         }
       }
     },
+    "AggregateRequest": {
+      "description": "TaskStep grades in order, then the optional whole TaskVersion grade.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assessments", "pass_mark"],
+      "properties": {
+        "assessments": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/AssessmentResult" }
+        },
+        "pass_mark": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+      }
+    },
+    "AssessmentResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step", "grade"],
+      "properties": {
+        "step": {
+          "description": "One-based, or null for the whole TaskVersion.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "weight": { "type": "number", "exclusiveMinimum": 0, "default": 1 },
+        "required": { "type": "boolean", "default": false },
+        "stop_on_failure": { "type": "boolean", "default": false },
+        "status": { "enum": ["completed", "budget_reached", "skipped"], "default": "completed" },
+        "grade": { "anyOf": [{ "$ref": "#/$defs/GradeResult" }, { "type": "null" }] }
+      }
+    },
     "GradeResult": {
       "description": "The grading service's answer to a grade request.",
       "type": "object",
       "additionalProperties": false,
       "required": ["passed", "checks", "score", "pass_mark", "parts", "scoring", "test_runs"],
       "properties": {
+        "assessments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AssessmentResult" },
+          "default": []
+        },
+        "stopped_at": { "type": ["integer", "null"], "minimum": 1, "default": null },
         "passed": {
           "type": "boolean"
         },
@@ -2542,8 +2599,14 @@
       "additionalProperties": false,
       "required": ["reference", "config"],
       "properties": {
-        "reference": { "type": "string", "minLength": 1 },
-        "config": { "type": "string", "minLength": 1 }
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "StatisticalCalibrationRequest": {
@@ -2577,7 +2640,9 @@
           "description": "The ordered planned pairs. The first compared config has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct compared configs.",
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/CalibrationPair" },
+          "items": {
+            "$ref": "#/$defs/CalibrationPair"
+          },
           "default": []
         },
         "comparisons": {
@@ -2776,6 +2841,13 @@
             "$ref": "#/$defs/StartingFile"
           },
           "default": null
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepOutput"
+          },
+          "default": []
         }
       }
     },
@@ -3212,6 +3284,19 @@
         }
       }
     },
+    "JudgeTurn": {
+      "description": "Only the prompts and evidence the judge can see, never another assessment.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session", "prompt", "reply", "files", "removed_files"],
+      "properties": {
+        "session": { "type": "integer", "minimum": 1 },
+        "prompt": { "type": "string" },
+        "reply": { "type": "string" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/StartingFile" } },
+        "removed_files": { "type": "array", "items": { "$ref": "#/$defs/WorkspacePath" } }
+      }
+    },
     "JudgeRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -3228,6 +3313,8 @@
         "token"
       ],
       "properties": {
+        "scope": { "enum": ["step", "task"], "default": "step" },
+        "trajectory": { "type": "array", "items": { "$ref": "#/$defs/JudgeTurn" }, "default": [] },
         "question": {
           "type": "string",
           "minLength": 1
@@ -3521,6 +3608,191 @@
           "items": {
             "$ref": "#/$defs/RunMeasures"
           }
+        }
+      }
+    },
+    "TaskStepInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "session", "prompt"],
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reset_workspace": {
+          "type": "boolean",
+          "default": false
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "default": []
+        },
+        "step_budget": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "default": null
+        },
+        "token_budget": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "default": null
+        }
+      }
+    },
+    "StepDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "following"],
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "following": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStepInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StepOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "status",
+        "starting_files",
+        "final_answer",
+        "changed_files",
+        "removed_files"
+      ],
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "budget_reached", "interrupted"]
+        },
+        "starting_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        },
+        "final_answer": {
+          "description": "The agent's last message, or null when it gave none.",
+          "type": ["string", "null"]
+        },
+        "changed_files": {
+          "description": "Files in the workspace that are new or differ from the starting files.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          }
+        },
+        "removed_files": {
+          "description": "Starting files that are gone.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspacePath"
+          }
+        }
+      }
+    },
+    "TaskStepStarted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "position", "session", "reset_workspace"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_step_started"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reset_workspace": {
+          "type": "boolean"
+        }
+      }
+    },
+    "TaskStepEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "position", "session", "reason"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_step_ended"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "description": "A limit_reached or error event says more.",
+          "type": "string",
+          "enum": ["finished", "limit_reached", "error", "cancelled"]
+        }
+      }
+    },
+    "TaskStepSkipped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "position", "session", "reason"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_step_skipped"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }

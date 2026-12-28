@@ -6,8 +6,10 @@ export type Contract =
   | RunFiguresRequest
   | RunFiguresResult
   | TrialSpec
+  | StepDecision
   | TraceEvent
   | ExitCode
+  | AggregateRequest
   | GradeRequest
   | GradeResult
   | ComparisonRequest
@@ -50,7 +52,10 @@ export type TraceEvent =
   | SkillOffered
   | SkillUsed
   | LimitReached
-  | ErrorEvent;
+  | ErrorEvent
+  | TaskStepStarted
+  | TaskStepEnded
+  | TaskStepSkipped;
 /**
  * When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
  */
@@ -59,6 +64,7 @@ export type Time = string;
  * How a trial container ended. Any other code is a fault of the container. Cancelled answers a stop signal: whoever sent it knows why, and if the platform did not, that is a fault of the container too.
  */
 export type ExitCode = 0 | 10 | 20 | 143;
+export type Scoring = AllMustPass | Weighted;
 /**
  * A deterministic grader on a task. A new type joins by adding its definition to this list.
  */
@@ -73,7 +79,6 @@ export type Check =
   | FileJsonEquals
   | OnlyChanged
   | UnitTests;
-export type Scoring = AllMustPass | Weighted;
 export type Scoring1 = AllMustPass | Weighted;
 /**
  * A rule that stopped a verdict, and what would fix it.
@@ -252,11 +257,11 @@ export interface TrialSpec {
    */
   trial_token: string;
   chat_turn?: number;
-  later_sessions: string[];
   instructions: string;
   memory: TrialMemory;
   skills: TrialSkills;
   tools: ("files" | "terminal" | "web_search" | "code_execution")[] | null;
+  task_step?: TaskStepInput | null;
 }
 export interface StartingFile {
   path: WorkspacePath;
@@ -292,6 +297,19 @@ export interface ProfileSkill {
   name: string;
   version: number;
   files: StartingFile[];
+}
+export interface TaskStepInput {
+  position: number;
+  session: number;
+  prompt: string;
+  reset_workspace?: boolean;
+  files?: StartingFile[];
+  step_budget?: number | null;
+  token_budget?: number | null;
+}
+export interface StepDecision {
+  position: number;
+  following: TaskStepInput | null;
 }
 /**
  * The first event of every session.
@@ -527,6 +545,134 @@ export interface ErrorEvent {
    */
   message: string;
 }
+export interface TaskStepStarted {
+  type: "task_step_started";
+  time: Time;
+  position: number;
+  session: number;
+  reset_workspace: boolean;
+}
+export interface TaskStepEnded {
+  type: "task_step_ended";
+  time: Time;
+  position: number;
+  session: number;
+  /**
+   * A limit_reached or error event says more.
+   */
+  reason: "finished" | "limit_reached" | "error" | "cancelled";
+}
+export interface TaskStepSkipped {
+  type: "task_step_skipped";
+  time: Time;
+  position: number;
+  session: number;
+  reason: string;
+}
+/**
+ * TaskStep grades in order, then the optional whole TaskVersion grade.
+ */
+export interface AggregateRequest {
+  /**
+   * @minItems 1
+   */
+  assessments: AssessmentResult[];
+  pass_mark: number;
+}
+export interface AssessmentResult {
+  /**
+   * One-based, or null for the whole TaskVersion.
+   */
+  step: number | null;
+  weight?: number;
+  required?: boolean;
+  stop_on_failure?: boolean;
+  status?: "completed" | "budget_reached" | "skipped";
+  grade: GradeResult | null;
+}
+/**
+ * The grading service's answer to a grade request.
+ */
+export interface GradeResult {
+  assessments?: AssessmentResult[];
+  stopped_at?: number | null;
+  passed: boolean;
+  /**
+   * One for each check, in the order of the request.
+   */
+  checks: CheckResult[];
+  score: number;
+  pass_mark: number;
+  parts: ScorePart[];
+  scoring: Scoring;
+  test_runs: TestRun[];
+  rubric_result?: RubricResult | null;
+}
+/**
+ * What one check found. It is shown to an Engineer, the expected value included, and never enters a container.
+ */
+export interface CheckResult {
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  /**
+   * The file or answer it looked at.
+   */
+  looked_at: string;
+  /**
+   * What it expected.
+   */
+  expected: string;
+  /**
+   * What it found, or null when there was nothing to look at.
+   */
+  found: string | null;
+  /**
+   * A check that could not run, such as one with a bad pattern, is an error in the check and not a failure of the agent.
+   */
+  outcome: "passed" | "failed" | "could_not_run";
+  /**
+   * Why, in plain words.
+   */
+  message: string;
+}
+export interface ScorePart {
+  name: string;
+  weight: number;
+  required: boolean;
+  earned: number;
+}
+export interface AllMustPass {
+  rule: "all_must_pass";
+}
+export interface Weighted {
+  rule: "weighted";
+  passMark: number;
+  rubricWeight: number;
+}
+export interface TestRun {
+  name: string;
+  exit_code: number | null;
+  output: string;
+  passed: number;
+  failed: number;
+}
+export interface RubricResult {
+  marks: JudgeMark[];
+  score: number;
+  pass_mark: number;
+  passed: boolean;
+  required_met: boolean;
+}
+export interface JudgeMark {
+  id: string;
+  met: boolean;
+  reason: string;
+  quote: string;
+  weight: number;
+  required: boolean;
+}
 /**
  * A task version's checks, and what a trial left behind for them to look at.
  */
@@ -542,7 +688,7 @@ export interface GradeRequest {
   files: OutputFile[];
   starting_files?: StartingFile[];
   test_runs?: TestRun[];
-  scoring?: Scoring;
+  scoring?: Scoring1;
   rubric_result?: RubricResult | null;
 }
 /**
@@ -670,87 +816,6 @@ export interface OutputFile {
    * The file's text, or null when it is not UTF-8 text or is too large to carry.
    */
   content: string | null;
-}
-export interface TestRun {
-  name: string;
-  exit_code: number | null;
-  output: string;
-  passed: number;
-  failed: number;
-}
-export interface AllMustPass {
-  rule: "all_must_pass";
-}
-export interface Weighted {
-  rule: "weighted";
-  passMark: number;
-  rubricWeight: number;
-}
-export interface RubricResult {
-  marks: JudgeMark[];
-  score: number;
-  pass_mark: number;
-  passed: boolean;
-  required_met: boolean;
-}
-export interface JudgeMark {
-  id: string;
-  met: boolean;
-  reason: string;
-  quote: string;
-  weight: number;
-  required: boolean;
-}
-/**
- * The grading service's answer to a grade request.
- */
-export interface GradeResult {
-  passed: boolean;
-  /**
-   * One for each check, in the order of the request.
-   */
-  checks: CheckResult[];
-  score: number;
-  pass_mark: number;
-  parts: ScorePart[];
-  scoring: Scoring1;
-  test_runs: TestRun[];
-  rubric_result?: RubricResult | null;
-}
-/**
- * What one check found. It is shown to an Engineer, the expected value included, and never enters a container.
- */
-export interface CheckResult {
-  /**
-   * What an author calls the check.
-   */
-  name: string;
-  /**
-   * The file or answer it looked at.
-   */
-  looked_at: string;
-  /**
-   * What it expected.
-   */
-  expected: string;
-  /**
-   * What it found, or null when there was nothing to look at.
-   */
-  found: string | null;
-  /**
-   * A check that could not run, such as one with a bad pattern, is an error in the check and not a failure of the agent.
-   */
-  outcome: "passed" | "failed" | "could_not_run";
-  /**
-   * Why, in plain words.
-   */
-  message: string;
-}
-export interface ScorePart {
-  name: string;
-  weight: number;
-  required: boolean;
-  earned: number;
 }
 /**
  * The trial results of an experiment, for the grading service to compare each planned pair.
@@ -1642,6 +1707,24 @@ export interface TrialOutput {
    */
   removed_files: WorkspacePath[];
   memory_files?: StartingFile[] | null;
+  steps?: StepOutput[];
+}
+export interface StepOutput {
+  position: number;
+  status: "completed" | "budget_reached" | "interrupted";
+  starting_files: StartingFile[];
+  /**
+   * The agent's last message, or null when it gave none.
+   */
+  final_answer: string | null;
+  /**
+   * Files in the workspace that are new or differ from the starting files.
+   */
+  changed_files: OutputFile[];
+  /**
+   * Starting files that are gone.
+   */
+  removed_files: WorkspacePath[];
 }
 /**
  * Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
@@ -1678,6 +1761,8 @@ export interface HarnessManifest {
   image: string;
 }
 export interface JudgeRequest {
+  scope?: "step" | "task";
+  trajectory?: JudgeTurn[];
   question: string;
   reasoning: string;
   answer: string;
@@ -1691,6 +1776,16 @@ export interface JudgeRequest {
   model: string;
   gateway: string;
   token: string;
+}
+/**
+ * Only the prompts and evidence the judge can see, never another assessment.
+ */
+export interface JudgeTurn {
+  session: number;
+  prompt: string;
+  reply: string;
+  files: StartingFile[];
+  removed_files: WorkspacePath[];
 }
 export interface Criterion {
   id: string;
@@ -1837,6 +1932,12 @@ export declare function parseGradeRequest(value: unknown): GradeRequest;
 export declare function isOutputFile(value: unknown): value is OutputFile;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseOutputFile(value: unknown): OutputFile;
+export declare function isAggregateRequest(value: unknown): value is AggregateRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseAggregateRequest(value: unknown): AggregateRequest;
+export declare function isAssessmentResult(value: unknown): value is AssessmentResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseAssessmentResult(value: unknown): AssessmentResult;
 export declare function isGradeResult(value: unknown): value is GradeResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGradeResult(value: unknown): GradeResult;
@@ -2056,6 +2157,9 @@ export declare function parseJudgeMark(value: unknown): JudgeMark;
 export declare function isRubricResult(value: unknown): value is RubricResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseRubricResult(value: unknown): RubricResult;
+export declare function isJudgeTurn(value: unknown): value is JudgeTurn;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeTurn(value: unknown): JudgeTurn;
 export declare function isJudgeRequest(value: unknown): value is JudgeRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseJudgeRequest(value: unknown): JudgeRequest;
@@ -2089,3 +2193,21 @@ export declare function parseRunMeasures(value: unknown): RunMeasures;
 export declare function isRunFiguresResult(value: unknown): value is RunFiguresResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseRunFiguresResult(value: unknown): RunFiguresResult;
+export declare function isTaskStepInput(value: unknown): value is TaskStepInput;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepInput(value: unknown): TaskStepInput;
+export declare function isStepDecision(value: unknown): value is StepDecision;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStepDecision(value: unknown): StepDecision;
+export declare function isStepOutput(value: unknown): value is StepOutput;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStepOutput(value: unknown): StepOutput;
+export declare function isTaskStepStarted(value: unknown): value is TaskStepStarted;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepStarted(value: unknown): TaskStepStarted;
+export declare function isTaskStepEnded(value: unknown): value is TaskStepEnded;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepEnded(value: unknown): TaskStepEnded;
+export declare function isTaskStepSkipped(value: unknown): value is TaskStepSkipped;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepSkipped(value: unknown): TaskStepSkipped;

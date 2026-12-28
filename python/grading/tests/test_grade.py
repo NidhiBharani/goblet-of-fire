@@ -481,3 +481,146 @@ def test_unit_run(code: int | None, outcome: str) -> None:
     grade_result = TestClient(app).post("/grade", json=request).json()
     assert grade_result["checks"][0]["outcome"] == outcome
     assert grade_result["test_runs"] == request["test_runs"]
+
+
+def test_one_trial_combines_two_steps_and_a_task_rubric() -> None:
+    client = TestClient(app)
+    first = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+    ).json()
+    second = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "wrong"}
+    ).json()
+    task = client.post(
+        "/grade",
+        json={
+            "checks": [],
+            "files": [],
+            "final_answer": "wrong",
+            "rubric_result": {
+                "marks": [],
+                "score": 50,
+                "pass_mark": 50,
+                "passed": True,
+                "required_met": True,
+            },
+        },
+    ).json()
+    # 2 full points, none for the second step, half a point for the task.
+    body = {
+        "assessments": [
+            {"step": 1, "weight": 2, "grade": first},
+            {"step": 2, "grade": second},
+            {"step": None, "grade": task},
+        ],
+        "pass_mark": 62.5,
+    }
+    response = client.post("/aggregate", json=body)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["passed"]
+    assert result["score"] == result["pass_mark"] == 62.5
+    assert [part["earned"] for part in result["parts"]] == [2, 0, 0.5]
+    assert [row["grade"]["score"] for row in result["assessments"]] == [100, 0, 50]
+    assert result["assessments"][2]["grade"]["rubric_result"]["passed"]
+
+
+@pytest.mark.parametrize(
+    ("change", "stop"),
+    [({"required": True}, None), ({"stop_on_failure": True}, 2), ({"status": "budget_reached"}, 2)],
+)
+def test_a_high_score_cannot_override_a_required_failure_stop_or_budget(
+    change: dict[str, object], stop: int | None
+) -> None:
+    client = TestClient(app)
+    right = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+    ).json()
+    wrong = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "wrong"}
+    ).json()
+    last = {"step": 3, "grade": None, "status": "skipped"} if stop else {"step": 3, "grade": right}
+    response = client.post(
+        "/aggregate",
+        json={
+            "assessments": [
+                {"step": 1, "weight": 8, "grade": right},
+                {"step": 2, "grade": wrong, **change},
+                last,
+            ],
+            "pass_mark": 80,
+        },
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["score"] == (80 if stop else 90)
+    assert not result["passed"]
+    assert result["stopped_at"] == stop
+
+
+def test_aggregate_refuses_a_missing_assessment_without_a_stop() -> None:
+    client = TestClient(app)
+    first = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+    ).json()
+    response = client.post(
+        "/aggregate",
+        json={
+            "assessments": [
+                {"step": 1, "grade": first},
+                {"step": 2, "grade": None, "status": "skipped"},
+            ],
+            "pass_mark": 50,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_a_single_step_preserves_its_own_pass_rule() -> None:
+    client = TestClient(app)
+    grade = client.post(
+        "/grade",
+        json={
+            "checks": [{**ANSWER_EQUALS, "weight": 4}, ANSWER_CONTAINS],
+            "files": [],
+            "final_answer": "$1,116.00",
+            "scoring": {"rule": "weighted", "passMark": 80, "rubricWeight": 0},
+        },
+    ).json()
+    result = client.post(
+        "/aggregate", json={"assessments": [{"step": 1, "grade": grade}], "pass_mark": 100}
+    ).json()
+    assert result["score"] == result["pass_mark"] == 80
+    assert result["passed"]
+
+
+@pytest.mark.parametrize("required", ["criterion", "check"])
+def test_other_steps_cannot_compensate_for_a_required_check_or_criterion(required: str) -> None:
+    client = TestClient(app)
+    right = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+    ).json()
+    wrong = client.post(
+        "/grade",
+        json={
+            "checks": [{**ANSWER_EQUALS, "required": required == "check"}],
+            "files": [],
+            "final_answer": "wrong",
+            "rubric_result": {
+                "marks": [],
+                "score": 0,
+                "pass_mark": 80,
+                "passed": False,
+                "required_met": required != "criterion",
+            },
+        },
+    ).json()
+    result = client.post(
+        "/aggregate",
+        json={
+            "assessments": [{"step": 1, "grade": right}, {"step": 2, "grade": wrong}],
+            "pass_mark": 50,
+        },
+    ).json()
+    assert result["score"] == 50
+    assert not result["passed"]
