@@ -1,29 +1,30 @@
 import { expect, test, type Page } from '@playwright/test';
+import { startExperiment } from '../start-experiment.js';
 import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
 
-/** Four real trials each. */
+/** Each run uses real trials. */
 test.setTimeout(180_000);
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
 
-/** Signs in, makes a draft that compares a config with the House config, and saves it. */
-async function saveDraft(
-  page: Page,
-  draft: {
-    compared: string;
-    agent: string;
-    tasks: string[];
-    trials: number;
-    cap?: number;
-    name?: string;
-  },
-): Promise<void> {
+interface RunDraft {
+  name: string;
+  compared: string;
+  agent: string;
+  tasks: string[];
+  trials: number;
+  cap?: number;
+}
+
+async function saveDraft(page: Page, draft: RunDraft) {
   const { compared, agent, tasks: names, trials } = draft;
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill(draft.name ?? compared);
+  await page
+    .getByLabel('Name')
+    .fill(draft.cap ? 'Plan for a spending cap' : 'Plan for ' + draft.name);
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 
@@ -48,6 +49,57 @@ async function saveDraft(
   await expect(page.getByRole('status')).toHaveText('Saved');
 }
 
+const capped: RunDraft = {
+  name: 'Second model',
+  compared: 'Second model',
+  agent: 'Shop assistant',
+  tasks: ['Recall 01, second model only'],
+  trials: 2,
+  cap: 10,
+};
+const retries: RunDraft = {
+  name: 'Rate limit and retries',
+  compared: 'Second build',
+  agent: 'Platform tester',
+  tasks: ['Rate limit', 'Provider outage'],
+  trials: 1,
+};
+const outage: RunDraft = {
+  name: 'Automatic recovery',
+  compared: 'Second build',
+  agent: 'Platform tester',
+  tasks: ['Provider outage'],
+  trials: 2,
+};
+const repeat: RunDraft = {
+  name: 'Original recall',
+  compared: 'Second model',
+  agent: 'Shop assistant',
+  tasks: ['Recall 01, second model only'],
+  trials: 1,
+};
+
+// Exercise each original form and its lock, dirty and saved states on its own.
+// A Run tab failure can then be retried without repeating the form.
+for (const draft of [capped, retries, outage, repeat]) {
+  test('the Plan tab saves the draft for ' + draft.name, async ({ page }) => {
+    await saveDraft(page, draft);
+  });
+}
+
+async function openDraft(page: Page, draft: RunDraft) {
+  await signIn(page, 'engineer');
+  await page.waitForURL(/\/projects\//);
+  const { address } = await startExperiment(page, draft.name, {
+    main: draft.tasks,
+    comparedName: draft.compared,
+    trialsPerTask: { main: draft.trials, other: 5 },
+    tokenCap: draft.cap ?? 1_000_000,
+    draft: true,
+  });
+  await page.goto(address);
+}
+
 /** The Run tab is read again until it says that the run is over. */
 async function waitUntilCompleted(page: Page, timeout = 150_000): Promise<void> {
   await expect(async () => {
@@ -63,13 +115,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   const navigation = page.getByRole('navigation', { name: 'Main' });
   const badge = (state: string) => page.getByRole('main').getByText(state, { exact: true }).first();
   const start = page.getByRole('button', { name: 'Lock plan and run' });
-  await saveDraft(page, {
-    compared: 'Second model',
-    agent: 'Shop assistant',
-    tasks: ['Recall 01, second model only'],
-    trials: 2,
-    cap: 10,
-  });
+  await openDraft(page, capped);
 
   // 2 configs x 1 task x 2 trials, and nothing takes them yet.
   compose('pause', 'orchestrator');
@@ -168,12 +214,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
 });
 
 test('the Run tab lists what happened in the run, the newest first', async ({ page }) => {
-  await saveDraft(page, {
-    compared: 'Second build',
-    agent: 'Platform tester',
-    tasks: ['Rate limit', 'Provider outage'],
-    trials: 1,
-  });
+  await openDraft(page, retries);
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
   const rows = region(page, 'Event log').getByRole('row');
   await expect(rows.last()).toContainText(/\d+ \w+ \d{4}, \d\d:\d\d\s*Started/);
@@ -203,12 +244,7 @@ test('the Run tab records the proxy pause and time away through automatic recove
   test.setTimeout(480_000);
   // Four trials with four faults each pass the browser platform's threshold of ten.
   // The canned model still answers the recovery probe.
-  await saveDraft(page, {
-    compared: 'Second build',
-    agent: 'Platform tester',
-    tasks: ['Provider outage'],
-    trials: 2,
-  });
+  await openDraft(page, outage);
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
   await expect(page).toHaveURL(/\/run$/);
   await waitUntilCompleted(page, 420_000);
@@ -224,13 +260,7 @@ test('the Run tab records the proxy pause and time away through automatic recove
 test('a repeat previews its versions, requires acceptance and links both experiments', async ({
   page,
 }) => {
-  await saveDraft(page, {
-    name: 'Original recall',
-    compared: 'Second model',
-    agent: 'Shop assistant',
-    tasks: ['Recall 01, second model only'],
-    trials: 1,
-  });
+  await openDraft(page, repeat);
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
   await expect(page).toHaveURL(/\/run$/);
   await waitUntilCompleted(page);

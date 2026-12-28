@@ -16,7 +16,7 @@ function hasId(answer: unknown): answer is { id: string } {
   return typeof answer === 'object' && answer !== null && 'id' in answer;
 }
 
-/** Plans an experiment of the House config and the Second model through the API, and starts it. */
+/** Plans an experiment through the API. The default pair is House config and Second model. */
 export async function startExperiment(
   page: Page,
   name: string,
@@ -25,6 +25,8 @@ export async function startExperiment(
     other = [],
     draft = false,
     secondBuild = false,
+    comparedName,
+    tokenCap = 1_000_000,
     scripts = false,
     baselinePrice,
     addresses = [],
@@ -34,6 +36,8 @@ export async function startExperiment(
     other?: string[];
     draft?: boolean;
     secondBuild?: boolean;
+    comparedName?: string;
+    tokenCap?: number;
     scripts?: boolean;
     baselinePrice?: { inputUsdPerMillion: number; outputUsdPerMillion: number };
     addresses?: string[];
@@ -61,9 +65,9 @@ export async function startExperiment(
   const tasks = await find('tasks', [...main, ...other]);
   const [baselineId = '', comparedId = ''] = [
     ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
-    ...(await find('configs', [scripts ? 'Script comparison' : 'Second model'])),
+    ...(await find('configs', [comparedName ?? (scripts ? 'Script comparison' : 'Second model')])),
   ].map(({ versionId }) => versionId);
-  const compared = [{ configVersionId: comparedId, label: 'Qwen' }];
+  const compared = [{ configVersionId: comparedId, label: comparedName ?? 'Qwen' }];
   if (secondBuild) {
     const [build] = await find('configs', ['Second build']);
     if (!build) throw new Error('Missing build');
@@ -96,7 +100,7 @@ export async function startExperiment(
         main: main.includes(name),
       })),
       trialsPerTask: { main: 5, other: 5 },
-      execution: { addresses, spendingCap: { unit: 'tokens', amount: 1_000_000 } },
+      execution: { addresses, spendingCap: { unit: 'tokens', amount: tokenCap } },
       ...(baselinePrice ? { prices } : {}),
       ...settings,
     },
