@@ -103,7 +103,7 @@ export class Chats {
       if (app) {
         const active = await tx.$queryRaw<unknown[]>`
           SELECT 1 FROM "ApiKey" WHERE id=${app.keyId}::uuid AND "deploymentId"=${deploymentId}::uuid
-          AND "revokedAt" IS NULL FOR SHARE`;
+          AND "revokedAt" IS NULL AND "legacyArchivedAt" IS NULL FOR SHARE`;
         if (!active.length) invalidKey();
       }
       await admitSpend(tx, projectId);

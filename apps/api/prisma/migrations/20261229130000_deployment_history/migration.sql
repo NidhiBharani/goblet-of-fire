@@ -25,33 +25,61 @@ LANGUAGE sql STABLE AS $$
   JOIN "ConfigVersion" v ON v.id=h."configVersionId"
   WHERE k='config' AND v."configId"=item AND h."legacyLiveConfigId" IS NULL
 $$;
--- Freeze only published mappings. A missing entry previously meant no
--- profile in Chat, even if the agent later acquired a profile. Never look up
--- today's agent or infer a choice from a different publication.
+-- The old server used the latest profile when the saved mapping lacked an
+-- entry, including on versions predating profile settings. Only a recorded
+-- conversation can establish what that fallback actually served.
 CREATE TABLE IF NOT EXISTS "LegacyDeploymentProfile" (
   "deploymentId" uuid NOT NULL REFERENCES "Deployment"(id),
   "configVersionId" uuid NOT NULL REFERENCES "ConfigVersion"(id),
   "profileVersionId" uuid REFERENCES "BehaviourProfileVersion"(id),
   PRIMARY KEY ("deploymentId","configVersionId")
 );
+WITH published AS (
+  SELECT DISTINCT d.id AS deployment, d."projectId", d."legacyAgentId", v.id AS version, v.settings
+  FROM "DeploymentChange" h
+  JOIN "Deployment" d ON d.id=h."deploymentId"
+  JOIN "ConfigVersion" v ON v.id=h."configVersionId"
+  JOIN "Config" c ON c.id=v."configId" AND c."projectId"=d."projectId"
+  WHERE h."legacyLiveConfigId" IS NOT NULL
+    AND coalesce(v.settings #>> '{profiles,mode}','each_agents_own') IN ('each_agents_own','named')
+), mapped AS (
+  -- Named publications also prove prior use on this exact harness build.
+  SELECT deployment, version, "projectId", settings #> '{profiles,profileVersionId}' AS choice
+  FROM published WHERE settings #>> '{profiles,mode}'='named'
+  UNION ALL
+  SELECT deployment, version, "projectId", entry->'profileVersionId' AS choice
+  FROM published p
+  CROSS JOIN LATERAL jsonb_array_elements(p.settings #> '{profiles,versions}') entry
+  WHERE entry->>'agentId'=p."legacyAgentId"::text
+), choices AS (
+  SELECT * FROM mapped
+  UNION ALL
+  -- Chat and API shared the same publication. Keep JSON null distinct from
+  -- a missing field, and do not use evidence from a different agent or version.
+  SELECT p.deployment, p.version, p."projectId", c.config::jsonb->'profileVersionId'
+  FROM published p JOIN "Chat" c ON c."projectId"=p."projectId"
+    AND c."agentId"=p."legacyAgentId" AND c."configVersionId"=p.version
+  WHERE NOT EXISTS (SELECT FROM mapped m WHERE m.deployment=p.deployment AND m.version=p.version)
+)
 INSERT INTO "LegacyDeploymentProfile" ("deploymentId","configVersionId","profileVersionId")
-SELECT d.id,v.id,min(pv.id::text)::uuid
-FROM "DeploymentChange" h
-JOIN "Deployment" d ON d.id=h."deploymentId"
-JOIN "ConfigVersion" v ON v.id=h."configVersionId"
-JOIN "Config" c ON c.id=v."configId" AND c."projectId"=d."projectId"
-LEFT JOIN LATERAL jsonb_array_elements(v.settings #> '{profiles,versions}') choice
-  ON (choice->>'agentId')::uuid=d."legacyAgentId"
-LEFT JOIN "BehaviourProfileVersion" pv ON pv.id=(choice->>'profileVersionId')::uuid
-LEFT JOIN "BehaviourProfile" p ON p.id=pv."profileId" AND p."projectId"=d."projectId"
-WHERE h."legacyLiveConfigId" IS NOT NULL AND v.settings #>> '{profiles,mode}'='each_agents_own'
-GROUP BY d.id,v.id
-HAVING count(DISTINCT pv.id)<=1 AND count(choice)=count(p.id)
+SELECT deployment, version, min(pv.id::text)::uuid
+FROM choices x
+LEFT JOIN "BehaviourProfileVersion" pv ON pv.id::text=x.choice #>> '{}'
+LEFT JOIN "BehaviourProfile" p ON p.id=pv."profileId" AND p."projectId"=x."projectId"
+GROUP BY deployment, version
+HAVING count(DISTINCT choice)=1 AND count(choice)=count(*)
+   AND bool_and(choice='null'::jsonb OR p.id IS NOT NULL)
 ON CONFLICT DO NOTHING;
 
 -- Disabling is safe to retry. Do not switch or enable a deployment on upgrade.
 UPDATE "Deployment" d SET enabled=false FROM "ConfigVersion" v
-WHERE d."configVersionId"=v.id AND v.settings #>> '{profiles,mode}'='each_agents_own'
+WHERE d."configVersionId"=v.id AND coalesce(v.settings #>> '{profiles,mode}','each_agents_own')='each_agents_own'
 AND NOT EXISTS (SELECT FROM "LegacyDeploymentProfile" p
                 WHERE p."deploymentId"=d.id AND p."configVersionId"=v.id);
+
+-- Archiving used to block authentication independently of key revocation.
+-- Keep that restriction on these keys even if an operator enables the deployment.
+ALTER TABLE "ApiKey" ADD COLUMN IF NOT EXISTS "legacyArchivedAt" timestamptz(3);
+UPDATE "ApiKey" k SET "legacyArchivedAt"=a."archivedAt" FROM "Agent" a
+WHERE k."agentId"=a.id AND a."archivedAt" IS NOT NULL AND k."legacyArchivedAt" IS NULL;
 COMMIT;

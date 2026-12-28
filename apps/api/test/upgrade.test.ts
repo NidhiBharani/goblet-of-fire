@@ -29,6 +29,7 @@ const otherProject = {
 const anyId: unknown = expect.any(String);
 
 const keys = {
+  ARCHIVED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   ACTIVE_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   REVOKED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   UNPUBLISHED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
@@ -549,6 +550,100 @@ test('deployment history pins the old profile per publication and never assigns 
 const oldPlan = project + '/experiments/00000000-0000-7000-8000-00000000013';
 const mappedConfig = '00000000-0000-7000-8000-000000000093';
 const firstProfile = '00000000-0000-7000-8000-000000000091';
+
+test('an unmapped publication needs one recorded profile choice, including an explicit No profile', async () => {
+  const rows = (await deployments()).filter((d) => d.channel === 'chat');
+  const bySlug = (slug: string) => {
+    const row = rows.find((d) => d.slug === slug);
+    if (!row) throw new Error('Missing deployment ' + slug);
+    return row;
+  };
+  for (const slug of ['recorded', 'before-profiles']) {
+    const d = bySlug(slug);
+    expect(d).toMatchObject({ enabled: true, profileVersionId: firstProfile });
+    const started = await admin.call('POST', project + '/chats', { deploymentId: d.id });
+    expect(started.body).toMatchObject({
+      config: { settings: { profiles: { mode: 'named', profileVersionId: firstProfile } } },
+    });
+  }
+  expect(bySlug('explicit-null')).toMatchObject({
+    enabled: true,
+    profileVersionId: null,
+    changes: [{ unresolved: false }],
+  });
+  for (const slug of ['conflicting', 'unrecorded']) {
+    const d = bySlug(slug);
+    expect(d).toMatchObject({ enabled: false, changes: [{ unresolved: true }] });
+    expect(
+      await admin.call('PUT', project + '/deployments/' + d.id, {
+        enabled: true,
+        confirmed: true,
+      }),
+    ).toMatchObject({ status: 409, body: { code: 'profile_choice_required' } });
+  }
+  // The previous File analyst version predated profile settings and had no recorded chat.
+  expect(bySlug('file-analyst').changes).toMatchObject([
+    { unresolved: false },
+    { unresolved: true },
+  ]);
+});
+
+test('an old profile shared across harnesses runs only in its compatible frozen publications', async () => {
+  const chat = (await deployments()).find(
+    (d) => d.channel === 'chat' && d.slug === 'shared-analyst',
+  );
+  if (!chat) throw new Error('Missing deployment');
+  const named = '00000000-0000-7000-8000-000000000151';
+  const profileVersionId = '00000000-0000-7000-8000-000000000150';
+  const start = () => admin.call('POST', project + '/chats', { deploymentId: chat.id });
+  const choice = { mode: 'named', profileVersionId };
+  expect(await start()).toMatchObject({
+    status: 201,
+    body: { config: { settings: { profiles: choice } } },
+  });
+  const restore = (index: number) =>
+    admin.call('PUT', project + '/deployments/' + chat.id, {
+      restoreChangeId: z.array(z.object({ id: z.int() })).parse(chat.changes)[index]?.id,
+      confirmed: true,
+    });
+  const refusal = z.object({ status: z.literal(400), body: z.object({ message: z.string() }) });
+  expect(refusal.parse(await restore(1)).body.message).toMatch(/seed memory/i);
+  expect(await restore(2)).toMatchObject({ status: 200, body: { configVersionId: named } });
+  const create = await admin.call('POST', project + '/deployments', {
+    channel: 'chat',
+    name: 'Different use',
+    configVersionId: named,
+    enabled: true,
+    confirmed: true,
+  });
+  expect(refusal.parse(create).body.message).toMatch(/no single harness/i);
+});
+
+test('archived keys cannot recover their files on either address, while ordinary pauses preserve access', async () => {
+  const rows = (await deployments()).filter((d) => d.channel === 'api');
+  const retired = rows.find((d) => d.slug === 'retired-analyst');
+  const active = rows.find((d) => d.slug === 'file-analyst');
+  if (!retired || !active) throw new Error('Missing API deployment');
+  const file = (path: string, key: string) =>
+    fetch(origin + '/api/v1/' + path + '/sessions/existing/files/amount.txt', {
+      headers: { authorization: 'Bearer ' + key },
+    });
+  for (const address of ['agents/retired-analyst', 'deployments/' + retired.id])
+    expect((await file(address, keys.ARCHIVED_KEY_HASH)).status).toBe(401);
+  const controls = project + '/deployments/';
+  expect((await admin.call('GET', controls + retired.id + '/api-keys')).body).toMatchObject([
+    {
+      revokedAt: null,
+      legacyArchivedAt: '2026-12-21T08:00:00.000Z',
+    },
+  ]);
+  const enable = (id: string, enabled: boolean) =>
+    admin.call('PUT', controls + id, { enabled, confirmed: true });
+  expect((await enable(retired.id, true)).status).toBe(200);
+  expect((await file('deployments/' + retired.id, keys.ARCHIVED_KEY_HASH)).status).toBe(401);
+  expect((await enable(active.id, false)).status).toBe(200);
+  expect(await (await file('deployments/' + active.id, keys.ACTIVE_KEY_HASH)).text()).toBe('USD');
+});
 
 test('a repeat keeps different recorded profiles of one config and leaves its source untouched', async () => {
   const address = oldPlan + '1';

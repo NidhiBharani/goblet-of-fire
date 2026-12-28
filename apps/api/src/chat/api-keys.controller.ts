@@ -18,6 +18,7 @@ const keyFields = {
   details: true,
   createdAt: true,
   revokedAt: true,
+  legacyArchivedAt: true,
 } as const;
 const keySchema = z.strictObject({
   name: typedText.pipe(z.string().min(1).max(150)),
