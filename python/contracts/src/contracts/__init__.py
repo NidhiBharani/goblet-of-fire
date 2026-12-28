@@ -1456,10 +1456,27 @@ class RubricResult(Contract):
     required_met: bool
 
 
+class JudgeTurn(Contract):
+    """
+    Only the prompts and evidence the judge can see, never another assessment.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    session: Annotated[int, Field(ge=1)]
+    prompt: str
+    reply: str
+    files: list[StartingFile]
+    removed_files: list[WorkspacePath]
+
+
 class JudgeRequest(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
+    scope: Literal["step", "task"] = "step"
+    trajectory: Annotated[list[JudgeTurn], Field(validate_default=True)] = []
     question: Annotated[str, Field(min_length=1)]
     reasoning: str
     answer: str

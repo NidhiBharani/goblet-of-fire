@@ -1761,6 +1761,8 @@ export interface HarnessManifest {
   image: string;
 }
 export interface JudgeRequest {
+  scope?: "step" | "task";
+  trajectory?: JudgeTurn[];
   question: string;
   reasoning: string;
   answer: string;
@@ -1774,6 +1776,16 @@ export interface JudgeRequest {
   model: string;
   gateway: string;
   token: string;
+}
+/**
+ * Only the prompts and evidence the judge can see, never another assessment.
+ */
+export interface JudgeTurn {
+  session: number;
+  prompt: string;
+  reply: string;
+  files: StartingFile[];
+  removed_files: WorkspacePath[];
 }
 export interface Criterion {
   id: string;
@@ -2145,6 +2157,9 @@ export declare function parseJudgeMark(value: unknown): JudgeMark;
 export declare function isRubricResult(value: unknown): value is RubricResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseRubricResult(value: unknown): RubricResult;
+export declare function isJudgeTurn(value: unknown): value is JudgeTurn;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeTurn(value: unknown): JudgeTurn;
 export declare function isJudgeRequest(value: unknown): value is JudgeRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseJudgeRequest(value: unknown): JudgeRequest;

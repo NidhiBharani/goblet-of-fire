@@ -272,8 +272,19 @@ def aggregate(request: AggregateRequest) -> GradeResult:
         ),
         None,
     )
+    if len(rows) == 1 and grades:
+        # No second assessment to combine. The author's own rule and pass mark apply.
+        return grades[0].model_copy(
+            update={
+                "assessments": rows,
+                "stopped_at": stop,
+                "passed": grades[0].passed and not stop,
+            }
+        )
     passed = (
         score >= request.pass_mark
+        and all(p.earned or not p.required for g in grades for p in g.parts)
+        and all(g.rubric_result is None or g.rubric_result.required_met for g in grades)
         and stop is None
         and all(row.grade and (row.grade.passed or not row.required) for row in rows)
         and all(c.outcome != "could_not_run" for g in grades for c in g.checks)
