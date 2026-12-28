@@ -2016,17 +2016,15 @@ test('archive is reversible for each item and a dependent trial protects its ver
 test('deleting an unused profile removes every version and an author cannot delete it', async () => {
   const root = '/api/projects/' + engineersProject.id;
   const input = { instructions: 'Explain', reason: 'Cleanup coverage' };
-  const { id } = z
-    .object({ id: z.guid() })
-    .parse(
-      (
-        await engineer.call('POST', root + '/profiles', {
-          ...input,
-          name: 'Temporary profile',
-          harnessName: 'hermes',
-        })
-      ).body,
-    );
+  const { id } = z.object({ id: z.guid() }).parse(
+    (
+      await engineer.call('POST', root + '/profiles', {
+        ...input,
+        name: 'Temporary profile',
+        harnessName: 'hermes',
+      })
+    ).body,
+  );
   const path = root + '/profiles/' + id;
   expect(
     (await engineer.call('POST', path + '/versions', { ...input, instructions: 'Summarise' }))

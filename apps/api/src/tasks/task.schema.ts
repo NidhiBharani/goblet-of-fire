@@ -56,17 +56,14 @@ import { reviewModeSchema, labelSchema, consistencySchema } from '../reviews/lab
 export { reviewModeSchema };
 export const keySchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/);
 const nonempty = z.string().trim().min(1);
-export const newTaskSchema = z.strictObject({
+export const createTaskSchema = z.strictObject({
   key: keySchema,
   name: nonempty,
-  agentId: z.guid(),
+  taskSetId: z.guid(),
   tags: taskTagsSchema,
   reviewMode: reviewModeSchema.optional(),
 });
-export const editTaskSchema = newTaskSchema.omit({ key: true, agentId: true }).partial();
-export const createTaskSchema = newTaskSchema
-  .omit({ agentId: true })
-  .extend({ taskSetId: z.guid() });
+export const editTaskSchema = createTaskSchema.omit({ key: true, taskSetId: true }).partial();
 export const noteSchema = nonempty.regex(/^[^\r\n]+$/);
 export const saveSchema = z.strictObject({
   note: noteSchema,

@@ -488,6 +488,7 @@ authorTest(
     await expect(importing).toContainText('Replace my draft');
     await button('Cancel import').click();
     await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Decide a refund');
+    await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Practice');
     // A draft that was never a version is described by what it holds.
     await expect(page.getByRole('row', { name: /MIX-07/ })).toContainText('Final answer equals');
   },
