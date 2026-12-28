@@ -1,4 +1,5 @@
 import {
+  type ConfigVersionAnswer,
   modelConfigVersionSchema,
   harnessConfigVersionSchema,
   type ModelConfigVersion,
@@ -151,4 +152,27 @@ export function submitMatrix(
     answer: matrixAnswerSchema,
     limitMs: 65000,
   });
+}
+
+/** Prefer the source when it still matches. A private run may have been saved under new names. */
+export function savedPairOf(config: ConfigVersionAnswer, library: Library) {
+  if (!config.modelEntryVersionId || !config.harnessSettings) return;
+  const model = library.models.filter(
+    (v) =>
+      v.modelEntryVersionId === config.modelEntryVersionId &&
+      v.settings.temperature === config.settings.temperature &&
+      v.settings.thinkingEffort === config.settings.thinkingEffort &&
+      v.settings.maxOutputTokens === config.settings.maxOutputTokens,
+  );
+  const harness = library.harnesses.filter((v) => {
+    if (v.harnessBuildId !== config.harnessBuildId) return false;
+    const settings = { ...v.settings };
+    if (settings.skills === 'off') settings.skillVersionIds = [];
+    if (!['shared', 'on_from_seed'].includes(settings.memoryMode))
+      settings.seedMemoryVersionId = null;
+    return JSON.stringify(settings) === JSON.stringify(config.harnessSettings);
+  });
+  const m = model.find((v) => v.versionId === config.modelConfigVersionId) ?? model[0];
+  const h = harness.find((v) => v.versionId === config.harnessConfigVersionId) ?? harness[0];
+  if (m && h) return { modelConfigVersionId: m.versionId, harnessConfigVersionId: h.versionId };
 }

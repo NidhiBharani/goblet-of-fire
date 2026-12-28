@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { z } from 'zod';
-import PlanSelection from '../configs/PlanSelection.vue';
+import PlanFromRuns from './PlanFromRuns.vue';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import { showPercent, showPoints } from '../experiments/verdict-words';
@@ -64,12 +64,12 @@ const rates = computed(() => {
     </p>
     <template v-else>
       <p>This comparison was not planned. Only planned comparisons receive a verdict.</p>
-      <PlanSelection
-        v-if="pair.a.configVersion.versionId !== pair.b.configVersion.versionId"
+      <PlanFromRuns
+        v-if="pair.a.configVersion.contentHash !== pair.b.configVersion.contentHash"
         :project-id
         :versions="[pair.a.configVersion, pair.b.configVersion]"
       />
-      <p v-else>The same config version ran twice.</p>
+      <p v-else>Both runs used the same settings.</p>
     </template>
     <div class="columns even parts">
       <div class="stack">
