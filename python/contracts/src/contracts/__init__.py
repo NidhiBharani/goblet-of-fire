@@ -1709,27 +1709,6 @@ class GradeRequest(Contract):
     rubric_result: RubricResult | None = None
 
 
-class GradeResult(Contract):
-    """
-    The grading service's answer to a grade request.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    passed: bool
-    checks: list[CheckResult]
-    """
-    One for each check, in the order of the request.
-    """
-    score: float
-    pass_mark: float
-    parts: list[ScorePart]
-    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
-    test_runs: list[TestRun]
-    rubric_result: RubricResult | None = None
-
-
 class PlannedComparison(Contract):
     """
     One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.
@@ -2396,3 +2375,57 @@ class ComparisonResult(Contract):
     For each way of grouping, the config that depends most on the group.
     """
     method: ComparisonMethod
+
+
+class AggregateRequest(Contract):
+    """
+    TaskStep grades in order, then the optional whole TaskVersion grade.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assessments: Annotated[list[AssessmentResult], Field(min_length=1)]
+    pass_mark: Annotated[float, Field(gt=0.0, le=100.0)]
+
+
+class AssessmentResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    step: Annotated[int | None, Field(ge=1)]
+    """
+    One-based, or null for the whole TaskVersion.
+    """
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+    stop_on_failure: bool = False
+    status: Literal["completed", "budget_reached", "skipped"] = "completed"
+    grade: GradeResult | None
+
+
+class GradeResult(Contract):
+    """
+    The grading service's answer to a grade request.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assessments: Annotated[list[AssessmentResult], Field(validate_default=True)] = []
+    stopped_at: Annotated[int | None, Field(ge=1)] = None
+    passed: bool
+    checks: list[CheckResult]
+    """
+    One for each check, in the order of the request.
+    """
+    score: float
+    pass_mark: float
+    parts: list[ScorePart]
+    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
+    test_runs: list[TestRun]
+    rubric_result: RubricResult | None = None
+
+
+AggregateRequest.model_rebuild()
+AssessmentResult.model_rebuild()
