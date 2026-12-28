@@ -1,4 +1,6 @@
-import { detail } from '../profiles/versions.js';
+import { describeSkill } from '../profiles/skills.js';
+import { describeSeedMemory } from '../profiles/seed-memories.js';
+import { byCreation, detail } from '../profiles/versions.js';
 import { Body, Get, NotFoundException, Controller, Inject, Param, Post } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -27,6 +29,28 @@ import {
 @Controller('projects/:projectId')
 export class ComponentsController {
   constructor(@Inject(Database) private readonly db: Database) {}
+
+  @Get('skill-versions')
+  @Needs('config.view', projectInAddress)
+  async skills(@Param('projectId') projectId: string) {
+    const skills = await this.db.skill.findMany({
+      where: { projectId, archivedAt: null },
+      orderBy: byCreation,
+      include: { versions: { orderBy: { number: 'desc' } } },
+    });
+    return skills.flatMap((skill) => skill.versions.map((v) => describeSkill(skill, v)));
+  }
+
+  @Get('seed-memory-versions')
+  @Needs('config.view', projectInAddress)
+  async memories(@Param('projectId') projectId: string) {
+    const memories = await this.db.seedMemory.findMany({
+      where: { projectId, archivedAt: null },
+      orderBy: byCreation,
+      include: { versions: { orderBy: { number: 'desc' } } },
+    });
+    return memories.flatMap((seed) => seed.versions.map((v) => describeSeedMemory(seed, v)));
+  }
 
   @Post('model-configs')
   @Needs('config.edit', projectInAddress)
