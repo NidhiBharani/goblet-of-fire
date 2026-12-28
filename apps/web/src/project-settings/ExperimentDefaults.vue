@@ -6,33 +6,27 @@ import {
   type SetDefaults,
 } from '@goblet/api/experiment-options';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
-import { harnessBuildListSchema, settingNames } from '@goblet/api/config';
-import { modelSchema } from '@goblet/api/models';
+import { modelConfigVersionSchema, harnessConfigVersionSchema } from '@goblet/api/config';
 import { emptyPlan, planSchema, type Plan } from '@goblet/api/plan';
 import { reviewPlan } from '@goblet/api/plan-review';
 import { nameOfSetting, settingsReviewSchema } from '@goblet/api/plan-settings';
-import type { Options } from '@goblet/api/allowed-options';
 
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
-import { useCoverage } from '../configs/coverage';
-import { fields, compatible } from '../configs/options';
-import PairSupport from '../configs/PairSupport.vue';
-import SettingControl from '../configs/SettingControl.vue';
 import SettingsForm from '../experiments/SettingsForm.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
-import FormRow from '../ui/FormRow.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { harnessBuild, inWords } from '../ui/words';
+import { configVersionName, inWords } from '../ui/words';
 
 /** What a new experiment of the project starts with. The board's few come first, the rest is folded. */
 const props = defineProps<{ projectId: string }>();
-const path = () => '/projects/' + props.projectId + '/defaults';
+const root = () => '/projects/' + props.projectId;
+const path = () => root() + '/defaults';
 
 const { data: saved, failure: readFailure, retry, readAgain } = useAnswer(path, defaultsSchema);
 const {
@@ -41,24 +35,21 @@ const {
   retry: retryLimits,
 } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
 const {
-  data: builds,
-  failure: noBuilds,
-  retry: retryBuilds,
-} = useAnswer(() => '/harness-builds', harnessBuildListSchema);
+  data: harnesses,
+  failure: noHarnesses,
+  retry: retryHarnesses,
+} = useAnswer(() => root() + '/harness-config-versions', harnessConfigVersionSchema.array());
 const {
   data: models,
   failure: noModels,
   retry: retryModels,
-} = useAnswer(() => '/model-entries', modelSchema.array());
-const { data: coverage } = useCoverage(props.projectId);
+} = useAnswer(() => root() + '/model-config-versions', modelConfigVersionSchema.array());
 const { busy, failure, notice, run } = useAction();
 const refusal = computed(
-  () => readFailure.value ?? noLimits.value ?? noBuilds.value ?? noModels.value,
+  () => readFailure.value ?? noLimits.value ?? noHarnesses.value ?? noModels.value,
 );
-const folded = fields.filter((key) => key !== 'memoryMode');
 const draft = ref<SetDefaults>();
 const plan = ref<Plan>();
-const options = ref<Options>();
 watch(
   saved,
   (data) => {
@@ -83,17 +74,6 @@ const basis = computed(() => ({
   limits: limits.value ?? null,
 }));
 const review = computed(() => plan.value && reviewPlan(plan.value, basis.value));
-function support(next: Options | undefined) {
-  options.value = next;
-  const d = draft.value;
-  if (
-    next &&
-    d &&
-    (d.harnessBuildId !== saved.value?.harnessBuildId ||
-      d.modelEntryId !== saved.value.modelEntryId)
-  )
-    d.settings = compatible(next, d.settings);
-}
 function save() {
   return run(async () => {
     if (!draft.value || !plan.value) return;
@@ -102,11 +82,6 @@ function save() {
     const { reviewMode } = await callApi('GET', path(), { answer: defaultsSchema });
     const body = setDefaultsSchema.parse({
       ...draft.value,
-      ...(!draft.value.harnessBuildId &&
-      !draft.value.modelEntryId &&
-      draft.value.settings.profiles.mode === 'each_agents_own'
-        ? { settings: { ...draft.value.settings, profiles: { mode: 'none' } } }
-        : {}),
       execution,
       analysis,
       trialsPerTask,
@@ -117,21 +92,16 @@ function save() {
     return 'Experiment defaults saved.';
   });
 }
-/** Without both there is no config to set. */
-const config = computed(() =>
-  draft.value?.harnessBuildId && draft.value.modelEntryId ? options.value : undefined,
+const selectedModel = computed(() =>
+  models.value?.find((m) => m.versionId === draft.value?.modelConfigVersionId),
+);
+const selectedHarness = computed(() =>
+  harnesses.value?.find((h) => h.versionId === draft.value?.harnessConfigVersionId),
 );
 function problemName(field: string): string {
-  if (field === 'harnessBuildId') return 'Harness build';
-  if (field === 'modelEntryId') return 'Model';
   const setting = settingsReviewSchema.shape.settings.keyof().safeParse(field).data;
   return setting ? nameOfSetting(setting) : inWords(field);
 }
-/** A saved default that can no longer be chosen still has to be read. */
-const goneBuild = computed(() => {
-  const id = draft.value?.harnessBuildId;
-  return !!id && !!builds.value && !builds.value.some((b) => b.id === id);
-});
 /** The browser cannot point at a field that is folded away, so its group opens. */
 function unfold({ target }: Event) {
   const group = target instanceof Element ? target.closest('details') : null;
@@ -141,48 +111,52 @@ function unfold({ target }: Event) {
 
 <template>
   <AppCard title="Experiment defaults">
-    <ErrorNote v-if="refusal" :retry="[retry, retryLimits, retryBuilds, retryModels]">{{
+    <ErrorNote v-if="refusal" :retry="[retry, retryLimits, retryHarnesses, retryModels]">{{
       refusal
     }}</ErrorNote>
-    <LoadingState v-else-if="!saved || !limits || !builds || !models" />
+    <LoadingState v-else-if="!saved || !limits || !harnesses || !models" />
     <form
-      v-if="draft && plan && limits && review"
+      v-else-if="draft && plan && review"
       class="stack"
       @submit.prevent="save"
       @invalid.capture="unfold"
     >
       <div class="fields">
-        <FormField v-slot="{ field }" label="Harness build"
-          ><select v-bind="field" v-model="draft.harnessBuildId">
-            <option :value="null">None</option>
-            <option v-if="goneBuild" :value="draft.harnessBuildId" disabled>
-              Unavailable build
-            </option>
-            <option v-for="b in builds" :key="b.id" :value="b.id">{{ harnessBuild(b) }}</option>
-          </select></FormField
-        >
-        <FormField v-slot="{ field }" label="Model"
-          ><select v-bind="field" v-model="draft.modelEntryId">
+        <FormField v-slot="{ field }" label="Model config version">
+          <select v-bind="field" v-model="draft.modelConfigVersionId">
             <option :value="null">None</option>
             <option
-              v-for="m in models"
-              :key="m.id"
-              :disabled="m.state !== 'approved'"
-              :value="m.id"
+              v-if="draft.modelConfigVersionId && !selectedModel"
+              :value="draft.modelConfigVersionId"
+              disabled
             >
-              {{ m.state === 'approved' ? m.name : `${m.name} (${m.state})` }}
+              Unavailable model config
             </option>
-          </select></FormField
-        >
-        <FormField v-if="config" v-slot="{ field }" :label="settingNames.memoryMode">
-          <SettingControl
-            field="memoryMode"
-            :options="config"
-            :profiles="[]"
-            :settings="draft.settings"
-            :control="field"
-            @change="draft.settings = $event"
-          />
+            <option v-for="m in models" :key="m.versionId" :value="m.versionId">
+              {{ configVersionName(m) }}
+            </option>
+          </select>
+          <RouterLink v-if="!models.length" class="link" :to="root() + '/model-configs/new'"
+            >New model config</RouterLink
+          >
+        </FormField>
+        <FormField v-slot="{ field }" label="Harness config version">
+          <select v-bind="field" v-model="draft.harnessConfigVersionId">
+            <option :value="null">None</option>
+            <option
+              v-if="draft.harnessConfigVersionId && !selectedHarness"
+              :value="draft.harnessConfigVersionId"
+              disabled
+            >
+              Unavailable harness config
+            </option>
+            <option v-for="h in harnesses" :key="h.versionId" :value="h.versionId">
+              {{ configVersionName(h) }}
+            </option>
+          </select>
+          <RouterLink v-if="!harnesses.length" class="link" :to="root() + '/harness-configs/new'"
+            >New harness config</RouterLink
+          >
         </FormField>
         <FormField v-slot="{ field }" label="Trials per main task"
           ><input
@@ -203,31 +177,13 @@ function unfold({ target }: Event) {
             required
         /></FormField>
       </div>
-      <PairSupport
-        v-if="draft.harnessBuildId && draft.modelEntryId"
-        :pair="{ harnessBuildId: draft.harnessBuildId, modelEntryId: draft.modelEntryId }"
-        @loaded="support"
-      />
-      <p v-else class="muted">
-        With a harness build and a model, a new experiment also starts with a baseline.
+      <p class="muted">
+        New experiments use these saved versions as their baseline. Choose None for both to start
+        without a baseline.
       </p>
+      <AppNote v-if="selectedModel?.warning" tone="warn">{{ selectedModel.warning }}</AppNote>
+      <AppNote v-if="selectedHarness?.warning" tone="warn">{{ selectedHarness.warning }}</AppNote>
       <div class="rows">
-        <details v-if="config">
-          <summary>Config</summary>
-          <FormRow v-for="key in folded" :key="key" :label="settingNames[key]">
-            <div class="control">
-              <SettingControl
-                :field="key"
-                :options="config"
-                :profiles="coverage?.profiles ?? []"
-                :build-id="draft.harnessBuildId ?? undefined"
-                :settings="draft.settings"
-                :limit="limits.limits.tokensPerTrial"
-                @change="draft.settings = $event"
-              />
-            </div>
-          </FormRow>
-        </details>
         <SettingsForm v-model:plan="plan" defaults :configs="[]" :limits :basis :review />
       </div>
       <template v-if="saved">
@@ -254,10 +210,5 @@ function unfold({ target }: Event) {
 /* The groups of the settings form go on in the same list. */
 .rows > :deep(.rows) {
   padding: 0;
-}
-
-.control {
-  width: 260px;
-  max-width: 100%;
 }
 </style>
