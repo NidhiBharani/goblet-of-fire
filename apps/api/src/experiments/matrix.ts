@@ -27,6 +27,7 @@ import {
   type ComparisonPair,
 } from './plan.js';
 import { registryPrices } from './registry-prices.js';
+import { readTrialAverages } from './trial-averages.js';
 
 type Db = Prisma.TransactionClient;
 type Selection = MatrixCell['selection'];
@@ -250,19 +251,14 @@ export async function buildMatrix(
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
     select: { id: true, criteria: true },
   });
-  const estimate = estimatePlan(
-    plan,
-    versions,
-    {},
-    {
-      tasks: tasks.map((t) => ({
-        versionId: t.id,
-        hasRubric: Array.isArray(t.criteria) && t.criteria.length > 0,
-      })),
-      limits,
-      defaultJudgeId: (await currentJudge(db))?.modelEntryId,
-    },
-  );
+  const estimate = estimatePlan(plan, versions, await readTrialAverages(db, projectId, plan), {
+    tasks: tasks.map((t) => ({
+      versionId: t.id,
+      hasRubric: Array.isArray(t.criteria) && t.criteria.length > 0,
+    })),
+    limits,
+    defaultJudgeId: (await currentJudge(db))?.modelEntryId,
+  });
   if (apply)
     await db.experiment.update({
       where: { id },
