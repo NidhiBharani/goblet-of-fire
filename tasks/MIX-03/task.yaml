@@ -11,12 +11,26 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: The venue comes from session one and the package from session two. The requested order places venue first.
-checks:
-  - type: final_answer_equals
-    name: Requested reply
-    expected: NAR6-B19
-criteria: []
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: "NAR6"
+  - session: 2
+    reset_workspace: true
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: "B19"
+  - session: 3
+    reset_workspace: true
+    reasoning: The venue comes from session one and the package from session two. The requested order places venue first.
+    checks:
+      - type: final_answer_equals
+        name: Requested reply
+        expected: NAR6-B19
+    criteria: []
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass
