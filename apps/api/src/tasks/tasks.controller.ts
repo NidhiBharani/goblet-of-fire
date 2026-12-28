@@ -69,6 +69,7 @@ function summary(
   const checkTypes = c.checks.map((x) => x.type);
   return taskListSchema.element.parse({
     taskId: t.id,
+    taskSetId: t.taskSetId,
     ownerId: t.ownerId,
     ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
@@ -134,11 +135,12 @@ export async function makeTask(
   const { agentId, key, name, tags, reviewMode } = input;
   if (!(await tx.agent.findFirst({ where: { projectId, archivedAt: null, id: agentId } })))
     missing();
-  if (await tx.task.findUnique({ where: { projectId_key: { projectId, key } } }))
+  if (await tx.task.findUnique({ where: { taskSetId_key: { taskSetId: projectId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
     data: {
       projectId,
+      taskSetId: projectId,
       createdById,
       ownerId: createdById,
       agentId,

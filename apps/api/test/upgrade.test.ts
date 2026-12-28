@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
+import { taskListSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
 import { readFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,16 +40,18 @@ beforeAll(async () => {
   platform = await Platform.start({}, (url) => {
     prepare(url, LAST, 'milestone-1.sql');
     prepare(url, '20261227400000_runs', 'milestone-2.sql');
-    prepare(url, '20261228110200_deleted_spend', 'milestone-8-live.sql');
-    const deploymentMigration = '20261229030000_deployments';
-    prepare(url, deploymentMigration);
-    runPrisma(
-      url,
-      'db',
-      'execute',
-      '--file',
-      resolve(import.meta.dirname, '../prisma/migrations', deploymentMigration, 'migration.sql'),
-    );
+    prepare(url, '20261228110200_deleted_spend', 'task-ownership.sql', 'milestone-8-live.sql');
+    // Retry each conversion before deploying later migrations.
+    for (const migration of ['20261229010000_task_ownership', '20261229030000_deployments']) {
+      prepare(url, migration);
+      runPrisma(
+        url,
+        'db',
+        'execute',
+        '--file',
+        resolve(import.meta.dirname, '../prisma/migrations', migration, 'migration.sql'),
+      );
+    }
   });
   const started = await platform.startApi();
   ({ app, origin } = started);
@@ -318,4 +321,75 @@ test('a failed trial from before failure labels gets one rule label', async () =
       labels: [{ source: 'rule', category: 'harness_crash' }],
     });
   }
+});
+
+test('overlapping task sets get independent tasks in place while a publication keeps its approval', async () => {
+  const project = '00000000-0000-7000-8000-000000000901';
+  const shared = '00000000-0000-7000-8000-000000000902';
+  const first = '00000000-0000-7000-8000-000000000903';
+  const other = '00000000-0000-7000-8000-000000000904';
+  const published = '00000000-0000-7000-8000-000000000905';
+  const read = async (path: string) =>
+    (await admin.call('GET', '/api/projects/' + project + '/' + path)).body;
+  const tasks = taskListSchema.parse(await read('tasks'));
+  expect(tasks).toHaveLength(4);
+  const draftSet = '00000000-0000-7000-8000-000000000907';
+  const draftCopy = tasks.find((t) => t.taskSetId === draftSet);
+  expect(draftCopy).toMatchObject({ key: 'first', versionId: '', hasMyDraft: true });
+  expect(await read('tasks/' + String(draftCopy?.taskId) + '/draft')).toMatchObject({
+    basedOnVersionId: null,
+    content: { reasoning: 'First draft' },
+  });
+  const copy = tasks.find((t) => t.key === 'shared' && t.taskId !== shared);
+  expect(copy).toMatchObject({ taskSetId: other, state: 'draft', hasMyDraft: false });
+  expect(copy?.versionId).not.toBe(published);
+  expect(await read('task-sets')).toMatchObject([
+    { id: other, taskIds: [first, copy?.taskId] },
+    { id: project, taskIds: [shared] },
+    { id: draftSet, taskIds: [draftCopy?.taskId] },
+  ]);
+  expect(await read('task-sets/' + other + '/versions')).toMatchObject([
+    { number: 1, taskVersionIds: [published] },
+  ]);
+  expect(await read('task-versions/' + published)).toMatchObject({
+    taskId: shared,
+    taskSetId: project,
+    review: { label: 'Approved' },
+    hasMyDraft: true,
+  });
+  expect(await read('tasks/' + shared + '/draft')).toMatchObject({
+    basedOnVersionId: published,
+    content: { reasoning: 'Private notes' },
+  });
+  expect(await read('tasks/' + String(copy?.taskId) + '/versions')).toMatchObject([
+    {
+      ownerId: '01a2b457-dbed-70ef-a79e-3ff90bc78c11',
+      contentHash: '9e526c6077441f9a6c1e26ced16b9357f488613a25316c79b0e1c66b2facf579',
+      startingFiles: [{ path: 'orders.csv', content: 'order,amount\n2201,12\n2202,9\n2203,21\n' }],
+      checks: [{ name: 'Total stated' }],
+      runs: [],
+    },
+  ]);
+});
+
+test('an unassigned private draft stays archived and restores at the end of Project tasks', async () => {
+  const project = '00000000-0000-7000-8000-000000000901';
+  const orphan = '00000000-0000-7000-8000-000000000906';
+  const base = '/api/projects/' + project;
+  const read = async (path: string) => (await admin.call('GET', base + path)).body;
+  expect(await read('/items?show=archived')).toMatchObject([{ id: orphan, kind: 'task' }]);
+  expect((await admin.call('POST', base + '/items/task/' + orphan + '/restore')).status).toBe(201);
+  expect(await read('/task-sets')).toContainEqual(
+    expect.objectContaining({
+      id: project,
+      taskIds: ['00000000-0000-7000-8000-000000000902', orphan],
+    }),
+  );
+  expect(await read('/tasks/' + orphan + '/draft')).toMatchObject({
+    basedOnVersionId: null,
+    content: { reasoning: 'Not yet ready' },
+  });
+  expect(await read('/tasks')).toContainEqual(
+    expect.objectContaining({ taskId: orphan, taskSetId: project, number: 0, hasMyDraft: true }),
+  );
 });
