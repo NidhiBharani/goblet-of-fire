@@ -19,7 +19,6 @@ An installed, numbered version of a **Harness** with the settings it supports.
 
 **Model entry**:
 A model name on the **Proxy link** with its limits, price and the real model behind the name.
-_Avoid_: model config
 
 **Model family**:
 A group of models that share the same supported settings.
@@ -28,25 +27,37 @@ A group of models that share the same supported settings.
 The record of which settings each **Adapter** and **Model family** supports.
 _Avoid_: validation JSON, compatibility matrix
 
-**Config**:
-The setup compared in an **Experiment**. It combines a **Harness build** and its settings, including the choice of **Agent profile**, with a **Model entry** and its settings.
-_Avoid_: agent, variant, arm, candidate
+**Model config**:
+A named, reusable choice of model and settings for individual calls in a **Project**.
 
-**Config version**:
-A saved, numbered state of a **Config** that never changes.
+**Model config version**:
+A fixed **Version** of a **Model config**. It specifies one **Version** of a **Model entry**, temperature, thinking effort and maximum output tokens.
+
+**Harness config**:
+A named, reusable setup in a **Project** that defines how a **Harness** handles a **Task** or conversation. It owns the instructions, tools, **Skills**, memory and execution budgets.
+_Avoid_: agent profile, behaviour profile, behaviour model
+
+**Harness config version**:
+A fixed **Version** of a **Harness config** for one **Harness build**. It includes the instruction text, tool selection, skill settings and **Skill** versions, **Memory mode**, optional **Seed memory** version and step and token budgets.
+
+**Config**:
+One **Model config version** paired with one **Harness config version** from the same **Project**. In an **Experiment**, the settings in effect include any **Overrides** chosen for that combination.
+_Avoid_: config version, agent, variant, arm, candidate
+
+**Skill**:
+A reusable set of instructions and supporting files selected within a **Harness config** for a particular kind of work.
+
+**Seed memory**:
+Starting content selected within a **Harness config** for a **Memory mode** that uses it.
+
+**Comparison matrix**:
+The combinations of **Harness configs**, **Model configs** and variations of their settings considered for an **Experiment**. A cell identifies one combination across all selected dimensions.
 
 **Baseline**:
-The **Config version** every other one in an **Experiment** is compared with.
-
-**Agent profile**:
-An optional set of instructions, skills and seed memory for one **Harness**, reusable across its compatible **Harness builds**. The harness settings in a **Config version** specify one profile version or **No profile**.
-_Avoid_: behaviour profile, persona, system prompt
-
-**No profile**:
-A **Harness** setting that adds no instructions, skills or seed memory from an **Agent profile**. The other harness settings still apply.
+The **Config** chosen as the overall reference for an **Experiment**. A **Comparison** can also use another **Config** as its reference to isolate a change.
 
 **Memory mode**:
-How memory carries over for a **Config**: on, on from seed, shared, or off. Off is a valid choice, never a failure.
+How memory carries over under a **Harness config**: on, on from seed, shared, or off. Off is a valid choice, never a failure.
 
 ### What is run
 
@@ -86,18 +97,18 @@ A locked **Plan** and everything run under it.
 _Avoid_: eval, job, study
 
 **Plan**:
-The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** per task and the hypothesis, fixed before the first **Trial**.
+The selected combinations, the **Baseline**, the planned **Comparisons**, the **Main tasks**, the number of **Trials** per task and the hypothesis, fixed before the first **Trial**.
 
 **Preset**:
-A ready-made setup for a common change: model comparison, harness comparison, harness upgrade, skill impact or memory impact. It names the one thing it varies and fills in the **Baseline**, the compared **Config versions** and the **Main tasks** of a **Plan**.
+A ready-made setup for a common change: model comparison, harness comparison, harness upgrade, skill impact or memory impact. It names the one thing it varies and fills in the **Baseline**, the compared **Configs** and the **Main tasks** of a **Plan**.
 _Avoid_: template, wizard
 
 **Comparison**:
-One **Config version** set against the **Baseline** on the same **Tasks**. One planned before the **Run** gets a **Verdict**.
+One **Config** set against another on the same **Tasks**. A planned comparison identifies both sides before the **Plan** is locked and receives a **Verdict**.
 _Avoid_: matchup, contrast
 
 **Exploratory comparison**:
-Two **Config versions** of an **Experiment** compared with each other after the **Plan** was locked. The pair was never planned. It has figures and an interval but can never have a **Verdict**.
+Two **Configs** of an **Experiment** compared with each other after the **Plan** was locked. The pair was never planned. It has figures and an interval but can never have a **Verdict**.
 
 **Group**:
 The **Tasks** of an **Experiment** that share a characteristic such as a grader type or what they measure. A way to split the figures of a **Comparison**. It has a **Verdict** of its own only when that was planned, and the plan then counts one more **Comparison**.
@@ -108,7 +119,7 @@ The most any **Experiment** may use of one thing: time, tokens, **Trials** at on
 _Avoid_: quota, budget, cap
 
 **Override**:
-A setting of one **Experiment** whose value differs from its default. It is listed with the default beside it, and changes nothing outside that **Experiment**.
+A change to an experiment default or a setting of a selected **Config** for that **Experiment** only. Both the starting value and the chosen value are recorded.
 _Avoid_: customisation, tweak
 
 **Limitation**:
@@ -116,7 +127,7 @@ What a reader of a **Verdict** has to know about how it was reached, such as an 
 _Avoid_: caveat, disclaimer
 
 **Run**:
-One **Config version** on the selected **Tasks** from one **Task set version** in an **Experiment**.
+One distinct **Config** after **Overrides**, evaluated on the selected **Tasks** from one **Task set version** in an **Experiment**. Selections with identical effective settings share a run.
 _Avoid_: execution, batch
 
 **Run order**:
@@ -131,11 +142,11 @@ Something that happened to an **Experiment** while it ran, such as a rate limit,
 _Avoid_: log entry, alert, notification
 
 **Round**:
-One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
+One **Trial** from every **Run** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
 _Avoid_: block, batch
 
 **Trial**:
-One go at one **Task** by one **Config version**. One that ends has exactly one **Trial result**, however many **Attempts** it took. One that had not ended when its **Experiment** was cancelled has none, and reads Cancelled.
+One go at one **Task** by one **Config**. One that ends has exactly one **Trial result**, however many **Attempts** it took. One that had not ended when its **Experiment** was cancelled has none, and reads Cancelled.
 _Avoid_: sample, episode, rollout
 
 **Attempt**:
@@ -143,7 +154,7 @@ One execution of a **Trial** in its own container. A **Trial** has one, plus a n
 _Avoid_: retry (as a noun), rerun
 
 **Trial terms**:
-What one **Trial** may use, saved with it when it is made. This covers its time limit, processors, memory, disk and retries after platform faults. In an **Experiment** it includes the outside addresses and the step and token budgets of its **Config version**, all from the locked **Plan**.
+What one **Trial** may use, saved with it when it is made. This covers its time limit, processors, memory, disk and retries after platform faults. In an **Experiment** it includes the outside addresses and the step and token budgets of its **Harness config version** after **Overrides**, all from the locked **Plan**.
 _Avoid_: quota, resource config
 
 **Trial result**:
@@ -185,14 +196,14 @@ Grading saved replies again after scoring changed, without repeating the **Trial
 _Avoid_: regrade, rerun
 
 **Pass rate**:
-Passed **Trials** divided by scored **Trials**, for one **Task** and one **Config version**. Over several **Tasks** it is the mean of their pass rates, every **Task** counting the same.
+Passed **Trials** divided by scored **Trials**, for one **Task** and one **Config**. Over several **Tasks** it is the mean of their pass rates, every **Task** counting the same.
 
 **Verdict**:
-Better, Worse, Inconclusive, Same or No verdict, for one comparison with the **Baseline**.
+Better, Worse, Inconclusive, Same or No verdict, for one planned **Comparison** against its chosen reference.
 _Avoid_: result, outcome, winner
 
 **Secondary figure**:
-Cost per **Trial**, cost per passed **Task**, median time or tokens per **Trial**, for one **Config version** over all its scored **Trials** or those of one **Group**. It has an interval, stands beside a **Verdict** and never changes it.
+Cost per **Trial**, cost per passed **Task**, median time or tokens per **Trial**, for one **Config** over all its scored **Trials** or those of one **Group**. It has an interval, stands beside a **Verdict** and never changes it.
 _Avoid_: metric, KPI
 
 **Statistical calibration**:
@@ -222,20 +233,20 @@ _Avoid_: audit, grading review
 ### Chat and API
 
 **Deployment**:
-A named way to make a **Config version** available through Chat or the API in a **Project**. Each deployment has its own enabled state, access settings and usage limits.
+A named way to make a **Config** available through Chat or the API in a **Project**. Each deployment has its own enabled state, access settings and usage limits.
 _Avoid_: deployed agent, published agent
 
 **Chat deployment**:
 A **Deployment** for signed-in users who can chat in the **Project**.
 
 **API deployment**:
-A **Deployment** for applications, with its own endpoint and API keys. The deployment selects the **Config version** for every call.
+A **Deployment** for applications, with its own endpoint and API keys. The deployment selects the **Config** for every call.
 
 **Playground**:
-A place to try a saved **Config version** or unsaved settings in a private conversation without creating or changing a **Deployment**.
+A private place to try either side of a **Config**, adjust settings and replay conversations independently of a **Deployment**.
 
 **Live config**:
-The **Config version** currently serving an enabled **Deployment**. Two deployments can use the same version or change versions independently.
+The **Config** currently serving an enabled **Deployment**. Two deployments can share a **Config** or switch independently.
 
 ### Platform
 
@@ -259,7 +270,7 @@ _Avoid_: provider, LiteLLM endpoint
 The platform's checkpoint between trial containers and the **Proxy link**.
 
 **Version**:
-A saved, numbered state of a config, task, rubric, check, model entry or judge, with a reason.
+A saved, numbered state of a **Model config**, **Harness config**, **Skill**, **Seed memory**, **Task**, **Rubric**, **Check**, **Model entry** or **Judge**, with a reason.
 
 **Trail**:
 The ordered record of every **Version** and who made it.
