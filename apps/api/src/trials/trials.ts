@@ -11,7 +11,7 @@ import {
   labelSchema,
   leftOutSchema,
 } from './failures.schema.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { configSettingsSchema, harnessSettingsSchema } from '../configs/config.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { versionLabel } from '../reviews/labels.js';
 import { reviewsSchema } from '../reviews/label.schema.js';
@@ -20,7 +20,7 @@ import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
-import { trialVersions } from '../configs/resolve-config.js';
+import { trialVersions, materializeConfig, resolveConfig } from '../configs/resolve-config.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
 import {
@@ -53,6 +53,13 @@ import {
   type TrialState,
 } from './trial.schema.js';
 
+const componentPin = {
+  id: true,
+  number: true,
+  configId: true,
+  config: { select: { name: true } },
+} as const;
+
 @Injectable()
 export class Trials {
   private readonly logger = new Logger(Trials.name);
@@ -72,12 +79,40 @@ export class Trials {
     pilot = false,
   ): Promise<{ id: string }> {
     await admitSpend(this.database, projectId);
-    const terms = await this.checkVersions(projectId, versions, pilot);
-    const { memoryPilot } = versions;
+    const { taskVersionId, memoryPilot } = versions;
+    const terms = await this.checkTask(projectId, taskVersionId, pilot);
     const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };
-    const { id } = await this.database.$transaction((tx) =>
-      this.planOutsideRun(tx, projectId, versions, startedById, planned, null, pilot),
-    );
+    const { id } = await this.database.$transaction(async (tx) => {
+      let configVersionId;
+      if ('configVersionId' in versions) {
+        const config = await tx.configVersion.findUnique({
+          where: {
+            id: versions.configVersionId,
+            modelConfigVersionId: null,
+            config: { projectId, archivedAt: null },
+          },
+          select: { id: true },
+        });
+        if (!config) throw new NotFoundException('This project has no such config version.');
+        configVersionId = config.id;
+      } else {
+        const resolved = await resolveConfig(tx, projectId, {
+          modelConfigVersionId: versions.modelConfigVersionId,
+          harnessConfigVersionId: versions.harnessConfigVersionId,
+          ...(memoryPilot ? { overrides: { memoryMode: 'off', seedMemoryVersionId: null } } : {}),
+        });
+        configVersionId = (await materializeConfig(tx, projectId, startedById, resolved)).id;
+      }
+      return this.planOutsideRun(
+        tx,
+        projectId,
+        { configVersionId, taskVersionId },
+        startedById,
+        planned,
+        null,
+        pilot,
+      );
+    });
     try {
       await this.queue.add(id);
     } catch (error) {
@@ -95,25 +130,11 @@ export class Trials {
     return { id };
   }
 
-  private async checkVersions(
-    projectId: string,
-    { configVersionId, taskVersionId }: NewTrial,
-    pilot: boolean,
-  ) {
-    const [config, task] = await Promise.all([
-      this.database.configVersion.findUnique({
-        where: { id: configVersionId, config: { projectId, archivedAt: null } },
-        select: { id: true },
-      }),
-      this.database.taskVersion.findUnique({
-        where: {
-          id: taskVersionId,
-          task: { projectId, archivedAt: null },
-        },
-        select: { criteria: true, networkPolicy: true, limits: true, sessions: true, state: true },
-      }),
-    ]);
-    if (!config) throw new NotFoundException('This project has no such config version.');
+  private async checkTask(projectId: string, taskVersionId: string, pilot: boolean) {
+    const task = await this.database.taskVersion.findUnique({
+      where: { id: taskVersionId, task: { projectId, archivedAt: null } },
+      select: { criteria: true, networkPolicy: true, limits: true, state: true },
+    });
     if (!task) throw new NotFoundException('This project has no such task version.');
 
     if (!pilot && Array.isArray(task.criteria) && task.criteria.length)
@@ -130,7 +151,7 @@ export class Trials {
   async planOutsideRun(
     transaction: Prisma.TransactionClient,
     projectId: string,
-    { configVersionId, taskVersionId }: NewTrial,
+    { configVersionId, taskVersionId }: { configVersionId: string; taskVersionId: string },
     createdById: string,
     terms: TrialAnswer['terms'],
     crossCheckId: string | null = null,
@@ -139,8 +160,17 @@ export class Trials {
     // Starts of the same task version take turns, so no two get the same index.
     await transaction.$queryRaw`
         SELECT "id" FROM "TaskVersion" WHERE "id" = ${taskVersionId}::uuid FOR NO KEY UPDATE`;
+    // Standalone starts get separate snapshots but share their repetition counter.
+    const selection = await transaction.configVersion.findUniqueOrThrow({
+      where: { id: configVersionId, config: { projectId } },
+      select: { modelConfigVersionId: true, harnessConfigVersionId: true, contentHash: true },
+    });
     const { _max: last } = await transaction.trial.aggregate({
-      where: { configVersionId, taskVersionId, runId: null },
+      where: {
+        ...(selection.modelConfigVersionId ? { configVersion: selection } : { configVersionId }),
+        taskVersionId,
+        runId: null,
+      },
       _max: { index: true },
     });
     const index = (last.index ?? 0) + 1;
@@ -188,7 +218,12 @@ export class Trials {
               include: { experiment: { select: { id: true, name: true, taskReviews: true } } },
             },
             configVersion: {
-              include: { config: true, harnessBuild: { select: { name: true, version: true } } },
+              include: {
+                config: true,
+                harnessBuild: { select: { name: true, version: true } },
+                modelConfigVersion: { select: componentPin },
+                harnessConfigVersion: { select: componentPin },
+              },
             },
             profileVersion: profileSelection,
             taskVersion: { include: { task: true, state: true } },
@@ -268,11 +303,15 @@ export class Trials {
       ? adapterSchema.parse(trial.adapterEntry.entry).settings['memory_mode']
       : undefined;
     const content = readContent(gradedVersion ?? taskVersion);
+    const { modelConfigVersion: model, harnessConfigVersion: harness } = configVersion;
     return {
       memoryUnavailable:
         memory?.support === 'no' ? memory.reason || 'This harness has no memory.' : null,
       effectiveResult: result,
       settings: configSettingsSchema.parse(configVersion.settings),
+      ...(harness
+        ? { harnessSettings: harnessSettingsSchema.parse(configVersion.harnessSettings) }
+        : {}),
       category: result?.startsWith('failed_')
         ? categorySchema.parse(category?.category ?? 'unknown')
         : null,
@@ -348,6 +387,18 @@ export class Trials {
         versionId: configVersion.id,
         name: configVersion.config.name,
         number: configVersion.number,
+        ...(model && harness
+          ? {
+              modelConfigVersionId: model.id,
+              harnessConfigVersionId: harness.id,
+              modelConfigId: model.configId,
+              harnessConfigId: harness.configId,
+              modelConfigName: model.config.name,
+              harnessConfigName: harness.config.name,
+              modelConfigNumber: model.number,
+              harnessConfigNumber: harness.number,
+            }
+          : {}),
       },
       task: {
         versionId: taskVersion.id,
