@@ -117,7 +117,15 @@ for (const role of ['Author', 'Reviewer', 'Decision maker']) {
     await expect(nav.getByText('Setup')).toHaveCount(0);
     await expect(nav.getByText('Models')).toHaveCount(role === 'Author' ? 1 : 0);
     await expect(nav.getByText('Reviews')).toHaveCount(role === 'Reviewer' ? 1 : 0);
-    for (const name of ['Configs', 'Experiments'])
+    for (const name of ['Chat', 'Playground'])
+      await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(1);
+    for (const name of [
+      'Model Configs',
+      'Harness Configs',
+      'Chat Deployments',
+      'API Deployments',
+      'Experiments',
+    ])
       await expect(link(page, name)).toHaveCount(role === 'Reviewer' ? 0 : 1);
     if (role !== 'Reviewer') {
       await link(page, 'Experiments').click();
@@ -127,7 +135,7 @@ for (const role of ['Author', 'Reviewer', 'Decision maker']) {
     await link(page, 'People').click();
     await expect(heading(page, 'Members')).toBeVisible();
     await expect(heading(page, 'Invite member')).toHaveCount(0);
-    await link(page, 'Tasks').click();
+    await link(page, 'Task Sets').click();
     await link(page, 'Order total').click();
     await expect(button(page, 'Share')).toBeVisible();
     await expect(button(page, 'Start trial')).toHaveCount(0);
@@ -171,7 +179,7 @@ test('an admin replaces and cancels invitations and cannot remove the last admin
 
 test('a shared task opens at its exact version after sign-in', async ({ page }) => {
   await signIn(page, 'engineer');
-  await link(page, 'Tasks').click();
+  await link(page, 'Task Sets').click();
   await link(page, 'Order total').click();
   await button(page, 'Share').click();
   const path = new URL(page.url()).pathname;
@@ -258,7 +266,7 @@ test('Setup reports mail errors, retries a shared message and tests the restored
     await save('1');
     await testServer();
     await expect(mail.getByRole('alert')).toContainText(/refused/i);
-    await link(page, 'Tasks').click();
+    await link(page, 'Task Sets').click();
     await link(page, 'Order total').click();
     await button(page, 'Share').click();
     const recipient = page.getByRole('option').filter({ hasText: 'reviewer@test.example' });
