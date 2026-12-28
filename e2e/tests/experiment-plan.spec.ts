@@ -153,7 +153,10 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(row).toBeVisible();
   await page.getByLabel('Status').selectOption('completed');
   await expect(page.getByText('No matching experiments')).toBeVisible();
+  // The list filters immediately, before the router finishes saving the selection.
+  await expect(page).toHaveURL((url) => url.searchParams.get('status') === 'completed');
   await page.reload();
+  await expect(page.getByLabel('Status')).toHaveValue('completed');
   await expect(page.getByLabel('Search')).toHaveValue('STEP');
   await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Engineer');
   await expect(page.getByText(/^0 of \d+ experiments?$/)).toBeVisible();

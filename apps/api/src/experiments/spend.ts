@@ -1,3 +1,4 @@
+import { trialCalls, platformCalls, totalCost } from './priced-calls.js';
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
 import type { SpendReport } from './results.schema.js';
@@ -48,38 +49,22 @@ export async function readSpend(database: Prisma.TransactionClient, id: string) 
 /** The same source for the cap, comparisons and both spend views. */
 function pricedCalls(ids: string[]) {
   return Prisma.sql`
-      WITH calls AS (
-        SELECT e.id AS experiment, a.id AS attempt, a.number, a."trialId", m.purpose,
-               m."inputTokens" AS i, m."outputTokens" AS o, m."costUsd" AS cost,
-               e.plan->'prices'->(v."modelEntryId"::text) AS price
-        FROM "Experiment" e JOIN "Run" r ON r."experimentId" = e.id
-        JOIN "ConfigVersion" v ON v.id = r."configVersionId"
-        JOIN "Trial" t ON t."runId" = r.id
-        JOIN "Attempt" a ON a."trialId" = t.id
-        JOIN "ModelCall" m ON m."attemptId" = a.id
-        WHERE e.id = ANY(${ids}::uuid[]) AND m.ending <> 'refused_over_budget'
+      WITH priced AS (
+        SELECT experiment, attempt, number, "trialId", purpose, i, o, usd
+        FROM (${trialCalls}) calls
+        WHERE experiment = ANY(${ids}::uuid[]) AND ending <> 'refused_over_budget'
         UNION ALL
-        SELECT e.id, NULL::uuid, NULL::integer, m."trialId", m.purpose,
-               m."inputTokens", m."outputTokens", m."costUsd",
-               e.plan->'prices'->(m."modelEntryId"::text)
-        FROM "PlatformModelCall" m JOIN "Trial" t ON t.id=m."trialId" JOIN "Run" r ON r.id=t."runId"
-        JOIN "Experiment" e ON e.id=r."experimentId"
-        WHERE e.id = ANY(${ids}::uuid[]) AND m.purpose IN ('judge','failure_suggestion') AND m.ending <> 'refused_over_budget'
-      ), priced AS (
-        SELECT experiment, attempt, number, "trialId", purpose, i, o, COALESCE(cost, (
-          i * (price->>'inputUsdPerMillion')::numeric +
-          o * (price->>'outputUsdPerMillion')::numeric
-        ) / 1000000) AS usd FROM calls
+        SELECT experiment, NULL::uuid, NULL::integer, "trialId", purpose, i, o, usd
+        FROM (${platformCalls}) calls
+        WHERE experiment = ANY(${ids}::uuid[]) AND purpose IN ('judge','failure_suggestion') AND ending <> 'refused_over_budget'
       )
   `;
 }
 
-const cost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN COALESCE(SUM(usd), 0)::float8 END`;
-
 export async function attemptFigures(database: Prisma.TransactionClient, id: string) {
   const rows = await database.$queryRaw`
     ${pricedCalls([id])}
-    SELECT attempt, ${cost} AS usd,
+    SELECT attempt, ${totalCost} AS usd,
       CASE WHEN COUNT(i::bigint + o) = COUNT(*) THEN (SUM(i) + SUM(o))::float8 END AS tokens
     FROM priced WHERE purpose = 'agent' GROUP BY attempt
   `;
@@ -99,7 +84,7 @@ export async function trialSpend(
 ) {
   const rows = await database.$queryRaw`
     ${pricedCalls([experimentId])}
-    SELECT attempt, ${cost} AS usd FROM priced
+    SELECT attempt, ${totalCost} AS usd FROM priced
     WHERE purpose = 'agent' AND "trialId" = ${trialId}::uuid GROUP BY GROUPING SETS ((attempt), ())
   `;
   const costs = z
@@ -115,7 +100,7 @@ export async function trialSpend(
 export async function experimentCosts(database: Prisma.TransactionClient, ids: string[]) {
   const rows = await database.$queryRaw`
     ${pricedCalls(ids)}
-    SELECT experiment, ${cost} AS usd FROM priced GROUP BY experiment
+    SELECT experiment, ${totalCost} AS usd FROM priced GROUP BY experiment
   `;
   const costs = z
     .array(z.object({ experiment: z.string(), usd: z.number().nullable() }))
@@ -135,7 +120,7 @@ export async function spendReport(
         SELECT 1 FROM "Attempt" later WHERE later."trialId" = p."trialId" AND later.number > p.number
       ) THEN 'retries' ELSE purpose::text END AS line FROM priced p
     )
-    SELECT line, ${cost} AS usd FROM classified GROUP BY GROUPING SETS ((line), ())
+    SELECT line, ${totalCost} AS usd FROM classified GROUP BY GROUPING SETS ((line), ())
   `;
   const costs = z
     .array(z.object({ line: z.string().nullable(), usd: z.number().nullable() }))
@@ -179,7 +164,7 @@ export async function spendReport(
 export async function trialCosts(database: Prisma.TransactionClient, id: string) {
   const rows = await database.$queryRaw`
  ${pricedCalls([id])}
- SELECT "trialId",purpose::text AS purpose, ${cost} AS usd
+ SELECT "trialId",purpose::text AS purpose, ${totalCost} AS usd
  FROM priced WHERE "trialId" IS NOT NULL GROUP BY "trialId",purpose`;
   const costs = z
     .array(z.object({ trialId: z.string(), purpose: z.string(), usd: z.number().nullable() }))

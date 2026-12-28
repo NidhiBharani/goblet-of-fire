@@ -1,3 +1,4 @@
+import { modelSchema } from '../src/models/models.schema.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { dashboardSchema } from '../src/reports/dashboard.schema.js';
@@ -1630,4 +1631,60 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
     status: 409,
     body: { dependents: containsRow({ kind: 'suggestion_response', id: target.id }) },
   });
+});
+
+test('a price first recorded after saving a draft reaches its estimate, trials, spend and budget', async () => {
+  const { admin, project } = platform;
+  const address = await makeDraft(admin, project, {
+    main: ['Missing price'],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
+  });
+  const { name, plan, estimate } = await readExperiment(admin, address);
+  const [first, second] = estimate?.configs ?? [];
+  if (!first || !second) throw new Error('Missing comparison');
+  plan.prices[second.modelEntryId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 1 };
+  expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
+  expect((await readExperiment(admin, address)).estimate?.costUsd).toBeNull();
+  const model = '/api/model-entries/' + first.modelEntryId;
+  const version = async () =>
+    modelSchema.parse((await admin.call('GET', model)).body).currentVersion;
+  const original = await version();
+  const set = async (content: typeof original.content) => {
+    expect(
+      (
+        await admin.call('POST', model + '/versions', {
+          baseVersionId: (await version()).id,
+          content,
+          reason: 'Price a draft',
+        })
+      ).status,
+    ).toBe(201);
+  };
+  const budget = async () =>
+    projectBudgetSchema.parse(
+      (await admin.call('GET', '/api/projects/' + project + '/budget')).body,
+    );
+  const before = await budget();
+  try {
+    await set({
+      ...original.content,
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 5,
+      priceDate: '2026-01-01',
+    });
+    const preview = await readExperiment(admin, address);
+    expect(preview.estimate?.costUsd).toBeGreaterThan(0);
+    expect((await admin.call('POST', address + '/start')).status).toBe(202);
+    await waitForResults(address);
+    // $0.10 reported per config, then 1100 input and 10 output tokens without a reported cost.
+    const result = await readExperiment(admin, address);
+    expect(result.estimate).toEqual(preview.estimate);
+    expect(result.budget?.costUsd).toBe(0.20226);
+    expect((await budget()).spentUsd - before.spentUsd).toBeCloseTo(0.20226, 7);
+    expect((await listed(address))?.costUsd).toBe(0.20226);
+  } finally {
+    await set(original.content);
+  }
+  expect((await readExperiment(admin, address)).budget?.costUsd).toBe(0.20226);
 });

@@ -1,3 +1,5 @@
+import { chatCalls } from '../experiments/priced-calls.js';
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { fail, type Tx } from './config.js';
 
@@ -10,17 +12,18 @@ export function digest(key: string) {
 export async function limits(tx: Tx, agentId: string) {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  const where = { reply: { agentId, createdAt: { gte: today } } };
   const configured = await tx.apiLimits.findUnique({ where: { agentId } });
-  const sum = await tx.chatModelCall.aggregate({ where, _sum: { costUsd: true } });
-  const unknownReplies = await tx.chatReply.count({
-    where: { ...where.reply, calls: { some: { costUsd: null } } },
-  });
+  const rows = await tx.$queryRaw`
+    SELECT COALESCE(SUM(usd),0)::float8 AS "spentTodayUsd",
+           (COUNT(DISTINCT "replyId") FILTER (WHERE usd IS NULL))::int AS "unknownReplies"
+    FROM (${chatCalls}) calls WHERE "agentId"=${agentId}::uuid AND "createdAt">=${today}`;
+  const spend = z
+    .tuple([z.object({ spentTodayUsd: z.number(), unknownReplies: z.number() })])
+    .parse(rows)[0];
   return {
     callsPerMinute: configured?.callsPerMinute ?? 20,
     dailySpendUsd: configured?.dailySpendUsd.toNumber() ?? 2,
-    spentTodayUsd: sum._sum.costUsd?.toNumber() ?? 0,
-    unknownReplies,
+    ...spend,
   };
 }
 export function reached({ spentTodayUsd, dailySpendUsd }: Awaited<ReturnType<typeof limits>>) {

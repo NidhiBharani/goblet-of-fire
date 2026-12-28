@@ -57,6 +57,9 @@ test('a draft protects both configs and cannot start with an archived choice', a
     });
     expect((await admin.call('POST', item + '/archive')).status).toBe(201);
     try {
+      expect((await engineer.call('GET', address + '/copy-preview')).body).toMatchObject({
+        configs: containsRow({ versionId: id, misfits: ['This config is archived.'] }),
+      });
       const coverage = coverageSchema.parse(
         (await admin.call('GET', path() + '/config-coverage')).body,
       );
@@ -168,7 +171,10 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   await set(20);
   expect((await readExperiment(admin, tokens)).state).toBe('running');
   expect((await engineer.call('PUT', path() + '/budget', { amountUsd: null })).status).toBe(403);
+  await set(0);
+  expect((await readExperiment(admin, tokens)).pause?.reason).toBe('project_budget');
   await set(null);
+  expect((await readExperiment(admin, tokens)).state).toBe('running');
 });
 test('a draft has no verdict to follow up', async () => {
   const draft = await makeDraft(engineer, project, small);
@@ -246,6 +252,9 @@ test('project values become reset targets, task review starts there and a disabl
     analysis: input.analysis,
   });
   expect(first.review.settings.trialsPerMainTask.source).toBe('project');
+  expect(first.review.settings.suggestFailureCauses.source).toBe('platform default');
+  const preview = await engineer.call('GET', path() + '/experiments/' + first.id + '/copy-preview');
+  expect(preview.body).toMatchObject({ settings: [] });
   expect((await versions()).find((v) => v.versionId === first.plan.baselineId)).toMatchObject({
     settings: input.settings,
   });
@@ -323,5 +332,34 @@ test('an ordinary draft uses the dated model entry prices and keeps explicit pri
     );
   } finally {
     await set(original.content);
+  }
+});
+
+test('archiving one of two tasks or their agent blocks the draft until restored', async () => {
+  const address = await makeDraft(engineer, project, {
+    ...small,
+    other: ['Recall 02, second model only'],
+  });
+  const { plan } = await readExperiment(engineer, address);
+  const task = z
+    .object({ taskId: z.guid() })
+    .parse(
+      (
+        await engineer.call(
+          'GET',
+          path() + '/task-versions/' + (plan.tasks[0]?.taskVersionId ?? ''),
+        )
+      ).body,
+    );
+  for (const item of ['task/' + task.taskId, 'agent/' + (plan.agentIds[0] ?? '')]) {
+    const target = path() + '/items/' + item;
+    expect((await admin.call('POST', target + '/archive')).status).toBe(201);
+    try {
+      expect((await readExperiment(engineer, address)).review.ready).toBe(false);
+      expect((await engineer.call('POST', address + '/start')).status).toBe(409);
+    } finally {
+      expect((await admin.call('POST', target + '/restore')).status).toBe(201);
+    }
+    expect((await readExperiment(engineer, address)).review.ready).toBe(true);
   }
 });

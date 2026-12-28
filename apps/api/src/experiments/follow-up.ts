@@ -6,7 +6,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { LONGEST_NAME, type ExperimentAnswer } from './experiment.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import type { FollowUpAnswer } from './options.schema.js';
-import { plannedComparisons, planSchema } from './plan.js';
+import { effectivePlan, plannedComparisons, planSchema } from './plan.js';
 import type { SampleSizePlanner } from './sample-size-planner.js';
 
 async function verdicts(
@@ -59,7 +59,7 @@ export async function followUp(
     throw new ConflictException(
       'A follow-up needs a completed experiment with an Inconclusive verdict.',
     );
-  const plan = planSchema.parse(first.plan);
+  const plan = effectivePlan(first);
   const baselinePassRate = comparison.main_tasks.baseline_pass_rate;
   const gap = gapPoints / 100;
   // The gap is looked for on the side where it was observed, when the pass rate has room for it.

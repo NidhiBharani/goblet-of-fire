@@ -576,6 +576,10 @@ test('a draft gives the inputs for estimates of unsaved choices and the lock kee
     concurrentTrials: 1,
   });
   expect(changed.body).toMatchObject({ estimate: { seconds: 35.625 }, concurrentTrials: 1 });
+  // Two waiting trials at 71.25 seconds each, now in one place.
+  expect((await engineer.call('GET', address + '/progress')).body).toMatchObject({
+    remainingMs: 142500,
+  });
 });
 
 test('a saved plan and the single trial both recheck a family edit before starting', async () => {
@@ -650,7 +654,8 @@ test('publishing a smaller set leaves a run pinned and excludes outside versions
 
 test('a duration estimate cannot use more places than the workers have', async () => {
   const draft = await makeDraft(engineer, project, {
-    ...small,
+    // Included both in the original set and in the smaller publication above.
+    main: ['Order total'],
     execution: { concurrentTrials: 8 },
   });
   const { estimate } = await readExperiment(engineer, draft);
