@@ -11,7 +11,7 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await button('New project').click();
   await page.getByLabel('Project name').fill('Trial defaults');
   await button('Create project').click();
-  await expect(page).toHaveURL(/\/profiles$/);
+  await expect(page).toHaveURL(/\/harness-configs$/);
   await link('Project settings').click();
   const budget = page.getByRole('region', { name: 'Budget', exact: true });
   await budget.getByLabel('Monthly budget in dollars').fill('50');

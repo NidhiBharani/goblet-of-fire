@@ -6,23 +6,28 @@ test('the sidebar offers each role its screens', async ({ page }) => {
   for (const role of ['admin', 'engineer'] as const) {
     await signIn(page, role);
     await expect(nav).toBeVisible();
-    for (const label of ['Evaluation', 'Build', 'Test content', 'Platform']) {
+    for (const label of ['Build', 'Evaluate', 'Deploy', 'Platform']) {
       await expect(nav.getByText(label, { exact: true })).toBeVisible();
     }
     for (const name of [
       'Experiments',
       'Change history',
-      'Configs',
-      'Tasks',
+      'Model Configs',
+      'Task Sets',
       'Rubrics',
       'Models',
       'Harness adapters',
-      'Agent profiles',
+      'Harness Configs',
       'People',
-      'Chat and API',
+      'Chat',
+      'Playground',
+      'Chat Deployments',
+      'API Deployments',
     ]) {
-      await expect(nav.getByRole('link', { name })).toBeVisible();
+      await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
     }
+    for (const label of ['Agent profiles', 'Configs', 'Chat and API'])
+      await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Dashboard' })).toBeVisible();
     for (const label of ['Reviews', 'Project settings', 'Setup']) {
       const item = nav.getByText(label, { exact: true });
@@ -54,18 +59,21 @@ test('a project switch leaves detail behind and keeps the project across Setup',
   const path = '/projects/' + project.id;
   try {
     await page.reload();
-    await nav.getByRole('link', { name: 'Configs' }).click();
-    await page.getByRole('link', { name: 'House config' }).click();
-    await expect(page.getByRole('heading', { name: 'House config' })).toBeVisible();
+    await nav.getByRole('link', { name: 'Model Configs' }).click();
+    await page.getByRole('link', { name: 'House model' }).click();
+    await expect(page.getByRole('heading', { name: 'House model' })).toBeVisible();
     const picker = page.getByRole('combobox', { name: 'Project', exact: true });
     await picker.selectOption({ label: name });
-    await expect(page).toHaveURL(path + '/configs');
-    await expect(page.getByRole('heading', { name: 'No configs yet' })).toBeVisible();
+    await expect(page).toHaveURL(path + '/model-configs');
+    await expect(page.getByRole('heading', { name: 'No model configs yet' })).toBeVisible();
     await nav.getByRole('link', { name: 'Setup' }).click();
     await expect(picker).toHaveValue(project.id);
-    await expect(nav.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', path + '/tasks');
+    await expect(nav.getByRole('link', { name: 'Task Sets' })).toHaveAttribute(
+      'href',
+      path + '/tasks',
+    );
     await picker.selectOption({ label: 'Sample project' });
-    await expect(page.getByRole('link', { name: 'House config' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'House model' })).toBeVisible();
   } finally {
     expect((await page.request.post('/api' + path + '/archive')).ok()).toBe(true);
   }
@@ -108,8 +116,18 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
     'href',
     '/projects/review/reviews',
   );
+  for (const label of ['Chat', 'Playground', 'Task Sets'])
+    await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
   await expect(nav.getByText('Change history')).toBeVisible();
-  for (const label of ['Dashboard', 'Experiments', 'Configs', 'Agent profiles', 'Platform']) {
+  for (const label of [
+    'Dashboard',
+    'Experiments',
+    'Model Configs',
+    'Harness Configs',
+    'Chat Deployments',
+    'API Deployments',
+    'Platform',
+  ]) {
     await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
   }
 
@@ -210,24 +228,24 @@ test('the code of a page is asked for again, and a page that stays lost says so'
 
   const root = await projectPath(page);
   // An upgrade took the file away: nothing brings it back but the new version of the app.
-  const file = '**/assets/ProfilesPage-*.js';
+  const file = '**/assets/ConfigLibrary-*.js';
   await page.route(file, (route) => route.fulfill({ status: 404 }));
-  await nav.getByRole('link', { name: 'Agent profiles' }).click();
+  await nav.getByRole('link', { name: 'Harness Configs' }).click();
   await expect(page.getByRole('heading', { name: 'Page not available' })).toBeVisible();
-  await page.goto(root + '/profiles');
+  await page.goto(root + '/harness-configs');
   await expect(page.getByRole('heading', { name: 'Page not available' })).toBeVisible();
   await page.unroute(file);
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Agent profiles', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Harness Configs', exact: true })).toBeVisible();
 
   // Lost before the app has started, when only the page itself can say so.
   const start = '**/assets/index-*.js';
   await page.route(start, (route) => route.abort());
-  await page.goto(root + '/profiles');
+  await page.goto(root + '/harness-configs');
   await expect(page.getByText('Goblet of Fire has not started.')).toBeVisible();
   await page.unroute(start);
   await page.getByRole('link', { name: 'Load the page again' }).click();
-  await expect(page.getByRole('heading', { name: 'Agent profiles', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Harness Configs', exact: true })).toBeVisible();
 });
 
 test('a card whose read failed is read again on its own', async ({ page }) => {
@@ -256,12 +274,12 @@ test('a phone keeps the open tab, the account and what a failed read is about in
   const root = await projectPath(page);
   const header = page.getByRole('complementary');
   const height = async () => (await header.boundingBox())?.height;
-  await page.goto(root + '/api');
-  await expect(nav.getByRole('link', { name: 'Chat and API' })).toHaveAttribute(
+  await page.goto(root + '/api-deployments');
+  await expect(nav.getByRole('link', { name: 'API Deployments' })).toHaveAttribute(
     'aria-current',
     'page',
   );
-  await expect(nav.getByRole('link', { name: 'Chat and API' })).toBeInViewport({ ratio: 1 });
+  await expect(nav.getByRole('link', { name: 'API Deployments' })).toBeInViewport({ ratio: 1 });
   const before = await height();
 
   await page.route('**/api/session', async (route) => {
@@ -305,6 +323,6 @@ test('a phone keeps the open tab, the account and what a failed read is about in
 async function projectPath(page: Page): Promise<string> {
   const link = page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Agent profiles' });
-  return ((await link.getAttribute('href')) ?? '').replace('/profiles', '');
+    .getByRole('link', { name: 'Harness Configs' });
+  return ((await link.getAttribute('href')) ?? '').replace('/harness-configs', '');
 }
