@@ -444,6 +444,21 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   await page.getByRole('link', { name: 'Back to planned comparisons' }).click();
   await expect(verdict).toBeVisible();
   await expect(filter(page)).toContainText('Awaiting diagnosis: 3');
+  const matrix = region(page, 'Task matrix');
+  await matrix.getByLabel('Matrix task').selectOption({ label: 'Slow check' });
+  await expect(matrix.getByText('No pass rate', { exact: true })).toHaveCount(3);
+  await expect(matrix.getByText('1 not scored', { exact: true })).toHaveCount(3);
+  await matrix
+    .getByRole('button', { name: /Trials and settings/ })
+    .first()
+    .click();
+  const detail = page.getByRole('dialog', { name: 'Trials and settings' });
+  await expect(detail).toContainText('Failed: awaiting diagnosis');
+  await expect(detail).toContainText('Left out');
+  await expect(detail.getByRole('link', { name: 'Trial 1 and trace' })).toHaveAttribute(
+    'href',
+    /awaiting-diagnosis=left-out.*#trace/,
+  );
 });
 
 test('a third planned pair retains its reference in results, trials and the report', async ({

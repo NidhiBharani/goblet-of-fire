@@ -123,7 +123,7 @@ const context = computed(() => {
     <PageHead :title="`Trial ${trial.index}`">
       <template #actions>
         <div class="page-actions">
-          <ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" />
+          <ShareDialog :id="trialId" :key="trialId" :project-id="projectId" type="trial" />
           <ComparePassing
             v-if="failed && trial.run && !selection && !trial.demo"
             :project-id
@@ -216,8 +216,8 @@ const context = computed(() => {
         />
         <DiagnosisCard
           v-if="failed || trial.category || trial.diagnoses.length || trial.crossChecks.length"
-          :snapshot="!!selection || !!trial.demo"
           :key="trialId"
+          :snapshot="!!selection || !!trial.demo"
           :trial="trial"
           :project-id="projectId"
           @saved="readAgain"
