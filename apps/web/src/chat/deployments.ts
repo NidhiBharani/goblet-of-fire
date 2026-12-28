@@ -25,7 +25,6 @@ export const deployments = limits
   .extend({
     id: z.guid(),
     name: z.string(),
-    legacyAgentId: z.guid().nullable(),
     ...pins,
     channel: z.enum(['chat', 'api']),
     configVersionId: z.guid().nullable(),
