@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { requireBuild } from '../adapters/builds.js';
-import { checkHarness } from './component-support.js';
+import { lockedModel } from '../models/versions.js';
+import { checkHarness, checkResources } from './component-support.js';
 import { inspectConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { contentHash } from '../content-hash.js';
 import type { Prisma, ConfigVersion } from '../generated/prisma/client.js';
@@ -142,6 +143,36 @@ export async function resolveSnapshot(
       'The selected versions no longer reproduce the saved settings. Choose new versions.',
     );
   return resolved;
+}
+
+/** Recheck mutable availability at admission. A locked trial keeps its original limits,
+ * adapter settings and model entry version even if new versions have appeared since lock. */
+export async function unavailableForTrial(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  config: ConfigVersion,
+) {
+  const { modelConfigVersionId, harnessConfigVersionId, harnessBuildId } = config;
+  try {
+    if (modelConfigVersionId && harnessConfigVersionId) {
+      const { model, modelState } = await selectedVersions(
+        tx,
+        projectId,
+        modelConfigVersionId,
+        harnessConfigVersionId,
+      );
+      if (modelState !== 'approved') return model.name + ' is ' + modelState + '.';
+      await checkResources(tx, projectId, harnessSettingsSchema.parse(config.harnessSettings));
+    } else {
+      const model = await lockedModel(tx, config.modelEntryId);
+      if (model.state !== 'approved') return model.name + ' is ' + model.state + '.';
+    }
+    await requireBuild(tx, harnessBuildId);
+    return null;
+  } catch (error) {
+    if (!(error instanceof BadRequestException)) throw error;
+    return error.message;
+  }
 }
 
 export async function trialVersions(database: Prisma.TransactionClient, configVersionId: string) {

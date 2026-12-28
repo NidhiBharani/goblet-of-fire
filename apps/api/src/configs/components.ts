@@ -255,6 +255,7 @@ export async function selectedVersions(
     throw new BadRequestException('Choose an available harness config version in this project.');
   return {
     model: describeModel(model),
+    modelState: model.modelEntryVersion.modelEntry.state,
     harness: describeHarness(harness),
     image: harness.harnessBuild.image,
   };

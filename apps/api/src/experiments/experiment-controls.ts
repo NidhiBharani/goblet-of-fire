@@ -1,5 +1,7 @@
 import { admitSpend, checkCap } from './project-budget.js';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { unavailableForTrial } from '../configs/resolve-config.js';
+import { waiting } from '../trials/unfinished.js';
 import { Database } from '../database/database.js';
 import type { Experiment, ExperimentState, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -52,6 +54,18 @@ export class ExperimentControls {
           throw new ConflictException('Raise the spending cap to resume this experiment.');
         }
         await admitSpend(transaction, control.projectId);
+        const remaining = await transaction.run.findMany({
+          where: { experimentId: id, trials: { some: waiting } },
+          select: { configVersion: true },
+        });
+        for (const { configVersion } of remaining) {
+          const reason = await unavailableForTrial(transaction, control.projectId, configVersion);
+          if (reason)
+            throw new ConflictException(
+              reason +
+                ' Restore the pinned version to resume or choose another version in a new experiment.',
+            );
+        }
         await resumeExperiment(transaction, id, { byId });
       },
     );
