@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { requireBuild } from '../adapters/builds.js';
@@ -18,10 +19,12 @@ export async function checkResources(
 ) {
   const { skillVersionIds, seedMemoryVersionId } = settings;
   if (skillVersionIds.length) {
-    const skills = await tx.$queryRaw<{ name: string }[]>`
+    const skills = z.array(z.object({ name: z.string() })).parse(
+      await tx.$queryRaw`
       SELECT s.name FROM "Skill" s JOIN "SkillVersion" v ON v."skillId"=s.id
       WHERE v.id=ANY(${skillVersionIds}::uuid[]) AND s."projectId"=${projectId}::uuid
-      AND s."archivedAt" IS NULL ORDER BY s.id FOR SHARE OF s`;
+      AND s."archivedAt" IS NULL ORDER BY s.id FOR SHARE OF s`,
+    );
     if (
       skills.length !== skillVersionIds.length ||
       new Set(skills.map((s) => s.name)).size !== skills.length
@@ -29,10 +32,12 @@ export async function checkResources(
       throw new BadRequestException('Choose one available version of each skill in this project.');
   }
   if (seedMemoryVersionId) {
-    const [seed] = await tx.$queryRaw<{ characters: number }[]>`
+    const [seed] = z.array(z.object({ characters: z.int().nonnegative() })).parse(
+      await tx.$queryRaw`
       SELECT char_length(v.text) AS characters FROM "SeedMemory" s JOIN "SeedMemoryVersion" v ON v."seedMemoryId"=s.id
       WHERE v.id=${seedMemoryVersionId}::uuid AND s."projectId"=${projectId}::uuid
-      AND s."archivedAt" IS NULL FOR SHARE OF s`;
+      AND s."archivedAt" IS NULL FOR SHARE OF s`,
+    );
     if (!seed)
       throw new BadRequestException('Choose an available seed memory version in this project.');
     return seed.characters;

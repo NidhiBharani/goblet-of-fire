@@ -120,7 +120,9 @@ function save() {
       await router.push(props.root + '/' + saved.configId + '/' + saved.versionId);
     } catch (error) {
       if (error instanceof SavedFirst) {
-        newer.value = await callApi('GET', path, { answer: detailSchema });
+        const queryKey = ['answer', path];
+        await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
+        newer.value = detailSchema.parse(queryClient.getQueryData(queryKey));
         return;
       }
       if (error instanceof Refusal)

@@ -171,7 +171,7 @@ const selection = computed(() =>
       </tbody>
     </DataTable>
   </AppCard>
-  <AppCard v-if="versions.length > 1" title="Compare versions">
+  <AppCard v-if="versions.length > 1" title="Version comparison">
     <template #aside>
       <FormField v-slot="{ field }" label="Compare with">
         <select v-bind="field" v-model="comparison">

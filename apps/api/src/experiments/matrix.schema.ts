@@ -48,7 +48,7 @@ export const matrixRequestSchema = z.strictObject({
   baseline: key.optional(),
   /** Compare along each named dimension while holding all others fixed. */
   compareBy: matrixDimensionSchema.array().optional(),
-  pairs: z.strictObject({ reference: key, candidate: key }).array().optional(),
+  pairs: z.strictObject({ reference: key, compared: key }).array().optional(),
 });
 export type MatrixRequest = z.infer<typeof matrixRequestSchema>;
 

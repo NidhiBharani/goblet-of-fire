@@ -57,6 +57,12 @@ const visible = computed(() =>
     }),
   ),
 );
+const activeFilters = computed(() =>
+  others.value.flatMap(({ name, dimension, values }) => {
+    const selected = values.find((v) => v.id === filters.value[dimension]);
+    return selected ? [name + ' = ' + selected.name] : [];
+  }),
+);
 function headers(dimension: MatrixDimension) {
   return Array.from(group(visible.value, dimension), ([id, cells]) => ({
     id,
@@ -102,10 +108,14 @@ const detail = computed(() => others.value.map((o) => o.dimension));
     <div class="toolbar">
       <slot name="all" :cells="visible" />
       <span class="muted">{{ counted(visible.length, 'combination') }} shown</span>
+      <span v-if="activeFilters.length" class="muted"
+        >{{ activeFilters.join(' · ') }} ·
+        {{ counted(cells.length - visible.length, 'combination') }} omitted</span
+      >
       <button
         v-if="visible.length !== cells.length"
         type="button"
-        class="link"
+        class="link screen-only"
         @click="filters = {}"
       >
         Clear filters

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import type { Matrix, MatrixAnswer, MatrixRequest } from '@goblet/api/matrix';
 import { plannedComparisons, type Plan } from '@goblet/api/plan';
-import { sayUsd } from '@goblet/api/plan-settings';
+import { showCost } from '../trials/trace-figures';
 import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
@@ -88,7 +88,7 @@ function apply() {
           <span
             >Estimated cost
             {{
-              preview.estimate.costUsd === null ? 'unknown' : sayUsd(preview.estimate.costUsd)
+              preview.estimate.costUsd === null ? 'unknown' : showCost(preview.estimate.costUsd)
             }}</span
           >
         </div>
