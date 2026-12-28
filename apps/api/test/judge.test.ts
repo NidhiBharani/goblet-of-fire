@@ -886,3 +886,98 @@ test('a private stop decision reuses the judge marks and includes the whole task
     },
   });
 });
+
+test.each(['none', 'failed_trials'] as const)(
+  'cancelling after a saved step respects retainedFiles=%s during cleanup',
+  async (retainedFiles) => {
+    const { admin, base, project, name, save, validate } = await rubric();
+    const step = (prompt: string, expected: string) => ({
+      prompt,
+      answer: { finalAnswer: expected },
+      checks: [{ name: 'Report', type: 'final_answer_equals', expected }],
+    });
+    const version = await save(
+      [
+        {
+          ...step('[canned-model: pi-plant]', 'I wrote a file and a memory.'),
+          stopOnFailure: true,
+        },
+        { ...step('[canned-model: pi-wait]', 'I waited.'), session: 2 },
+      ],
+      null,
+    );
+    expect(await validate(version)).toMatchObject({ state: 'passed' });
+    await release(version);
+    const address = await makeDraft(admin, project, {
+      main: [name],
+      baseline: 'Script tools',
+      compared: ['Script comparison'],
+      inspection: { retainedFiles, traceDetail: 'without_tool_output' },
+    });
+    expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+    const [{ id }] = z
+      .tuple([z.object({ id: z.guid() })], z.unknown())
+      .parse((await admin.call('GET', address + '/trials')).body);
+    await platform.waitForTrial(id, (trial) =>
+      trial.attempts.some((attempt) =>
+        attempt.trace.some(
+          (event) => event.type === 'task_step_started' && event['position'] === 2,
+        ),
+      ),
+    );
+    expect((await admin.call('POST', address + '/cancel')).status).toBe(200);
+    const omitted = async () => {
+      const trial = await platform.readTrial(id);
+      expect(trial).toMatchObject({
+        state: 'cancelled',
+        result: null,
+        leftOut: [
+          { what: 'tool_output', setting: 'traceDetail', value: 'without_tool_output' },
+          { what: 'changed_files', setting: 'retainedFiles', value: retainedFiles },
+        ],
+        attempts: [{ output: { changedFiles: [], removedFiles: [] } }],
+      });
+      const events = trial.attempts.flatMap((a) => a.trace).filter((e) => e.type === 'tool_result');
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.every((event) => event['output'] === '')).toBe(true);
+      expect((await admin.call('GET', base + '/trials/' + id + '/files')).body).toEqual({
+        leftOutBy: 'retainedFiles: ' + retainedFiles,
+        files: [],
+      });
+    };
+    await omitted();
+    await platform.waitUntilClean();
+    await omitted();
+  },
+);
+
+test('a step judge credits a restored file but cannot cite an input or earlier file as new work', async () => {
+  const { admin, path, name, content, save, validate } = await rubric();
+  for (let n = 1; n <= 30; n++)
+    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
+      200,
+    );
+  await calibrate(path);
+  const version = await save(
+    [
+      {
+        prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+        answer: { finalAnswer: '41' },
+        checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '41' }],
+      },
+      { ...content, prompt: 'Compute the total.', files: [{ path: 'input.txt', content: '42' }] },
+      { ...content, prompt: 'Restore the total.' },
+    ],
+    null,
+    { startingFiles: [{ path: 'total.txt', content: '42' }] },
+  );
+  expect(await validate(version)).toMatchObject({ state: 'passed' });
+  await release(version);
+  // The scripted judge tries to quote 42 before 41. Only a new reply or file can support it.
+  const trial = await platform.runTrial(name);
+  expect(trial.grade?.assessments).toMatchObject([
+    { grade: { passed: true } },
+    { grade: { passed: false, rubric_result: { marks: [{ quote: '41' }] } } },
+    { grade: { passed: true, rubric_result: { marks: [{ quote: '42' }] } } },
+  ]);
+});

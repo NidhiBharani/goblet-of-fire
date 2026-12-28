@@ -5,6 +5,7 @@ import { officialScore, scoringTasks, trialScoring } from '../judge/score-versio
 import { readContent } from '../tasks/versions.js';
 import type { Plan } from './plan.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { retainEvidence } from '../trials/retention.js';
 import { awaitingGrading } from '../trials/awaits-grading.js';
 import { notScored, running, unfinished, waiting } from '../trials/unfinished.js';
 import type { ExperimentAnswer, ExperimentTrial } from './experiment.schema.js';
@@ -68,6 +69,7 @@ export async function countTrials(
 export async function cancelTrials(
   transaction: Prisma.TransactionClient,
   experimentId: string,
+  settings: Plan['inspection'],
 ): Promise<void> {
   // First the locks: a trial that is just getting its result is seen here with it, or not at all.
   await transaction.$executeRaw`
@@ -86,6 +88,13 @@ export async function cancelTrials(
     },
     data: { state: 'cancelled', ending: null, reason: null },
   });
+  // This must also cover abandoned containers and attempts waiting for grading or a retry.
+  await retainEvidence(
+    transaction,
+    { state: 'cancelled', run: { experimentId }, attempts: { some: {} } },
+    settings,
+    false,
+  );
 }
 
 /** Every trial of an experiment in its run order, each with where it is and no result. */
