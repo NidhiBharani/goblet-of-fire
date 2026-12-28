@@ -83,3 +83,64 @@ test('the review distinguishes runs where only the instructions changed', async 
     { finding: 'one difference', differences: ['instructions'] },
   ]);
 });
+
+import { makeDraft } from './experiment-drafts.js';
+import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+
+test('a selected baseline and all step comparisons share three runs with two trials each', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+    trialsPerTask: { main: 2, other: 1 },
+  });
+  const { request, modelEntryId } = await choices();
+  const { plan, name } = await readExperiment(admin, address);
+  const prices = { [modelEntryId]: { inputUsdPerMillion: 1, outputUsdPerMillion: 5 } };
+  expect((await admin.call('PUT', address, { name, plan: { ...plan, prices } })).status).toBe(200);
+  const options = { ...request, settings: { stepBudget: [10, 20, 30, 40, 30, 0] } };
+  const path = address + '/matrix';
+  const preview = matrixAnswerSchema.parse(await make(path + '/preview', options));
+  expect(preview).toMatchObject({ trials: 8, runs: 4, plannedComparisons: 3 });
+  const [a, b, c, d, alias, invalid] = preview.matrix.cells;
+  if (!a || !b || !c || !d || !alias || !invalid) throw new Error('Missing comparison choices');
+  const picked = {
+    ...options,
+    selected: [a.key, b.key, c.key, alias.key],
+    baseline: b.key,
+    compareBy: ['stepBudget'],
+  };
+  const check = matrixAnswerSchema.parse(await make(path + '/preview', picked));
+  expect(check).toMatchObject({ trials: 6, runs: 3, plannedComparisons: 3 });
+  expect(check.estimate.costUsd).toBeCloseTo(0.6);
+  const applied = matrixAnswerSchema.parse(await make(path, picked));
+  const [first, baseline, third, leftOut, shared, impossible] = applied.matrix.cells;
+  expect(shared).toMatchObject({ equivalentTo: c.key, configVersionId: third?.configVersionId });
+  expect(leftOut).toMatchObject({ selected: false, reason: null, configVersionId: null });
+  expect(impossible).toMatchObject({ selected: false, configVersionId: null });
+  expect(impossible?.reason).toMatch(/step budget/i);
+  const draft = await readExperiment(admin, address);
+  expect(draft.plan.matrix).toEqual(applied.matrix);
+  expect(draft.plan.baselineId).toBe(baseline?.configVersionId);
+  expect(draft.plan.comparisons).toEqual([
+    { referenceId: first?.configVersionId, configVersionId: third?.configVersionId },
+  ]);
+  expect(draft.review).toMatchObject({ ready: true, configCount: 3, trialCount: 6 });
+  expect(draft.estimate).toEqual(applied.estimate);
+  const start = await make(address + '/start', {});
+  expect(start).toMatchObject({
+    state: 'running',
+    lock: { plannedComparisons: 3, trials: { waiting: 6 } },
+    estimate: applied.estimate,
+  });
+  const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+  expect(trials).toHaveLength(6);
+  for (const cell of [first, baseline, third]) {
+    const run = trials.filter((t) => t.configVersionId === cell?.configVersionId);
+    expect(run.map((t) => t.taskVersionId)).toEqual([
+      plan.tasks[0]?.taskVersionId,
+      plan.tasks[0]?.taskVersionId,
+    ]);
+    expect(run.map((t) => t.index).sort()).toEqual([1, 2]);
+  }
+});

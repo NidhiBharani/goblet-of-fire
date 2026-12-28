@@ -17,7 +17,13 @@ import {
   type MatrixRequest,
 } from './matrix.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import { editablePlan, plannedComparisons, planSchema } from './plan.js';
+import {
+  editablePlan,
+  plannedComparisons,
+  planSchema,
+  uniqueComparisons,
+  type ComparisonPair,
+} from './plan.js';
 import { registryPrices } from './registry-prices.js';
 
 type Db = Prisma.TransactionClient;
@@ -82,6 +88,37 @@ async function inspectCell(db: Db, projectId: string, selection: Selection, limi
   }
 }
 
+function additionalPairs({ request, dimensions, cells }: Matrix, baselineId: string | null) {
+  const byKey = new Map(cells.map((c) => [c.key, c.configVersionId]));
+  const pairs: ComparisonPair[] = [];
+  for (const { reference, candidate } of request.pairs ?? []) {
+    const referenceId = byKey.get(reference);
+    const configVersionId = byKey.get(candidate);
+    if (!referenceId || !configVersionId)
+      throw new BadRequestException(
+        'Choose compatible selected cells for both sides of a comparison.',
+      );
+    pairs.push({ referenceId, configVersionId });
+  }
+  for (const dimension of new Set(request.compareBy)) {
+    if (!dimensions.includes(dimension))
+      throw new BadRequestException('Choose comparison dimensions from the matrix.');
+    // Each group shares all requested choices except the dimension under comparison.
+    const groups = new Map<string, Set<string>>();
+    for (const { selection, configVersionId } of cells) {
+      if (!configVersionId) continue;
+      const { overrides, ...versions } = selection;
+      const together = contentHash({ ...versions, ...overrides, [dimension]: undefined });
+      const other = groups.get(together) ?? new Set<string>();
+      if (other.has(configVersionId)) continue;
+      for (const referenceId of other) pairs.push({ referenceId, configVersionId });
+      other.add(configVersionId);
+      groups.set(together, other);
+    }
+  }
+  return uniqueComparisons(baselineId, pairs);
+}
+
 export async function buildMatrix(
   db: Db,
   projectId: string,
@@ -125,7 +162,6 @@ export async function buildMatrix(
   plan.baselineId = null;
   plan.compared = [];
   plan.presets = [];
-  plan.comparisons = [];
   plan.matrix = matrix;
   plan.prices = await registryPrices(db, plan.prices);
   for (const cell of first ? [first, ...included.filter((c) => c !== first)] : []) {
@@ -152,6 +188,7 @@ export async function buildMatrix(
           .toWellFormed(),
       });
   }
+  plan.comparisons = additionalPairs(matrix, plan.baselineId);
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
     select: { id: true, criteria: true },
