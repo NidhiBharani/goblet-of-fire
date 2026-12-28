@@ -1,0 +1,184 @@
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import type { Caller } from '../access/caller.js';
+import { configSelectionSchema } from '../configs/config.schema.js';
+import { materializeConfig, resolveConfig } from '../configs/resolve-config.js';
+import { contentHash } from '../content-hash.js';
+import { toJson } from '../database/to-json.js';
+import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
+import { reasonOverLimit } from '../experiment-limits/over-limit.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { currentJudge } from '../judge/judge-choice.js';
+import { estimatePlan } from './estimate.js';
+import {
+  matrixDimensionSchema,
+  type Matrix,
+  type MatrixAnswer,
+  type MatrixCell,
+  type MatrixRequest,
+} from './matrix.schema.js';
+import { noSuchExperiment } from './no-such-experiment.js';
+import { editablePlan, plannedComparisons, planSchema } from './plan.js';
+import { registryPrices } from './registry-prices.js';
+
+type Db = Prisma.TransactionClient;
+type Selection = MatrixCell['selection'];
+
+export function requireDraftOwner(
+  caller: Caller,
+  ownerId: string | undefined,
+  permission = 'experiment.run',
+) {
+  if (!caller.admin && ownerId !== caller.id)
+    throw new ForbiddenException({
+      permission,
+      message: 'Only the owner or an admin can do this.',
+    });
+}
+
+function combinations(request: MatrixRequest) {
+  const { modelConfigVersionIds, harnessConfigVersionIds, settings } = request;
+  const dimensions = matrixDimensionSchema.options.filter(
+    (name) =>
+      name === 'modelConfigVersionId' || name === 'harnessConfigVersionId' || settings?.[name],
+  );
+  const count = Object.values(settings ?? {}).reduce(
+    (n, choices) => n * (choices?.length ?? 1),
+    modelConfigVersionIds.length * harnessConfigVersionIds.length,
+  );
+  if (count > 1000) throw new BadRequestException('Choose at most 1,000 combinations at a time.');
+  let selections: Selection[] = modelConfigVersionIds.flatMap((modelConfigVersionId) =>
+    harnessConfigVersionIds.map((harnessConfigVersionId) => ({
+      modelConfigVersionId,
+      harnessConfigVersionId,
+      overrides: {},
+    })),
+  );
+  for (const dimension of dimensions) {
+    if (dimension === 'modelConfigVersionId' || dimension === 'harnessConfigVersionId') continue;
+    const choices = settings?.[dimension];
+    if (choices)
+      selections = selections.flatMap((selection) =>
+        choices.map((value) => ({
+          ...selection,
+          overrides: { ...selection.overrides, [dimension]: value },
+        })),
+      );
+  }
+  return { selections, dimensions };
+}
+
+async function inspectCell(db: Db, projectId: string, selection: Selection, limits: LimitsInForce) {
+  const parsed = configSelectionSchema.safeParse(selection);
+  if (!parsed.success)
+    return { reason: parsed.error.issues.map((i) => i.message).join(' '), resolved: null };
+  try {
+    const resolved = await resolveConfig(db, projectId, parsed.data);
+    const reason = reasonOverLimit(limits, 'tokensPerTrial', resolved.harnessSettings.tokenBudget);
+    if (reason) return { reason, resolved: null };
+    return { reason: null, resolved };
+  } catch (error) {
+    if (!(error instanceof BadRequestException)) throw error;
+    return { reason: error.message, resolved: null };
+  }
+}
+
+export async function buildMatrix(
+  db: Db,
+  projectId: string,
+  id: string,
+  request: MatrixRequest,
+  limits: LimitsInForce,
+  caller: Caller,
+  apply: boolean,
+): Promise<MatrixAnswer> {
+  if (apply) await db.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${id}::uuid FOR UPDATE`;
+  const draft = await db.experiment.findUnique({ where: { id, projectId } });
+  if (!draft) throw noSuchExperiment();
+  requireDraftOwner(caller, draft.ownerId);
+  if (draft.state !== 'draft') throw new ConflictException('Only a draft can change the matrix.');
+  const plan = editablePlan(planSchema.parse(draft.plan));
+  const { selections, dimensions } = combinations(request);
+  const selected = request.selected && new Set(request.selected);
+  const cells: MatrixCell[] = [];
+  for (const [index, selection] of selections.entries()) {
+    const key = contentHash({ selection, index });
+    const inspected = await inspectCell(db, projectId, selection, limits);
+    cells.push({
+      key,
+      selection,
+      ...inspected,
+      selected: !!inspected.resolved && (!selected || selected.has(key)),
+      equivalentTo: null,
+      configVersionId: null,
+    });
+    selected?.delete(key);
+  }
+  if (selected?.size)
+    throw new BadRequestException('Preview the matrix again to select these cells.');
+  const included = cells.filter((c) => c.selected);
+  const first = request.baseline ? included.find((c) => c.key === request.baseline) : included[0];
+  if (!first && (request.baseline || apply))
+    throw new BadRequestException('Choose a compatible selected cell as the baseline.');
+  const matrix: Matrix = { request, dimensions, cells, baseline: first?.key ?? null };
+  const canonical = new Map<string, MatrixCell>();
+  const versions = [];
+  plan.baselineId = null;
+  plan.compared = [];
+  plan.presets = [];
+  plan.comparisons = [];
+  plan.matrix = matrix;
+  plan.prices = await registryPrices(db, plan.prices);
+  for (const cell of first ? [first, ...included.filter((c) => c !== first)] : []) {
+    const { resolved } = cell;
+    if (!resolved) continue;
+    const other = canonical.get(resolved.contentHash);
+    if (other) {
+      cell.equivalentTo = other.key;
+      cell.configVersionId = other.configVersionId;
+      continue;
+    }
+    canonical.set(resolved.contentHash, cell);
+    const versionId = apply
+      ? (await materializeConfig(db, projectId, caller.id, resolved)).id
+      : cell.key;
+    cell.configVersionId = versionId;
+    versions.push({ versionId, modelEntryId: resolved.modelEntryId });
+    if (cell === first) plan.baselineId = versionId;
+    else
+      plan.compared.push({
+        configVersionId: versionId,
+        label: (String(plan.compared.length + 1) + '. ' + resolved.name)
+          .slice(0, 80)
+          .toWellFormed(),
+      });
+  }
+  const tasks = await db.taskVersion.findMany({
+    where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
+    select: { id: true, criteria: true },
+  });
+  const estimate = estimatePlan(
+    plan,
+    versions,
+    {},
+    {
+      tasks: tasks.map((t) => ({
+        versionId: t.id,
+        hasRubric: Array.isArray(t.criteria) && t.criteria.length > 0,
+      })),
+      limits,
+      defaultJudgeId: (await currentJudge(db))?.modelEntryId,
+    },
+  );
+  if (apply)
+    await db.experiment.update({
+      where: { id },
+      data: { plan: toJson(planSchema.parse(plan)), variable: null },
+    });
+  return {
+    matrix,
+    estimate,
+    plannedComparisons: plannedComparisons(plan),
+    runs: versions.length,
+    trials: estimate.configs.reduce((total, c) => total + c.trials, 0),
+  };
+}
