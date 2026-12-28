@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { measureNames, taskListSchema, taskSetSchema, type TaskSummary } from '@goblet/api/task';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
@@ -51,11 +51,26 @@ const tasks = computed(() =>
 );
 const route = useRoute();
 const router = useRouter();
+// A second selection can arrive before the router has committed the first.
+const filters = ref(route.query);
+watch(
+  () => route.query,
+  (value) => {
+    filters.value = value;
+  },
+);
 function filter(key: string) {
   return computed({
-    get: () => (typeof route.query[key] === 'string' ? route.query[key] : ''),
-    set: (value: string) =>
-      void router.replace({ query: { ...route.query, [key]: value || undefined } }),
+    get: () => {
+      const value = filters.value[key];
+      return typeof value === 'string' ? value : '';
+    },
+    set: (value: string) => {
+      const { [key]: previous, ...rest } = filters.value;
+      if (previous === value) return;
+      filters.value = value ? { ...rest, [key]: value } : rest;
+      void router.replace({ query: filters.value });
+    },
   });
 }
 const taskSetId = filter('taskSetId');

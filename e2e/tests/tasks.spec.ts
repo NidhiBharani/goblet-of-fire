@@ -32,7 +32,8 @@ test('the task list filters by set and tags and keeps the selection in the addre
     .filter({ has: page.getByRole('columnheader', { name: 'Graders' }) });
   const tasks = list.getByRole('rowheader');
 
-  await page.getByLabel('Filter by task set').selectOption({ label: 'Project tasks' });
+  const set = page.getByLabel('Filter by task set');
+  const [setId] = await set.selectOption({ label: 'Project tasks' });
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
   const seeded = list.getByRole('row').filter({ hasText: 'Order total' });
   await expect(seeded.getByRole('cell')).toHaveText([
@@ -49,8 +50,15 @@ test('the task list filters by set and tags and keeps the selection in the addre
 
   await expect(tasks).toHaveText([/Order total/]);
   await expect(page.getByText(/^1 of \d+ tasks$/)).toBeVisible();
-  // The address holds the choice, so a link and the way back keep it.
+  // Wait for navigation to finish after both changes, then test the saved address.
+  await expect(page).toHaveURL(
+    ({ searchParams }) =>
+      searchParams.get('taskSetId') === setId &&
+      searchParams.get('focus') === 'File analysis' &&
+      searchParams.get('measures') === 'control',
+  );
   await page.reload();
+  await expect(set.locator('option:checked')).toHaveText('Project tasks');
   await expect(focus).toHaveValue('File analysis');
   await expect(measures).toHaveValue('control');
   await expect(tasks).toHaveText([/Order total/]);
