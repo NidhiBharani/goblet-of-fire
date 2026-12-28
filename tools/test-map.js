@@ -98,7 +98,7 @@ const rows = [
   [
     'api',
     'experiments',
-    'control-experiment copy-experiment execution-settings experiment-limits experiment-options experiments presets start-experiment test-experiments',
+    'control-experiment copy-experiment execution-settings experiment-limits experiment-options experiments matrix presets start-experiment test-experiments',
   ],
   ['api-size', 'experiments', 'sample-size'],
   ['api', 'results', 'trial-progress trials judge-fault'],

@@ -1,3 +1,5 @@
+import type { Caller } from '../access/caller.js';
+import { requireDraftOwner } from './matrix.js';
 import { registryPrices } from './registry-prices.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { available } from '../adapters/builds.js';
@@ -42,7 +44,7 @@ export async function prepareConfig(
   const version = { harnessBuild, modelEntry, settings, note: 'Created from experiment settings.' };
   const { contentHash } = versionContent(version);
   const existing = await db.configVersion.findFirst({
-    where: { contentHash, config: { projectId, archivedAt: null } },
+    where: { contentHash, modelConfigVersionId: null, config: { projectId, archivedAt: null } },
     orderBy: { id: 'asc' },
   });
   return {
@@ -87,14 +89,21 @@ export async function buildGrid(
   id: string,
   grid: Grid,
   limits: LimitsInForce,
-  ownerId?: string,
+  caller: Caller,
+  apply: boolean,
 ): Promise<GridAnswer> {
+  const ownerId = apply ? caller.id : undefined;
   if (ownerId) await db.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${id}::uuid FOR UPDATE`;
   const draft = await db.experiment.findUnique({ where: { id, projectId } });
   if (!draft) throw noSuchExperiment();
+  requireDraftOwner(caller, draft.ownerId);
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can use a grid.');
   const base = await db.configVersion.findUnique({
-    where: { id: grid.baselineId, config: { projectId, archivedAt: null } },
+    where: {
+      id: grid.baselineId,
+      modelConfigVersionId: null,
+      config: { projectId, archivedAt: null },
+    },
     include: { harnessBuild: true },
   });
   if (!base) throw new BadRequestException('Choose a baseline in this project.');
@@ -102,6 +111,8 @@ export async function buildGrid(
   await lockProfiles(db, projectId, settings.profiles, base.harnessBuild);
   refuseInvalid(await checkConfig(db, { ...base, settings }));
   const plan = editablePlan(planSchema.parse(draft.plan));
+  if (plan.matrix) throw new BadRequestException('Change these choices in the matrix.');
+  delete plan.comparisons;
   plan.baselineId = base.id;
   plan.compared = [];
   plan.presets = [];
