@@ -98,9 +98,8 @@ export type Setup = z.infer<typeof setupSchema>;
 export const setupsSchema = z.array(setupSchema);
 import { reviewModeSchema } from '../tasks/task.schema.js';
 export const projectPlanSchema = z.strictObject({
-  harnessBuildId: id.nullable(),
-  modelEntryId: id.nullable(),
-  settings: configSettingsSchema,
+  modelConfigVersionId: id.nullable(),
+  harnessConfigVersionId: id.nullable(),
   trialsPerTask: planSchema.shape.trialsPerTask,
   execution: planSchema.shape.execution,
   analysis: planSchema.shape.analysis,
