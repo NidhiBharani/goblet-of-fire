@@ -53,6 +53,30 @@ A new Sample project includes 32 published examples in **Project tasks**. Use **
 
 For a file task see [FIL-01](tasks/FIL-01). Put starting files in `files/`, reference files in `solution/files/` and paths to delete in `solution/removed.txt`, one per line. A `unit_tests` check names files relative to `graders/` in `test_files`.
 
+### Multiple steps in a task folder
+
+For a sequence, replace the single prompt and its checks with a `steps` list in `task.yaml`. See [FIL-05](tasks/FIL-05/task.yaml) for two sessions and [MIX-02](tasks/MIX-02/task.yaml) for a rubric. Each list entry takes a `prompt` or reads `steps/1/prompt.md`, `steps/2/prompt.md` and so on. Use this structure inside each numbered folder.
+
+| Path | Purpose |
+| --- | --- |
+| `files/` | Files introduced at that step. Root `files/` supplies the initial workspace and every reset. |
+| `solution/answer.md`, `solution/files/`, `solution/removed.txt` | Reference reply and file changes for that step |
+| `graders/` | Hidden files for a unit test |
+| `replies/good/`, `replies/bad/` | Example replies for rubric validation |
+
+Each step needs a reference reply or file change, plus `checks`, `criteria` or both. Start `session` at 1. Keep the number to continue a conversation or increase it by one to start a new one. Set `reset_workspace: true` to replace the workspace. Memory tasks require a reset at each session boundary.
+
+Optional step fields include `weight`, `required`, `stop_on_failure` and `limits` with `steps` (model calls), `tokens` and `minutes`. Set `memory_gb` only under the shared task limits. With an explicit step list, root checks, criteria and solution files assess the whole task. Set `task_weight` for this optional assessment and `overall_pass_mark` for the combined score.
+
+### Bulk editing in Excel
+
+1. In **Task Sets** → **Import tasks**, select a destination set and choose **Download Excel**. The workbook contains your private draft for each task where available, otherwise the latest saved version. An empty set gives a blank template. The download includes reference answers and hidden tests, so keep it private.
+2. Keep the four sheet names and headings. Give each **Tasks** row a unique **Task key**. Use that key on **Steps** and number each task's steps from 1. Link **Checks** and **Criteria** to the same key and step number. Leave the step number blank for a whole-task assessment.
+3. Use literal values and TRUE or FALSE for switches. Files use JSON arrays such as `[{"path":"input.txt","content":"42"}]`. Domains, paths, removed files and sample replies use arrays of strings. For `file_json_equals`, enter **Expected** as JSON, so `42` and `"42"` remain distinct. Use literal text for other expected replies.
+4. Save as `.xlsx` and choose **Choose Excel**. Correct any reported errors and review the tasks to create or drafts to replace. **Confirm import** saves private drafts only. To change an existing task's name, tags or review mode, use the editor.
+
+The upload limit is 10 MiB, including expanded files. Workbooks allow 20,000 rows across all sheets and 32,767 characters per cell. Replace formulas with values before importing.
+
 ## Build and compare configs
 
 1. In **Build** → **Model Configs**, select **New model config**. Choose a model entry version and set temperature, thinking effort and the output limit per call. Save with a name and change note. The pin keeps the recorded limits. If the proxy changes the real model behind an alias, check the warning before comparing results.
