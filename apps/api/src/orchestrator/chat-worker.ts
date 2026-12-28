@@ -4,7 +4,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs
 import { parseTrialSpec, type TraceEvent, type TrialOutput } from '@goblet/contracts';
 import { z } from 'zod';
 import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
-import { snapshot } from '../chat/config.js';
+import { conversationProblem, snapshot } from '../chat/config.js';
 import { redact } from '../chat/chats.js';
 import { replayStop } from '../chat/deployments.js';
 import { Database } from '../database/database.js';
@@ -138,10 +138,12 @@ export class ChatWorker implements OnApplicationBootstrap {
           });
           break;
         }
-        const reason =
-          replaying && chat.deploymentId
-            ? await replayStop(this.db, chat.deploymentId, chat.configVersionId)
-            : null;
+        let reason = null;
+        if (replaying) {
+          if (chat.deploymentId)
+            reason = await replayStop(this.db, chat.deploymentId, chat.configVersionId);
+          reason ??= await conversationProblem(this.db, chat.projectId, config);
+        }
         if (reason) {
           await this.db.chat.updateMany({
             where: { id, state: 'replying' },

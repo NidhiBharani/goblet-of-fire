@@ -198,6 +198,7 @@ const endedWhy = computed(() => {
   const reason = chat.value?.reason;
   if (!reason) return 'Chat ended.';
   // Only its owner sees a chat here.
+  if (reason.endsWith('.')) return 'Chat ended. ' + reason;
   return reason === 'Ended by owner'
     ? 'Chat ended by you.'
     : `Chat ended: ${reason.toLowerCase()}.`;
