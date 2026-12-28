@@ -338,10 +338,15 @@ export async function listRuns(
           why = 'A required step or its evidence is missing. Rerun this task.';
           break;
         }
+        if (result === 'rescore') {
+          why = 'The current judge has not marked the revised sequence of steps.';
+          rescore = true;
+          break;
+        }
         p.trial.result = countsAs(result);
       }
       if (why) {
-        leftOutTasks.push({ taskId, name, why, rescore: false });
+        leftOutTasks.push({ taskId, name, why, rescore });
         continue;
       }
     }
