@@ -1,29 +1,74 @@
 <script setup lang="ts">
 import type { Plan, Preset } from '@goblet/api/plan';
 import type { PlanReview } from '@goblet/api/plan-review';
-import { applyPreset, type PresetOffer } from '@goblet/api/presets';
+import { type PresetOffer } from '@goblet/api/presets';
 import { computed, ref } from 'vue';
+import { matrixPreset } from './matrix-presets';
+import { useMatrixLibrary, submitMatrix } from './matrix';
+import { useAction } from '../api/use-action';
+import ErrorNote from '../ui/ErrorNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import OptionCards from '../ui/OptionCards.vue';
 import { counted } from '../ui/words';
 
 /** Setups for common changes. Pressing one fills in the plan, or says what it misses. */
-const props = defineProps<{ review: PlanReview }>();
+const props = defineProps<{
+  projectId: string;
+  experimentId: string;
+  review: PlanReview;
+  builds: { id: string }[];
+  refresh: (offer: PresetOffer) => Promise<void>;
+}>();
+const { library } = useMatrixLibrary(props.projectId);
+const { busy, run, failure } = useAction();
 const plan = defineModel<Plan>('plan', { required: true });
 
 /** The preset pressed last, if it missed something then. */
-const refused = ref<Preset>();
-const notFilledIn = computed(() =>
-  props.review.presets.find(({ preset, configs }) => preset === refused.value && configs === null),
-);
-
-function press(preset: Preset): void {
-  const offer = props.review.presets.find((one) => one.preset === preset);
-  if (!offer) return;
-  const again = notFilledIn.value?.preset === offer.preset;
-  refused.value = offer.configs === null && !again ? offer.preset : undefined;
-  plan.value = applyPreset(plan.value, offer);
+const notFilledIn = ref<PresetOffer>();
+function press(preset: Preset) {
+  const offer = props.review.presets.find((o) => o.preset === preset);
+  const choices = library.value;
+  if (!offer || !choices) return;
+  const again = notFilledIn.value?.preset === preset;
+  notFilledIn.value = undefined;
+  if (again) return;
+  if (!offer.presets.length) {
+    plan.value.presets = [];
+    return;
+  }
+  const refuse = (reason: string) => {
+    notFilledIn.value = { ...offer, missing: [reason] };
+  };
+  const request = matrixPreset(plan.value, offer, choices, props.builds);
+  if (typeof request === 'string') {
+    refuse(request);
+    return;
+  }
+  return run(async () => {
+    const { matrix } = await submitMatrix(props.projectId, props.experimentId, request);
+    const cells = matrix.cells.filter(
+      (c) =>
+        c.selection.modelConfigVersionId === request.modelConfigVersionIds[0] ||
+        c.selection.harnessConfigVersionId === request.harnessConfigVersionIds[0],
+    );
+    const unavailable = cells.find((c) => c.reason);
+    if (unavailable?.reason) {
+      refuse(unavailable.reason);
+      return;
+    }
+    if (cells.some((c) => c.equivalentTo)) {
+      refuse('These choices have the same effective settings.');
+      return;
+    }
+    await submitMatrix(
+      props.projectId,
+      props.experimentId,
+      { ...request, selected: cells.map((c) => c.key) },
+      true,
+    );
+    await props.refresh(offer);
+  });
 }
 
 const some = (count: number, noun: string) => (count === 0 ? `No ${noun}s` : counted(count, noun));
@@ -55,6 +100,7 @@ const statements = computed(() =>
   <AppCard title="Preset comparison">
     <OptionCards
       label="Presets"
+      :disabled="busy || !library"
       :options="
         review.presets.map((offer) => ({
           value: offer.preset,
@@ -65,6 +111,11 @@ const statements = computed(() =>
       "
       @choose="press"
     />
+    <p class="muted">
+      A preset saves the matching combinations in place of the current ones. Save the draft to keep
+      the task choices.
+    </p>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <!-- Always there, so that what a preset does is read out when it appears. -->
     <div class="outcome" aria-live="polite">
       <AppNote v-if="notFilledIn" tone="warn">

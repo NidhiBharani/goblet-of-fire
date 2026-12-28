@@ -5,7 +5,7 @@ import type { Budget } from '@goblet/api/experiment-options';
 import type { Plan } from '@goblet/api/plan';
 import type { ReadinessItem } from '@goblet/api/plan-review';
 import { ref } from 'vue';
-import BuildGrid from './BuildGrid.vue';
+import ComparisonMatrix from './ComparisonMatrix.vue';
 import ModelPrice from './ModelPrice.vue';
 import CostEstimate from './CostEstimate.vue';
 import SpendingCapField from './SpendingCapField.vue';
@@ -56,7 +56,7 @@ function pricedModels(
 
 <template>
   <SavedPlan
-    v-if="!holds(session, 'experiment.run', projectId)"
+    v-if="!holds(session, 'experiment.run', projectId) || !holds(session, 'config.view', projectId)"
     :project-id="projectId"
     :experiment-id="experimentId"
   />
@@ -76,22 +76,30 @@ function pricedModels(
         mayChange,
         changed,
         savedChecksHold,
+        refreshMatrix,
         budget,
       }"
-      ><PresetCard v-if="mayChange" v-model:plan="draft.plan" :review="review" />
+      ><PresetCard
+        v-if="mayChange"
+        v-model:plan="draft.plan"
+        :review="review"
+        :refresh="refreshMatrix"
+        :builds="parts.harnessBuilds"
+        :project-id
+        :experiment-id
+      />
       <div class="columns">
         <div class="column">
           <PlanConfigs
             v-model:plan="draft.plan"
             :project-id
             :versions="changedVersions"
-            :changes="draft.configChanges"
             :comparisons="review.comparisons"
           >
             <template v-if="mayChange">
-              <span v-if="changed" class="muted">Save the draft to build a grid.</span>
+              <span v-if="changed" class="muted">Save the draft before choosing combinations.</span>
               <button class="button" type="button" :disabled="changed" @click="building = true">
-                Build from grid
+                Choose combinations
               </button>
             </template>
           </PlanConfigs>
@@ -158,14 +166,13 @@ function pricedModels(
         </div>
       </div>
     </template>
-    <template #after="{ draft, parts, mayChange, refreshGrid }">
-      <BuildGrid
+    <template #after="{ draft, mayChange, refreshMatrix }">
+      <ComparisonMatrix
         v-if="building && mayChange"
-        :parts
         :project-id
         :experiment-id
-        :baseline-id="draft.plan.baselineId"
-        :refresh="refreshGrid"
+        :plan="draft.plan"
+        :refresh="refreshMatrix"
         @close="building = false"
       />
     </template>
