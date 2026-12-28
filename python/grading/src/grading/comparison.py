@@ -1,4 +1,4 @@
-"""Compares the configs of an experiment with its baseline, from the trial results.
+"""Compares each pair of configs from the same experiment's trial results.
 
 The method is docs/prd/rules.md, Verdict method, steps 3 to 10. The task is the unit of analysis:
 repeated trials say more about a task and are never further tasks (ADR-0005).
@@ -121,6 +121,7 @@ class _Task:
 class _Comparison:
     """One config on the tasks that one set of figures is about: all of them, or one group."""
 
+    reference: str
     config: str
     group: TaskGroup | None
     planned: bool
@@ -215,6 +216,7 @@ def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
         else:
             outcomes.append(
                 ComparisonOutcome(
+                    reference=comparison.reference,
                     config=comparison.config,
                     verdict=verdict,
                     stopped_by=stopped_by,
@@ -256,15 +258,21 @@ def _all_comparisons(request: ComparisonRequest) -> list[_Comparison]:
 
 def _comparisons(request: ComparisonRequest, planned: PlannedComparison) -> list[_Comparison]:
     """The config on all the tasks, then on each group of them."""
+    reference = planned.reference or request.baseline
+
+    def count(task: ComparedTask, config: str) -> _Count:
+        trials = task.baseline if config == request.baseline else _trials(task, config)
+        return _count(trials, request)
+
     tasks = [
-        _Task(task.task, task.main, _count(task.baseline, request), _count(trials, request))
+        _Task(task.task, task.main, count(task, reference), count(task, planned.config))
         for task in request.tasks
-        for trials in [_trials(task, planned.config)]
     ]
     return [
-        _Comparison(planned.config, None, planned=not request.exploratory, tasks=tasks),
+        _Comparison(reference, planned.config, None, planned=not request.exploratory, tasks=tasks),
         *(
             _Comparison(
+                reference,
                 planned.config,
                 group,
                 planned=group in planned.planned_groups,
@@ -289,8 +297,9 @@ def _sides(request: ComparisonRequest) -> dict[str, list[Sequence[ComparedTrial]
     sides: dict[str, list[Sequence[ComparedTrial]]] = {
         request.baseline: [task.baseline for task in request.tasks]
     }
-    for planned in request.comparisons:
-        sides[planned.config] = [_trials(task, planned.config) for task in request.tasks]
+    for task in request.tasks:
+        for side in task.configs:
+            sides.setdefault(side.config, []).append(side.trials)
     return sides
 
 
@@ -484,7 +493,7 @@ def _stopping_rules(
         fix = "Run the experiment again: a cancelled one never gets a verdict."
         return [ExperimentCancelled(rule="cancelled", fix=fix)]
     rules: list[StoppingRule] = []
-    if request.baseline in request.shared_memory or comparison.config in request.shared_memory:
+    if comparison.reference in request.shared_memory or comparison.config in request.shared_memory:
         rules.append(
             SharedMemory(
                 rule="shared_memory",
@@ -507,7 +516,7 @@ def _stopping_rules(
             )
         )
     for config, counts in (
-        (request.baseline, [task.baseline for task in comparison.tasks]),
+        (comparison.reference, [task.baseline for task in comparison.tasks]),
         (comparison.config, [task.config for task in comparison.tasks]),
     ):
         missing = sum(count.missing for count in counts)

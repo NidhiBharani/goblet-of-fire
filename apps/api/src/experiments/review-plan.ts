@@ -1,6 +1,11 @@
 import { rubricCalls } from './estimate.js';
 import { z } from 'zod';
-import { configParts, differencesBetween, findingFor } from '../configs/config-difference.js';
+import {
+  comparableParts,
+  configParts,
+  differencesBetween,
+  findingFor,
+} from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import { opens } from '../experiment-limits/tidy-address.js';
@@ -119,11 +124,8 @@ export function describeComparison(
   version: ConfigVersionAnswer,
 ): PlannedComparison {
   const differences = differencesBetween(baseline, version);
-  // Builds of different harnesses cannot have been held constant.
-  const heldConstant = configParts.filter(
-    (part) =>
-      !differences.includes(part) &&
-      !(part === 'harnessVersion' && differences.includes('harness')),
+  const heldConstant = comparableParts(baseline, version).filter(
+    (part) => !differences.includes(part),
   );
   return {
     referenceId: baseline.versionId,
