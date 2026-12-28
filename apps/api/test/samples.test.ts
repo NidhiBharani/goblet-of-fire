@@ -52,6 +52,7 @@ const keys = ['COD', 'FIL', 'BUS', 'MIX'].flatMap((group) =>
 
 test('the platform installs all 32 sample tasks', () => {
   expect(tasks).toHaveLength(32);
+  expect(tasks.every((task) => task.taskSetId === platform.project && !task.agent)).toBe(true);
   expect(tasks.map((task) => task.key).sort()).toEqual(keys.toSorted());
 });
 

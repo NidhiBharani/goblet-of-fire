@@ -455,8 +455,14 @@ authorTest(
 authorTest(
   'Folder and ZIP errors leave imports unchanged before the sample drafts are imported',
   async ({ page, base, button, field }) => {
+    const set = await page.request.post('/api' + base + '/task-sets', {
+      data: { name: 'Practice' },
+    });
+    expect(set.ok()).toBe(true);
     await page.goto(base + '/tasks');
     const importing = page.getByRole('region', { name: 'Import tasks' });
+    const destination = importing.getByLabel('Destination set');
+    await destination.selectOption({ label: 'Practice' });
     await field('Choose folder').setInputFiles(
       resolve(import.meta.dirname, '../task-folders/INVALID'),
     );
@@ -469,9 +475,20 @@ authorTest(
     });
     await expect(page.getByRole('alert')).toContainText('nothing was saved');
     await expect(importing).toContainText('upload · path');
-    await button('Import sample tasks').click();
-    await expect(page.getByRole('main').getByRole('status')).toHaveText('32 drafts imported.');
+    await button('Preview sample tasks').click();
+    await expect(importing).toContainText('Create task');
+    await expect(page.getByRole('row', { name: /BUS-01/ })).toHaveCount(0);
+    await destination.selectOption({ label: 'Project tasks' });
+    await expect(button('Confirm import')).toHaveCount(0);
+    await destination.selectOption({ label: 'Practice' });
+    await button('Preview sample tasks').click();
+    await button('Confirm import').click();
+    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
+    await button('Preview sample tasks').click();
+    await expect(importing).toContainText('Replace my draft');
+    await button('Cancel import').click();
     await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Decide a refund');
+    await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Practice');
     // A draft that was never a version is described by what it holds.
     await expect(page.getByRole('row', { name: /MIX-07/ })).toContainText('Final answer equals');
   },

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { privateDraftSchema } from '@goblet/api/task';
-import { ref } from 'vue';
+import { importPreviewSchema, privateDraftSchema, taskSetSchema } from '@goblet/api/task';
+import { computed, ref, shallowRef, watch } from 'vue';
+import { useAnswer } from '../api/use-answer';
 import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FileButton from '../ui/FileButton.vue';
+import FormField from '../ui/FormField.vue';
 import { counted } from '../ui/words';
 import { chosenFiles, droppedFiles, nameOf, type ImportFile } from './import-files';
 
@@ -16,16 +18,51 @@ const { run, busy, failure, notice } = useAction();
 const refused = ref<{ name: string; problems: NonNullable<Refusal['problems']> }>();
 const over = ref(false);
 
-/** Without files it imports the sample tasks that came with the platform. */
-async function send(files?: ImportFile[]): Promise<string | undefined> {
+const {
+  data: sets,
+  failure: setFailure,
+  retry,
+} = useAnswer(() => props.base + '/task-sets', taskSetSchema.array());
+const taskSetId = ref('');
+const destination = computed(() => sets.value?.find((set) => set.id === taskSetId.value));
+const disabled = computed(() => busy.value || !destination.value);
+const pending = shallowRef<{
+  preview: ReturnType<typeof importPreviewSchema.parse>;
+  files: ImportFile[] | undefined;
+}>();
+
+watch(
+  () => props.base,
+  () => {
+    taskSetId.value = '';
+  },
+);
+watch(taskSetId, () => {
+  pending.value = undefined;
   refused.value = undefined;
+  notice.value = undefined;
+  failure.value = undefined;
+});
+
+/** A second request confirms the preview with the same files and destination. */
+async function send(files?: ImportFile[], token?: string): Promise<string | undefined> {
+  const set = destination.value;
+  if (!set) return;
+  refused.value = undefined;
+  pending.value = undefined;
   const body = new FormData();
   for (const [path, file] of files ?? []) body.append(path, file);
+  const path = props.base + '/task-imports' + (files ? '' : '/shipped') + '?taskSetId=' + set.id;
+  const options = { body: files ? body : undefined, limitMs: 60000 };
   try {
-    const drafts = await callApi('POST', props.base + '/task-imports' + (files ? '' : '/shipped'), {
-      body: files ? body : undefined,
+    if (!token) {
+      const preview = await callApi('POST', path, { ...options, answer: importPreviewSchema });
+      if (preview.taskSetId === taskSetId.value) pending.value = { preview, files };
+      return;
+    }
+    const drafts = await callApi('POST', path + '&confirm=' + token, {
+      ...options,
       answer: privateDraftSchema.array(),
-      limitMs: 60000,
     });
     emit('imported');
     return counted(drafts.length, 'draft') + ' imported.';
@@ -38,12 +75,16 @@ async function send(files?: ImportFile[]): Promise<string | undefined> {
     return undefined;
   }
 }
+function confirmImport() {
+  const request = pending.value;
+  if (request) return run(() => send(request.files, request.preview.token));
+}
 function choose(files: File[]) {
   return run(() => send(chosenFiles(files)));
 }
 function drop({ dataTransfer }: DragEvent) {
   over.value = false;
-  if (!dataTransfer) return;
+  if (disabled.value || !dataTransfer) return;
   const dropped = droppedFiles(dataTransfer);
   return run(async () => {
     const files = await dropped;
@@ -54,10 +95,17 @@ function drop({ dataTransfer }: DragEvent) {
 
 <template>
   <AppCard title="Import tasks">
+    <ErrorNote v-if="setFailure" what="Task sets" :retry>{{ setFailure }}</ErrorNote>
+    <FormField v-slot="{ field }" label="Destination set">
+      <select v-bind="field" v-model="taskSetId" :disabled="busy || !sets">
+        <option disabled value="">Choose a set</option>
+        <option v-for="set in sets" :key="set.id" :value="set.id">{{ set.name }}</option>
+      </select>
+    </FormField>
     <div
       class="drop stack"
       :class="{ over }"
-      @dragover.prevent="over = true"
+      @dragover.prevent="over = !disabled"
       @dragleave="over = false"
       @drop.prevent="drop"
     >
@@ -66,16 +114,35 @@ function drop({ dataTransfer }: DragEvent) {
         and tags.
       </p>
       <div class="page-actions">
-        <FileButton
-          label="Choose folder"
-          webkitdirectory
-          multiple
-          :disabled="busy"
-          @choose="choose"
-        />
-        <FileButton label="Choose ZIP" accept=".zip" :disabled="busy" @choose="choose" />
+        <FileButton label="Choose folder" webkitdirectory multiple :disabled @choose="choose" />
+        <FileButton label="Choose ZIP" accept=".zip" :disabled @choose="choose" />
       </div>
     </div>
+    <button class="link" :disabled @click="run(() => send())">Preview sample tasks</button>
+    <template v-if="pending">
+      <p>
+        <b>Import preview · {{ destination?.name }}</b>
+      </p>
+      <ul class="rows preview" tabindex="0" aria-label="Draft changes">
+        <li v-for="item in pending.preview.items" :key="item.key">
+          <span class="mono">{{ item.key }}</span> · {{ item.name }}
+          <p class="muted">
+            {{
+              item.action === 'create'
+                ? 'Create task'
+                : item.hasDraft
+                  ? 'Replace my draft'
+                  : 'Start my draft'
+            }}
+          </p>
+        </li>
+      </ul>
+      <p class="muted">Only your drafts in this set change. Saved versions stay unchanged.</p>
+      <div class="page-actions">
+        <button class="button primary" :disabled @click="confirmImport">Confirm import</button>
+        <button class="button" @click="pending = undefined">Cancel import</button>
+      </div>
+    </template>
     <template v-if="refused">
       <ErrorNote
         ><b>{{ refused.name }} was not imported.</b>
@@ -89,8 +156,6 @@ function drop({ dataTransfer }: DragEvent) {
       </ul>
     </template>
     <ActionNote :failure :notice />
-    <p class="muted">An import replaces your private draft of a task with the same key.</p>
-    <button class="link" :disabled="busy" @click="run(() => send())">Import sample tasks</button>
   </AppCard>
 </template>
 
@@ -105,6 +170,11 @@ function drop({ dataTransfer }: DragEvent) {
 .over {
   border-color: var(--accent);
   background: var(--accent-bg);
+}
+
+.preview {
+  max-height: 18rem;
+  overflow-y: auto;
 }
 
 li {
