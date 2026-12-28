@@ -23,7 +23,7 @@ import { isId } from '../is-id.js';
 import { profileCapabilities } from '../configs/adapter-settings.js';
 import { incompatibleProfile, profileRequirements } from '../configs/lock-profiles.js';
 import { agent, buildReason, ChatConfigs, current, missing, snapshot, visible } from './config.js';
-import { available, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
+import { continuing, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
 
 type Address = { projectId: string; chatId: string };
 @Controller('projects/:projectId')
@@ -38,6 +38,12 @@ export class ChatController {
   @Needs('chat.use', projectInAddress)
   async options(@Param('projectId') projectId: string, @Query('agentId') agentId?: string) {
     if (agentId) await agent(this.db, projectId, agentId);
+    // Chat members need the selected version and state, without deployment management access.
+    const deployments = await this.db.deployment.findMany({
+      where: { projectId, channel: 'chat' },
+      select: { id: true, name: true, configVersionId: true, enabled: true },
+      orderBy: { name: 'asc' },
+    });
     const agents = await this.db.agent.findMany({
       where: { projectId, archivedAt: null },
       select: { id: true, name: true, slug: true, profileId: true },
@@ -116,6 +122,7 @@ export class ChatController {
     }));
     return {
       agents,
+      deployments,
       profiles,
       configs,
       pairs,
@@ -147,7 +154,7 @@ export class ChatController {
   @Needs('chat.use', projectInAddress)
   async list(@Param('projectId') projectId: string, @CurrentCaller() caller: Caller) {
     const rows = await this.db.chat.findMany({
-      where: { projectId, accountId: caller.id },
+      where: { projectId, accountId: caller.id, keyId: null },
       orderBy: { updatedAt: 'desc' },
     });
     return rows.map(
@@ -185,7 +192,7 @@ export class ChatController {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
       const chat = await owned(tx, a.projectId, caller.id, a.chatId);
-      available(chat.state);
+      await continuing(tx, chat);
       await tx.chat.update({ where: { id: chat.id }, data: { updatedAt: new Date() } });
       return tx.chatSession.create({ data: { chatId: chat.id, number: chat.sessions.length + 1 } });
     });
