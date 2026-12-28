@@ -40,8 +40,6 @@ const run = z.object({
 });
 const agent = z.object({ id: z.guid(), name: z.string() });
 const allowance = z.object({
-  callsPerMinute: z.number(),
-  callsLastMinute: z.number(),
   dailySpendUsd: z.number(),
   spentTodayUsd: z.number(),
   unknownReplies: z.number(),
@@ -85,6 +83,8 @@ export const dashboardSchema = z.object({
   ),
   deployments: z.array(
     allowance.extend({
+      callsPerMinute: z.number(),
+      callsLastMinute: z.number(),
       id: z.guid(),
       name: z.string(),
       channel: z.enum(['chat', 'api']),

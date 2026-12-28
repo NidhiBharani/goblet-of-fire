@@ -175,7 +175,6 @@ export class DeploymentsController {
           changes: history,
           dailySpendUsd: dailySpendUsd.toNumber(),
           sharedAllowance: sharedAllowance && {
-            callsPerMinute: sharedAllowance.callsPerMinute,
             dailySpendUsd: sharedAllowance.dailySpendUsd.toNumber(),
           },
         };

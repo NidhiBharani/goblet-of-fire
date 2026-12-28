@@ -29,6 +29,7 @@ const otherProject = {
 const anyId: unknown = expect.any(String);
 
 const keys = {
+  LOW_RATE_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   ARCHIVED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   ACTIVE_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   REVOKED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
@@ -324,15 +325,19 @@ test('a replay admitted yesterday counts towards today’s shared spend when its
     configVersionId: '00000000-0000-7000-8000-000000000093',
     sessions: [{ replies: [{ text: 'Currency?', reply: 'USD' }] }],
   });
-  const limits = { callsPerMinute: 11, dailySpendUsd: 0.75 };
+  const limits = { dailySpendUsd: 0.75 };
   for (const d of rows)
-    expect(d).toMatchObject({ legacyAgentId: chat.legacyAgentId, sharedAllowance: limits });
+    expect(d).toMatchObject({
+      legacyAgentId: chat.legacyAgentId,
+      callsPerMinute: 11,
+      sharedAllowance: limits,
+    });
   const dashboard = dashboardSchema.parse((await admin.call('GET', project + '/dashboard')).body);
   expect(dashboard.liveUsage).toMatchObject({
-    value: 2,
+    value: 3,
     chats: 1,
-    deployments: 2,
-    callsByDay: [0, 0, 0, 0, 0, 1, 1],
+    deployments: 3,
+    callsByDay: [0, 0, 0, 0, 0, 1, 2],
   });
   for (const row of rows) {
     const usage = dashboard.deployments.find((d) => d.id === row.id);
@@ -347,7 +352,7 @@ test('a replay admitted yesterday counts towards today’s shared spend when its
   const budget = await admin.call('GET', project + '/budget');
   const { byPurpose } = projectBudgetSchema.parse(budget.body);
   expect(byPurpose).toContainEqual({ purpose: 'chat', spentUsd: 0.25, unknownPriceCalls: 0 });
-  expect(byPurpose).toContainEqual({ purpose: 'api_call', spentUsd: 0.5, unknownPriceCalls: 0 });
+  expect(byPurpose).toContainEqual({ purpose: 'api_call', spentUsd: 0.5, unknownPriceCalls: 1 });
 });
 
 test.each([
@@ -662,6 +667,28 @@ test('Chat shows the recorded choice on reopening and the frozen choice before s
       unresolved: false,
     });
   }
+});
+
+test('a migrated API deployment at its rate limit still leaves Chat its own slot', async () => {
+  const rows = (await deployments()).filter((d) => d.slug === 'recorded');
+  const chat = rows.find((d) => d.channel === 'chat');
+  const api = rows.find((d) => d.channel === 'api');
+  if (!chat || !api) throw new Error('Missing migrated deployments');
+  const dashboard = dashboardSchema.parse((await admin.call('GET', project + '/dashboard')).body);
+  expect(dashboard.deployments.find((d) => d.id === api.id)).toMatchObject({
+    callsPerMinute: 1,
+    callsLastMinute: 1,
+  });
+  expect(dashboard.deployments.find((d) => d.id === chat.id)).toMatchObject({
+    unknownReplies: 0,
+    sharedAllowance: { spentTodayUsd: 0, unknownReplies: 1 },
+  });
+  const chats = project + '/chats';
+  const started = await admin.call('POST', chats, { deploymentId: chat.id });
+  const { id } = z.object({ id: z.guid() }).parse(started.body);
+  expect((await admin.call('POST', chats + '/' + id + '/messages', { text: 'Help' })).status).toBe(
+    202,
+  );
 });
 
 test('an unmapped publication needs one recorded profile choice, including an explicit No profile', async () => {
