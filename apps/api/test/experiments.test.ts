@@ -1059,7 +1059,7 @@ test('a plan refuses every unsupported setting together, including temperature w
   ]);
   expect(message).toContain('Temperature');
   expect(message).toContain('thinkingEffort to none');
-  expect(message).toContain('393216');
+  expect(message).toContain('Use at most 393,216.');
 });
 
 test('a new thinking effort in the capability map is usable when saving a config version', async () => {
@@ -1081,4 +1081,15 @@ test('a new thinking effort in the capability map is usable when saving a config
     await changeTo(id, { settings: { thinkingEffort: 'extended' } }),
   ]);
   expect((await configVersion(baselineId)).settings.thinkingEffort).toBe('extended');
+});
+
+test('search includes older matches beyond a full batch of newer drafts', async () => {
+  const oldest = await newDraft(engineer, 'Batch boundary');
+  for (let i = 0; i < 50; i++) await newDraft(engineer, 'Newer draft');
+  const newest = await newDraft(engineer, 'Batch boundary');
+  const list = await engineer.call('GET', project + '/experiments?search=boundary');
+  expect(list.body).toMatchObject([
+    { id: newest.split('/').at(-1) },
+    { id: oldest.split('/').at(-1) },
+  ]);
 });

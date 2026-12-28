@@ -1,9 +1,10 @@
+import { platformCost } from '../experiments/priced-calls.js';
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import type { Database } from '../database/database.js';
 import { currentAiReviewer, judgeChoice } from '../judge/judge-choice.js';
-import type { ModelCallEnding } from '../generated/prisma/client.js';
+import { type ModelCallEnding, Prisma } from '../generated/prisma/client.js';
 import type { PlatformCalls } from '../models/platform-calls.js';
 import { readContent } from '../tasks/versions.js';
 import { alignment } from './checks.js';
@@ -72,6 +73,7 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
     where: { workId: id, purpose: 'ai_review' },
     orderBy: { createdAt: 'desc' },
   });
+  const costUsd = call ? (await platformCost(db, Prisma.sql`id=${call.id}::uuid`)).usd : null;
   await db.$transaction(async (tx) => {
     const r = await findReview(tx, { projectId, reviewId: id }, true);
     if (r.state !== 'ai_running') return;
@@ -82,7 +84,7 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
       judgeCalibrated: model?.eligible ?? false,
       at: at.toISOString(),
       durationMs: call?.durationMs ?? 0,
-      costUsd: call?.costUsd?.toNumber() ?? null,
+      costUsd,
       answers: null,
       failure: null,
     };

@@ -288,6 +288,24 @@ test('every part of a plan that can be set is copied', async () => {
   const saved = await engineer.call('PUT', source, { name: 'Tuned', plan: tuned });
   expect(saved).toMatchObject({ status: 200, body: { plan: tuned } });
   const changed = await readExperiment(engineer, source);
+  expect(changed.review.settings).toMatchObject({
+    rubricPassMark: { value: 75, source: 'this experiment', reset: { value: null } },
+    judgeModelEntryId: { value: judge.id, source: 'this experiment', reset: { value: null } },
+  });
+  expect(changed.review.overrides).toContainEqual(
+    expect.objectContaining({
+      setting: 'judgeModelEntryId',
+      value: judge.name,
+      default: 'Platform default',
+    }),
+  );
+  expect(changed.review.overrides).toContainEqual(
+    expect.objectContaining({
+      setting: 'rubricPassMark',
+      value: '75%',
+      default: 'Each task’s pass mark',
+    }),
+  );
   // A setting that is added to the plan fails here until this test changes it too.
   expect(sameParts(untouched.plan, changed.plan)).toEqual([]);
 
@@ -618,6 +636,10 @@ const anyStringValue: unknown = expect.any(String);
 test('a disabled model or unavailable build is marked on the copy and blocks its plan', async () => {
   const source = await makeDraft(engineer, project, plan);
   const { plan: original } = await readExperiment(engineer, source);
+  expect((await engineer.call('POST', source + '/start')).status).toBe(202);
+  const ready = await makeDraft(engineer, project, plan);
+  const repeat = async () =>
+    repeatPreviewSchema.parse((await engineer.call('GET', source + '/repeat-preview')).body);
   const { modelEntryId, harnessBuildId } = z
     .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
     .parse(
@@ -633,10 +655,18 @@ test('a disabled model or unavailable build is marked on the copy and blocks its
   try {
     expect((await admin.call('POST', model + '/disable')).status).toBe(201);
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('disabled');
+    const disabled = await repeat();
+    expect(disabled.checks.find((c) => c.part === 'Model entry')?.matched).toBe(false);
+    expect(disabled.blockers.filter((r) => r.includes('disabled'))).toHaveLength(1);
+    expect((await engineer.call('POST', source + '/repeats')).status).toBe(409);
     const copied = await copy(engineer, source);
     expect((await obstaclesIn(copied)).join()).toContain('disabled');
     await admin.call('POST', model + '/approve');
+    expect((await readExperiment(engineer, ready)).review.ready).toBe(true);
     await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: false } });
+    const refused = await engineer.call('POST', ready + '/start');
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain('unavailable');
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('unavailable');
     expect((await obstaclesIn(copied)).join()).toContain('unavailable');
   } finally {

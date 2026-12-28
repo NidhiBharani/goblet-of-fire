@@ -1,3 +1,5 @@
+import { Prisma } from '../generated/prisma/client.js';
+import { platformCost } from '../experiments/priced-calls.js';
 import { isDeepStrictEqual } from 'node:util';
 import { admitSpend } from '../experiments/project-budget.js';
 import { startCalibrationSchema, type StartCalibration } from './judge.schema.js';
@@ -99,10 +101,7 @@ export class JudgesController {
       assigned,
       calibrations: await Promise.all(
         jobs.map(async ({ id, state, realModel, createdAt, error, figures, marks }) => {
-          const calls = await this.db.platformModelCall.findMany({
-            where: { workId: id },
-            select: { costUsd: true },
-          });
+          const { usd: costUsd } = await platformCost(this.db, Prisma.sql`"workId"=${id}::uuid`);
           return {
             id,
             state,
@@ -111,9 +110,7 @@ export class JudgesController {
             createdAt: createdAt.toISOString(),
             figures: figures ? parseJudgeAgreementResult(figures) : null,
             completed: z.array(z.unknown()).parse(marks).length,
-            costUsd: calls.some((c) => c.costUsd === null)
-              ? null
-              : calls.reduce((s, c) => s + (c.costUsd?.toNumber() ?? 0), 0),
+            costUsd,
           };
         }),
       ),
