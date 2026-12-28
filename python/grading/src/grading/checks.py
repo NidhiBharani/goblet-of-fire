@@ -1,6 +1,7 @@
 """Runs a task's checks on what a trial left behind."""
 
 import json
+from fractions import Fraction
 from typing import Literal
 
 import regex
@@ -261,7 +262,14 @@ def aggregate(request: AggregateRequest) -> GradeResult:
         )
         for row in rows
     ]
-    score = 100 * sum(p.earned for p in parts) / sum(p.weight for p in parts)
+    # Compare the author's decimal weights exactly, even at a 100% pass mark.
+    weights = [Fraction(str(row.weight)) for row in rows]
+    weighted = sum(
+        weight * Fraction(str(row.grade.score))
+        for row, weight in zip(rows, weights, strict=True)
+        if row.grade
+    )
+    score = weighted / sum(weights)
     grades = [row.grade for row in rows if row.grade]
     stop = next(
         (
@@ -282,7 +290,7 @@ def aggregate(request: AggregateRequest) -> GradeResult:
             }
         )
     passed = (
-        score >= request.pass_mark
+        score >= Fraction(str(request.pass_mark))
         and all(p.earned or not p.required for g in grades for p in g.parts)
         and all(g.rubric_result is None or g.rubric_result.required_met for g in grades)
         and stop is None
@@ -293,7 +301,7 @@ def aggregate(request: AggregateRequest) -> GradeResult:
         assessments=rows,
         stopped_at=stop,
         passed=passed,
-        score=score,
+        score=float(score),
         pass_mark=request.pass_mark,
         scoring=Weighted(rule="weighted", passMark=request.pass_mark, rubricWeight=0),
         parts=parts,

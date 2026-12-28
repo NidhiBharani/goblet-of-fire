@@ -624,3 +624,23 @@ def test_other_steps_cannot_compensate_for_a_required_check_or_criterion(require
     ).json()
     assert result["score"] == 50
     assert not result["passed"]
+
+
+def test_full_marks_with_decimal_step_weights_meet_a_hundred_percent_cutoff() -> None:
+    client = TestClient(app)
+    full = client.post(
+        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+    ).json()
+    response = client.post(
+        "/aggregate",
+        json={
+            "assessments": [
+                {"step": 1, "weight": 0.1, "grade": full},
+                {"step": 2, "weight": 1.3, "grade": full},
+            ],
+            "pass_mark": 100,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["score"] == 100
+    assert response.json()["passed"]
