@@ -102,7 +102,7 @@ const rows = [
   ],
   ['api-size', 'experiments', 'sample-size'],
   ['api', 'results', 'trial-progress trials judge-fault'],
-  ['api', 'configs', 'building'],
+  ['api', 'configs', 'building config-components'],
   ['api', 'models', 'adapters models proxy-link'],
   ['api', 'tasks', 'task-imports task-sets test-tasks'],
   ['api', 'chat', 'deployments playground'],
