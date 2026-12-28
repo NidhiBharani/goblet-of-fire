@@ -4,8 +4,7 @@ import { reviewWithAi } from '../reviews/ai.js';
 import { checkJob } from '../reports/check-reply.js';
 import { parseGradeResult } from '@goblet/contracts';
 import { trialTermsSchema } from '../trials/trial.schema.js';
-import { leftOutSchema } from '../trials/failures.schema.js';
-import { needsFiles } from '../judge/assessments.js';
+import { filesOmitted } from '../judge/assessments.js';
 import { rescore } from './rescore.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
@@ -22,7 +21,7 @@ import { taskTerms } from '../tasks/task-limits.js';
 import type { TaskValidationAnswer } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { PlatformFault } from './internal-call.js';
-import { RerunRequired, TrialGrader } from './trial-grader.js';
+import { NewMarksRequired, RerunRequired, TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
 const taskJob = z.object({
@@ -150,16 +149,12 @@ export class TaskWork implements OnApplicationBootstrap {
     const attempt = trial.attempts[0];
     if (!attempt) throw new Error('No saved attempt');
     const stored = trial.scores[0]?.grade;
-    if (
-      needsFiles(readContent(version), false) &&
-      leftOutSchema.parse(trial.leftOut).some((missing) => missing.what === 'changed_files')
-    )
-      return 'rerun';
     try {
       const result = await this.grader.score({ ...attempt, ending: null, reason: null }, version, {
         trialId: id,
         projectId: trial.projectId,
         terms: trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
+        filesOmitted: filesOmitted(trial.leftOut),
         previous: stored ? parseGradeResult(stored) : null,
         scoring: null,
         passMark: null,
@@ -167,6 +162,7 @@ export class TaskWork implements OnApplicationBootstrap {
       return result.ending;
     } catch (error) {
       if (error instanceof RerunRequired) return 'rerun';
+      if (error instanceof NewMarksRequired) return 'rescore';
       throw error;
     }
   }

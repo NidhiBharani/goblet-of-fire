@@ -153,7 +153,11 @@ function assessment({ read, json, issue }: Row) {
 }
 function check({ read, json }: Row) {
   const type = read('Type');
-  const expected = type === 'file_json_equals' ? json('Expected') : read('Expected');
+  const equality = type === 'file_content_equals' || type === 'final_answer_equals';
+  const expected =
+    type === 'file_json_equals'
+      ? json('Expected')
+      : (read('Expected') ?? (equality ? '' : undefined));
   const fields = {
     name: read('Name'),
     type,

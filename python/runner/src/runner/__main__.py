@@ -19,9 +19,9 @@ def main() -> int:
     arguments.add_argument("--capabilities", action="store_true")
     asked = arguments.parse_args()
 
-    manifest, adapter = find_harness()
+    manifest, make_adapter = find_harness()
     if asked.capabilities:
-        settings = adapter.capabilities().items()
+        settings = make_adapter().capabilities().items()
         print(json.dumps({name: dataclasses.asdict(setting) for name, setting in settings}))
         return 0
 
@@ -31,7 +31,7 @@ def main() -> int:
         spec = TrialSpec.model_validate_json(SPEC_FILE.read_bytes())
         SPEC_FILE.unlink()
     while True:
-        trial = Trial(manifest, adapter, spec)
+        trial = Trial(manifest, make_adapter, spec)
         trial.cancel_on_stop_signal()
         code = trial.run(HOME, WORKSPACE, OUTPUT_FILE)
         if not spec.chat_turn or code:
@@ -41,7 +41,6 @@ def main() -> int:
         following = wait_for_message()
         following.memory = spec.memory
         spec = following
-        adapter = type(adapter)()
         if spec.chat_turn == 1:
             reset_session(HOME, WORKSPACE)
 

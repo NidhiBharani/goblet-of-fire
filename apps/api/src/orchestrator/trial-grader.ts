@@ -1,6 +1,7 @@
 import { Inspection } from './inspection.js';
 import { Database } from '../database/database.js';
 import { planSchema } from '../experiments/plan.js';
+import { needsFiles } from '../judge/assessments.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import { sameRealModel } from '../models/versions.js';
@@ -46,6 +47,9 @@ export class RerunRequired extends Error {
   }
 }
 
+/** A history read may refresh checks, but only an explicit rescore may request new marks. */
+export class NewMarksRequired extends Error {}
+
 // Trusted marks live only on the attempt. Nothing in the runner's output can supply them.
 const assessed = z.object({
   grade: z.custom<GradeResult>(isGradeResult).nullable(),
@@ -63,6 +67,7 @@ interface Scoring {
   terms: TrialTerms;
   /** A history refresh can reuse marks, never make paid calls. */
   previous?: GradeResult | null;
+  filesOmitted?: boolean;
 }
 
 /** A named file can still prove presence or absence when the runner could not save its text. */
@@ -283,6 +288,8 @@ export class TrialGrader {
     const startingFiles = position === null ? content.startingFiles : last.starting_files;
     // Only the revised execution path needs evidence. A history refresh reuses existing marks.
     if (previous !== undefined || (scoring && scoring.number !== 1)) {
+      if (context.filesOmitted && needsFiles(assessment, previous === undefined))
+        throw new RerunRequired();
       if (assessment.checks.some((check) => needsOmittedContent(check, last)))
         throw new RerunRequired();
       if (
@@ -298,9 +305,12 @@ export class TrialGrader {
     let rubric: RubricResult | null = null;
     if (assessment.criteria.length) {
       if (previous !== undefined) {
+        // Task marks cover exactly the executed prefix in the previous score version.
+        if (position === null && steps.length !== (previous?.stopped_at ?? content.steps.length))
+          throw new NewMarksRequired();
         rubric =
           previous?.assessments?.find((a) => a.step === position)?.grade?.rubric_result ?? null;
-        if (!rubric) throw new RerunRequired();
+        if (!rubric) throw new NewMarksRequired();
       } else {
         const choice = await judgeChoice(this.db, scoring?.judgeModelEntryId);
         result.judgeModelEntryId = choice?.modelEntryId ?? null;

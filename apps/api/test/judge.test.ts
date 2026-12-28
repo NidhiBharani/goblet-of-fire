@@ -804,8 +804,8 @@ test('a changed check cannot rescore through a previously skipped step, even on 
     },
     {
       prompt: 'Explain the total.',
-      answer: { finalAnswer: 'Explanation' },
-      checks: [{ name: 'Explanation', type: 'final_answer_contains', expected: 'Explanation' }],
+      answer: { files: [{ path: 'explanation.txt', content: 'Explanation' }] },
+      checks: [{ name: 'Explanation', type: 'file_exists', path: 'explanation.txt' }],
     },
   ];
   const original = await save(steps('43'), null);
@@ -822,34 +822,90 @@ test('a changed check cannot rescore through a previously skipped step, even on 
       ],
     },
   });
-  const address = await makeDraft(admin, project, { main: [name, 'Order total'] });
+  const address = await makeDraft(admin, project, {
+    main: [name],
+    inspection: { retainedFiles: 'none' },
+  });
   expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
   await waitFor(
     address + '/results',
     (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
   );
-  const revised = await save(steps('42'), original);
+  // Files were discarded, but the only check needing them is still skipped.
+  const stillStopped = await save(steps('44'), original);
+  expect(await validate(stillStopped)).toMatchObject({ state: 'passed' });
+  await release(stillStopped);
+  expect((await admin.call('GET', base + '/runs?scoring=current')).body).toMatchObject({
+    leftOutTasks: [],
+    sharedTasks: [{ taskId, rescored: true }],
+  });
+  const path = address + '/score-versions';
+  const changeTo = (versionId: string) => ({
+    reason: 'Correct the expected total',
+    changes: [{ taskId, versionId }],
+  });
+  const scores = z.array(z.object({ state: z.string() }));
+  expect((await admin.call('POST', path, changeTo(stillStopped))).status).toBe(201);
+  await waitFor(path, (v) => scores.parse(v)[1]?.state === 'completed');
+  const revised = await save(steps('42'), stillStopped);
   expect(await validate(revised)).toMatchObject({ state: 'passed' });
   await release(revised);
   const why: unknown = expect.stringMatching(/rerun/i);
   expect((await admin.call('GET', base + '/runs?scoring=current')).body).toMatchObject({
     leftOutTasks: [{ taskId, why, rescore: false }],
   });
-  const path = address + '/score-versions';
-  const change = {
-    reason: 'Correct the expected total',
-    changes: [{ taskId, versionId: revised }],
-  };
-  expect((await admin.call('POST', path, change)).status).toBe(201);
-  const result = await waitFor(
-    path,
-    (v) => z.array(z.object({ state: z.string() })).parse(v)[1]?.state === 'failed',
-  );
+  expect((await admin.call('POST', path, changeTo(revised))).status).toBe(201);
+  const result = await waitFor(path, (v) => scores.parse(v)[2]?.state === 'failed');
   expect(result).toMatchObject([
     { official: true },
+    { state: 'completed' },
     { state: 'failed', official: false, error: why },
   ]);
-  expect((await admin.call('POST', path + '/2/official')).status).toBe(409);
+  expect((await admin.call('POST', path + '/3/official')).status).toBe(409);
+});
+
+test('a history refresh needs new task marks when a changed stop rule shortens the trajectory', async () => {
+  const { admin, path, project, base, name, taskId, content, save, validate } = await rubric();
+  for (let n = 1; n <= 30; n++)
+    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
+      200,
+    );
+  await calibrate(path);
+  const steps = (stopOnFailure: boolean) => [
+    {
+      prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+      stopOnFailure,
+      answer: { finalAnswer: '43' },
+      checks: [{ name: 'Total', type: 'final_answer_equals', expected: '43' }],
+    },
+    {
+      prompt: 'Compute the total.',
+      answer: { finalAnswer: '41' },
+      checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '41' }],
+    },
+  ];
+  const task = { answer: content.answer, criteria: content.criteria };
+  const original = await save(steps(false), null, task);
+  expect(await validate(original)).toMatchObject({ state: 'passed' });
+  await release(original);
+  const address = await makeDraft(admin, project, {
+    main: [name],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
+  });
+  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+  await waitFor(
+    address + '/results',
+    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
+  );
+  const current = () => admin.call('GET', base + '/runs?scoring=current');
+  expect((await current()).body).toMatchObject({ leftOutTasks: [] });
+  const revised = await save(steps(true), original, task);
+  expect(await validate(revised)).toMatchObject({ state: 'passed' });
+  await release(revised);
+  expect((await current()).body).toMatchObject({
+    leftOutTasks: [{ taskId, rescore: true }],
+  });
 });
 
 test('a private stop decision reuses the judge marks and includes the whole task once', async () => {

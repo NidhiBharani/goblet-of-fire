@@ -304,7 +304,10 @@ test('Excel exports the current author’s draft, never another author’s priva
       steps: [
         {
           prompt: '=1+2',
-          checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '003' }],
+          checks: [
+            { name: 'Reply', type: 'final_answer_equals', expected: '003' },
+            { name: 'No changes', type: 'only_changed', paths: [] },
+          ],
           answer: { finalAnswer: '003' },
         },
         {
@@ -342,8 +345,15 @@ test('Excel exports the current author’s draft, never another author’s priva
       startingFiles: [{ path: 'scratch', content: 'old' }],
       checks: [
         { type: 'file_json_equals', name: 'Amount', path: 'result.txt', pointer: '', expected: 42 },
+        { type: 'file_content_equals', name: 'Empty file', path: 'empty.txt', expected: '' },
+        { type: 'final_answer_equals', name: 'Empty reply', expected: '' },
       ],
-      answer: { files: [{ path: 'result.txt', content: '42' }] },
+      answer: {
+        files: [
+          { path: 'result.txt', content: '42' },
+          { path: 'empty.txt', content: '' },
+        ],
+      },
     };
     expect((await admin.call('PUT', task + '/draft', body)).status).toBe(200);
     const shared = await readExcel(await (await download(author)).arrayBuffer());
@@ -357,6 +367,9 @@ test('Excel exports the current author’s draft, never another author’s priva
     expect(sheets[1]?.data[2]).toContain('Keep this private');
     expect(sheets[2]?.data.slice(1).map((r) => r.slice(0, 2))).toEqual([
       ['SUM-01', null],
+      ['SUM-01', null],
+      ['SUM-01', null],
+      ['SUM-01', 1],
       ['SUM-01', 1],
     ]);
     expect(sheets[3]?.data[1]).toContain('Totals are right');
