@@ -33,7 +33,7 @@ export class CheckReply implements OnApplicationShutdown {
     );
     try {
       return trialResultSchema
-        .or(z.literal('rerun'))
+        .or(z.enum(['rerun', 'rescore']))
         .parse(await job.waitUntilFinished(this.events, 300000));
     } finally {
       await job.remove().catch(() => undefined);

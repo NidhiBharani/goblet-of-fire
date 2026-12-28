@@ -4,12 +4,12 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 from contracts import HarnessManifest
-from runner.adapter import HarnessAdapter
+from runner.adapter import AdapterFactory
 
 HARNESSES = Path("/app/harnesses")
 
 
-def find_harness() -> tuple[HarnessManifest, HarnessAdapter]:
+def find_harness() -> tuple[HarnessManifest, AdapterFactory]:
     """The harness in this image. Each image has one."""
     files = list(HARNESSES.glob("*/manifest.json"))
     if len(files) != 1:
@@ -18,10 +18,10 @@ def find_harness() -> tuple[HarnessManifest, HarnessAdapter]:
     return manifest, _load(files[0].with_name("adapter.py"))
 
 
-def _load(file: Path) -> HarnessAdapter:
+def _load(file: Path) -> AdapterFactory:
     spec = spec_from_file_location(f"harness_{file.parent.name}", file)
     if not spec or not spec.loader:
         raise ImportError(f"Cannot load {file}")
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.Adapter()
+    return module.Adapter

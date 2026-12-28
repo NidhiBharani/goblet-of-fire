@@ -3,6 +3,7 @@ import { toJson } from '../database/to-json.js';
 import { readComparisonRequest } from '../experiments/comparison-request.js';
 import { planSchema } from '../experiments/plan.js';
 import { workOutResults } from '../experiments/work-out-results.js';
+import { filesOmitted } from '../judge/assessments.js';
 import { scoringTasks } from '../judge/score-versions.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { sameRealModel } from '../models/versions.js';
@@ -67,6 +68,7 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
           trialId,
           terms: trialTermsSchema.parse(trial.terms ?? settings.defaultTrialTerms),
           projectId: trial.projectId,
+          filesOmitted: filesOmitted(trial.leftOut),
           scoring: version,
           passMark: plan.analysis.rubricPassMark,
         },
