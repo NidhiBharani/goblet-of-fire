@@ -31,7 +31,7 @@ export class SavedFirst extends Error {
   }
 }
 
-type Kind = 'profile' | 'skill' | 'seed_memory';
+type Kind = 'model_config' | 'harness_config' | 'profile' | 'skill' | 'seed_memory';
 const draftSchema = z.object({ id: z.string() });
 const reviewSchema = z.object({
   newer: z.object({ version: z.object({ versionId: z.string() }) }).nullable(),

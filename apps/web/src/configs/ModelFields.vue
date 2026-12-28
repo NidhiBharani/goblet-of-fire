@@ -45,8 +45,8 @@ function locked(key: keyof ModelSettings) {
         >
           {{ inWords(settings.thinkingEffort) }} (unsupported)
         </option>
-        <option v-for="effort in efforts" :key="effort" :value="effort">
-          {{ inWords(effort) }}
+        <option v-for="value in efforts" :key="value" :value="value">
+          {{ inWords(value) }}
         </option>
       </select>
     </FormField>
