@@ -166,13 +166,13 @@ function pricedModels(
                 )"
                 :id
                 :key="experimentId + id"
+                v-model="draft.plan.prices"
                 :price="
                   priceFor(draft.plan.prices, {
                     modelEntryId,
                     modelEntryVersionId: id === modelEntryId ? null : id,
                   })
                 "
-                v-model="draft.plan.prices"
                 :name
               />
               <p class="muted">Without both prices of a model, only a cap in tokens holds.</p>
