@@ -16,7 +16,7 @@ import MarkedText from '../ui/MarkedText.vue';
 import StateLine from '../ui/StateLine.vue';
 import { inWords } from '../ui/words';
 import PartChanges from './PartChanges.vue';
-import { asText } from './review';
+import { sharedLimits, stepLimits } from '../tasks/parts';
 
 /** What is reviewed: what changed since the version reviewed before, or the whole task. */
 const props = defineProps<{ review: ReviewDetail; base: string }>();
@@ -101,6 +101,9 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
           Weight {{ s.weight }}{{ s.required ? ' · Required' : ''
           }}{{ s.stopOnFailure ? ' · Stop on failure' : ''
           }}{{ i ? (s.resetWorkspace ? ' · Reset workspace' : ' · Keep workspace') : '' }}
+        </p>
+        <p v-if="stepLimits(s.limits).length" class="muted">
+          {{ stepLimits(s.limits).join(' · ') }}
         </p>
         <FileList v-if="s.files.length" :files="s.files" />
         <p class="quoted"><MarkedText :text="s.prompt" :words="disputed" /></p>
@@ -207,16 +210,7 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
       </p>
       <details>
         <summary>Network and limits</summary>
-        <p class="as-is">
-          {{
-            asText(review, 'question', {
-              startingFiles: [],
-              networkPolicy: review.task.networkPolicy,
-              allowedDomains: review.task.allowedDomains,
-              limits: review.task.limits,
-            })
-          }}
-        </p>
+        <p class="as-is">{{ sharedLimits(review.task).join('\n') }}</p>
       </details>
     </AppCard>
     <AppCard
