@@ -102,7 +102,7 @@ export const setupAnswer = z.object({
 export type SetupItem = z.infer<typeof setupItem>;
 export type SetupAnswer = z.infer<typeof setupAnswer>;
 
-export const itemKind = z.enum(['experiment', 'config', 'task', 'profile', 'agent']);
+export const itemKind = z.enum(['experiment', 'config', 'task', 'task_set', 'profile', 'agent']);
 export const itemQuery = z.object({ show: z.enum(['archived', 'unused']) });
 export const itemAnswer = z.object({
   kind: itemKind,

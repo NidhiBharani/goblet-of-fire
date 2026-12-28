@@ -77,7 +77,9 @@ export class ImportsController {
     return this.db
       .$transaction(
         async (tx) => {
-          const set = await tx.taskSet.findUnique({ where: { id: taskSetId, projectId } });
+          const set = await tx.taskSet.findUnique({
+            where: { id: taskSetId, projectId, archivedAt: null },
+          });
           if (!set) throw new NotFoundException('No such task set in this project.');
           const matches = await tx.task.findMany({
             where: { projectId, taskSetId, key: { in: [...groups.keys()] } },

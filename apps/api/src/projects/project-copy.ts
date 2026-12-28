@@ -1,5 +1,5 @@
 import { describeAgent } from '../agents/agents.controller.js';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { readConfigVersions, versionParts } from '../configs/config-versions.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
@@ -10,6 +10,10 @@ import { describeProfile, saveProfile } from '../profiles/profiles.js';
 import { describeSeedMemory, saveSeedMemory } from '../profiles/seed-memories.js';
 import { describeSkill, saveSkill } from '../profiles/skills.js';
 import { inProject, newest } from '../profiles/versions.js';
+import { isId } from '../is-id.js';
+import { makeTask } from '../tasks/tasks.controller.js';
+import { readContent } from '../tasks/versions.js';
+import { toJson } from '../database/to-json.js';
 
 const reason = 'Copied into the project';
 
@@ -52,6 +56,33 @@ export class ProjectCopy {
       skillVersionIds,
       seedMemoryVersionId: seed?.versionId ?? null,
       reason,
+    });
+  }
+
+  async task(id: string, taskSetId: string, key?: string) {
+    const version =
+      isId(id) &&
+      (await this.database.taskVersion.findUnique({
+        where: { id, task: { projectId: this.source, archivedAt: null } },
+        include: { task: true },
+      }));
+    if (!version) throw new NotFoundException();
+    const source = version.task;
+    if (source.taskSetId === taskSetId)
+      throw new ConflictException('Choose another task set for this copy.');
+    const task = await makeTask(this.database, this.destination, this.savedById, {
+      taskSetId,
+      key: key ?? source.key,
+      name: source.name,
+      tags: { focus: source.focus, measures: source.measures },
+    });
+    return this.database.taskDraft.create({
+      data: {
+        taskId: task.id,
+        accountId: this.savedById,
+        source: 'written',
+        content: toJson(readContent(version)),
+      },
     });
   }
 
