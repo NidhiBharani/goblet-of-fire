@@ -203,7 +203,8 @@ test('setup gives the admin the sample project items including profiles', async 
     .object({ items: z.array(z.object({ kind: z.string() })) })
     .parse(owned.body)
     .items.map((item) => item.kind);
-  expect(kinds).toEqual(expect.arrayContaining(['agent', 'config', 'task', 'profile']));
+  expect(kinds).not.toContain('agent');
+  expect(kinds).toEqual(expect.arrayContaining(['config', 'task', 'profile']));
 });
 
 test('sharing checks both parties and sends only a message and a sign-in protected page link', async () => {

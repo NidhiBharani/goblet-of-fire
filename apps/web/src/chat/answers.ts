@@ -82,17 +82,3 @@ export const details = z.object({
   tokens: z.number().nullable(),
   cost: z.number().nullable(),
 });
-const deployed = version.extend({ harness: z.string(), model: z.string() });
-export const liveConfigs = named
-  .extend({ slug: z.string(), live: deployed.nullable(), chats: z.number(), calls: z.number() })
-  .array();
-export const history = z
-  .object({
-    id: z.number(),
-    createdAt: z.iso.datetime(),
-    changedBy: z.string(),
-    state: z.enum(['live', 'previous']),
-    config: deployed,
-  })
-  .array();
-export const publication = z.object({ configVersionId: id, config });

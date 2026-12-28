@@ -53,6 +53,14 @@ A new Sample project includes 32 published examples in **Project tasks**. Use **
 
 For a file task see [FIL-01](tasks/FIL-01). Put starting files in `files/`, reference files in `solution/files/` and paths to delete in `solution/removed.txt`, one per line. A `unit_tests` check names files relative to `graders/` in `test_files`.
 
+## Upgrade existing projects
+
+Setup keeps old versions, locked plans, trial profiles, reports, conversations and billed usage. Each task now belongs to one task set. Tasks outside a set go into **Project tasks**. A task shared across sets gets independent copies for future edits. Published snapshots keep their original versions.
+
+New projects start with reusable harness profiles and no standalone Agents. Choose a profile version or **No profile** on each config. If an older draft used several profiles, choose the intended config versions before starting it. A migrated deployment uses the profile recorded at publication. An ambiguous mapping stays disabled until a compatible version is selected.
+
+Custom roles keep the scope of `agent.view` under `deployment.view`. Setup drops `agent.edit` without granting any other permission. `config.live` controls releases, while `api.manage` controls keys and limits. Historical Agent names stay readable in their original project. Agents can no longer be created, edited, copied, archived or deleted.
+
 ## Call an API deployment
 
 In **Chat and API** → **Deployments**, choose **API access** for the intended deployment. Use **Create key** and copy the key before closing the dialog. Set `GOBLET_KEY` to that key and `GOBLET_URL` to the full address shown on the page. Keep keys on the server.

@@ -1,6 +1,5 @@
 export const coding = {
   name: 'Coding',
-  agent: 'Code helper',
   instructions:
     'Work in the supplied codebase. Follow its conventions, keep changes focused and run the relevant tests.',
   memory: 'Check the project’s build instructions before choosing a test command.',

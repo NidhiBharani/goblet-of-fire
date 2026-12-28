@@ -63,7 +63,7 @@ export class AddedRepliesController {
         project: { demo: false, archivedAt: null },
         configVersion: { config: { archivedAt: null } },
         taskVersion: {
-          task: { archivedAt: null, OR: [{ agentId: null }, { agent: { archivedAt: null } }] },
+          task: { archivedAt: null, taskSet: { archivedAt: null } },
         },
         OR: [{ runId: null }, { run: { experiment: { archivedAt: null } } }],
         crossCheckId: null,

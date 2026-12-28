@@ -9,7 +9,7 @@ const SECOND_MODEL = 'qwen4-max';
 
 /**
  * What tests of experiments run: a config for each pair of two models and two harness builds, and
- * two agents with 12 tasks each. The canned model answers by the model asked for, so the results of
+ * two groups of 12 tasks. The canned model answers by the model asked for, so the results of
  * every trial are known before it runs. The seeded config is on the first model.
  *
  * | Tasks             | Measures          | First model | Second model |
@@ -28,8 +28,7 @@ export async function prepareTestExperiments(
   projectId: string,
   adminId: string,
 ): Promise<void> {
-  await createMissingTasks(database, { projectId, adminId, agent: 'Shop assistant' }, recallTasks);
-  await createMissingTasks(database, { projectId, adminId, agent: 'Code helper' }, reportTasks);
+  await createMissingTasks(database, { projectId, adminId }, [...recallTasks, ...reportTasks]);
   await createMissingConfigs(database, projectId, adminId);
 }
 

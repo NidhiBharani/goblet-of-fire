@@ -72,7 +72,6 @@ interface Project {
   harnessBuildId: string;
   modelEntryId: string;
   settings: Record<string, unknown>;
-  agentId: string;
   profileId: string;
   seedMemoryId: string;
   skillId: string;
@@ -359,7 +358,7 @@ const routes: Record<string, Access> = {
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/deployments': {
-    permission: 'agent.view',
+    permission: 'deployment.view',
     at: inProject(() => 'deployments'),
   },
   'POST /api/projects/:projectId/deployments': {
@@ -385,20 +384,6 @@ const routes: Record<string, Access> = {
     body: () => ({ callsPerMinute: 1, dailySpendUsd: 2, confirmed: true }),
     refusedWith: 404,
   },
-  'GET /api/projects/:projectId/live-configs': {
-    permission: 'agent.view',
-    at: inProject(() => `live-configs`),
-  },
-  'GET /api/projects/:projectId/agents/:agentId/live-config': {
-    permission: 'agent.view',
-    at: inProject(({ agentId }) => `agents/${agentId}/live-config`),
-  },
-  'POST /api/projects/:projectId/agents/:agentId/live-config': {
-    permission: 'config.live',
-    at: inProject(({ agentId }) => `agents/${agentId}/live-config`),
-    refusedWith: 400,
-    body: () => ({}),
-  },
   'GET /api/projects/:projectId/deployments/:deploymentId/api-keys': {
     permission: 'api.manage',
     at: inProject(() => `deployments/${randomUUID()}/api-keys`),
@@ -414,16 +399,6 @@ const routes: Record<string, Access> = {
     permission: 'api.manage',
     at: inProject(() => `deployments/${randomUUID()}/api-keys/:keyId`),
     refusedWith: 404,
-  },
-  'GET /api/projects/:projectId/agents/:agentId/api-limits': {
-    permission: 'agent.view',
-    at: inProject(({ agentId }) => `agents/${agentId}/api-limits`),
-  },
-  'PUT /api/projects/:projectId/agents/:agentId/api-limits': {
-    permission: 'api.manage',
-    at: inProject(({ agentId }) => `agents/${agentId}/api-limits`),
-    refusedWith: 400,
-    body: () => ({}),
   },
 
   'GET /api/sign-up': 'open',
@@ -743,22 +718,13 @@ const routes: Record<string, Access> = {
     body: () => ({ instructions: 'Explain', reason }),
   },
   'GET /api/projects/:projectId/agents/:id': {
-    permission: 'agent.view',
-    at: inProject(({ agentId }) => 'agents/' + agentId),
-  },
-  'POST /api/projects/:projectId/agents': {
-    permission: 'agent.edit',
-    at: inProject(() => 'agents'),
-    body: ({ profileId }) => ({ name: randomUUID(), profileId }),
+    permission: 'deployment.view',
+    at: inProject(() => 'agents/' + randomUUID()),
+    refusedWith: 404,
   },
   'POST /api/projects/:projectId/task-imports/shipped': {
     permission: 'task.edit',
     at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
-  },
-  'PUT /api/projects/:projectId/agents/:id': {
-    permission: 'agent.edit',
-    at: inProject(({ agentId }) => 'agents/' + agentId),
-    body: ({ profileId }) => ({ name: 'Office', profileId }),
   },
   'POST /api/projects/:projectId/configs/:id/copy': {
     also: 'config.edit',
@@ -784,14 +750,8 @@ const routes: Record<string, Access> = {
     at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
   },
-  'POST /api/projects/:projectId/agents/:id/copy': {
-    also: 'agent.edit',
-    permission: 'agent.view',
-    at: inProject(({ agentId }) => 'agents/' + agentId + '/copy'),
-    body: ({ id }) => ({ projectId: id }),
-  },
   'GET /api/projects/:projectId/agents': {
-    permission: 'agent.view',
+    permission: 'deployment.view',
     at: inProject(() => 'agents'),
   },
   'POST /api/projects/:projectId/tasks': {
@@ -1405,8 +1365,7 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
 
     ...versions,
     ...z
-      .object({ taskId: z.string(), agent: z.object({ id: z.string() }) })
-      .transform((t) => ({ taskId: t.taskId, agentId: t.agent.id }))
+      .object({ taskId: z.string() })
       .parse(
         (await admin.call('GET', `/api/projects/${id}/task-versions/${versions.taskVersionId}`))
           .body,
@@ -1440,7 +1399,7 @@ function granted(
 test('an admin holds what every row of the sheet gives an Admin, on the whole platform', async () => {
   const session = await sessionOf(admin);
 
-  expect(sheet).toHaveLength(46);
+  expect(sheet).toHaveLength(45);
   expect(session.roles).toEqual(['admin']);
   expect(session.permissions).toEqual(granted(sheet, 'admin'));
 });
@@ -1716,10 +1675,12 @@ function readSheet(): Row[] {
       decision = '',
     ] = line.split('|').map((cell) => cell.trim());
     if (!/^[a-z]+\.[a-z]+$/.test(permission)) return [];
+    // ADR-0015 supersedes the two standalone Agent permissions in the exported workbook.
+    if (permission === 'agent.edit') return [];
     const everywhere = applies === 'Everywhere';
     return [
       {
-        permission,
+        permission: permission === 'agent.view' ? 'deployment.view' : permission,
         everywhere,
         admin: grants[admin],
         engineer: grants[engineer],
@@ -2035,7 +1996,6 @@ test('archive is reversible for each item and a dependent trial protects its ver
     ['experiment', 'id', 'experiments', draft.id],
     ['task', 'taskId', 'tasks', p.taskId],
     ['config', 'configId', 'configs', p.configId],
-    ['agent', 'id', 'agents', p.agentId],
     ['profile', 'id', 'profiles', p.profileId],
   ] as const) {
     const url = items + kind + '/' + id;
@@ -2174,9 +2134,9 @@ test('a key cannot grant reply details its creator cannot see', async () => {
 });
 
 test('publishing and archiving the same config cannot both succeed', async () => {
-  const { id, agentId, modelEntryId, harnessBuildId, settings } = engineersProject;
+  const { id, modelEntryId, harnessBuildId, settings } = engineersProject;
   const root = '/api/projects/' + id;
-  const live = root + '/agents/' + agentId + '/live-config';
+  const live = root + '/deployments';
   const created = await admin.call('POST', root + '/configs', {
     name: 'Concurrent deployment',
     modelEntryId,
@@ -2189,14 +2149,20 @@ test('publishing and archiving the same config cannot both succeed', async () =>
     .parse(created.body);
   const item = root + '/items/config/' + configId;
   const [published, archived] = await Promise.all([
-    admin.call('POST', live, { configVersionId: versionId, confirmed: true }),
+    admin.call('POST', live, {
+      name: 'Concurrent publication',
+      channel: 'chat',
+      enabled: true,
+      configVersionId: versionId,
+      confirmed: true,
+    }),
     admin.call('POST', item + '/archive'),
   ]);
   if (published.status === 201) {
     expect(archived.status).toBe(409);
-    expect((await admin.call('GET', live)).body).toMatchObject([
-      { state: 'live', configVersionId: versionId },
-    ]);
+    expect((await admin.call('GET', live)).body).toContainEqual(
+      expect.objectContaining({ enabled: true, configVersionId: versionId }),
+    );
   } else {
     expect(archived.status).toBe(201);
     expect([404, 409]).toContain(published.status);

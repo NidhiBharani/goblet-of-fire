@@ -33,7 +33,6 @@ const eligible = computed(() =>
   ),
 );
 const kinds = {
-  agent: 'Agent',
   config: 'Config',
   task: 'Task',
   experiment: 'Experiment',

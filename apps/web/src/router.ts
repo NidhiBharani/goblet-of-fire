@@ -175,7 +175,7 @@ export const router = createRouter({
       alias: '/projects/:projectId/api',
       component: page(() => import('./chat/DeploymentsPage.vue')),
       props: true,
-      meta: { opensTo: { permission: 'agent.view' } },
+      meta: { opensTo: { permission: 'deployment.view' } },
     },
     {
       path: '/projects/:projectId/deployments/:deploymentId/api',

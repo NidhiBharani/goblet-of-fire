@@ -57,7 +57,7 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     WHEN d.kind='chat' THEN coalesce(person.name, 'API key') || ', ' || to_char(chat."createdAt" AT TIME ZONE 'UTC', 'FMDD Mon YYYY')
     ELSE d.name END AS name,
     -- A chat opens only for the person who had it.
-    CASE WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
+    CASE WHEN d.kind='historical_agent' THEN NULL WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
     CASE d.kind
     WHEN 'experiment' THEN 'experiments/' || d.id
     WHEN 'report' THEN 'experiments/' || d.id || '/report?version=' || substring(d.name from '[0-9]+$')
@@ -99,15 +99,7 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
         await tx.configVersion.delete({ where: version });
       await tx.config.delete({ where: { id } });
       break;
-    case 'agent':
-      await tx.apiKey.deleteMany({ where: { agentId: id } });
-      // Publication or conversation history already blocks removal above.
-      await tx.deployment.deleteMany({ where: { legacyAgentId: id, changes: { none: {} } } });
-      await tx.apiLimits.deleteMany({ where: { agentId: id } });
-      await tx.agent.delete({ where: { id } });
-      break;
     case 'profile':
-      await tx.agent.updateMany({ where: { profileId: id }, data: { profileId: null } });
       for (const version of await tx.behaviourProfileVersion.findMany({
         where: { profileId: id },
         orderBy: { number: 'desc' },

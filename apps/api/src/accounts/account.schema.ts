@@ -149,7 +149,7 @@ export const handOverSchema = z.object({
   items: z
     .array(
       z.object({
-        kind: z.enum(['agent', 'config', 'task', 'experiment', 'profile']),
+        kind: z.enum(['config', 'task', 'experiment', 'profile']),
         id: z.guid(),
       }),
     )

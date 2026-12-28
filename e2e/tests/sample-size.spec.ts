@@ -63,20 +63,20 @@ test('an engineer sizes a plan, takes the number of trials with a reason, and fi
   await configs.getByLabel('Baseline').selectOption('House config v1');
 
   // Enough main tasks, then too few.
-  await page.getByRole('region', { name: 'Agents' }).getByLabel('Platform tester').check();
   const tasks = page.getByRole('region', { name: 'Tasks' });
+  await tasks.getByLabel('Tag', { exact: true }).selectOption('Platform tests');
   await tasks.getByRole('checkbox', { name: 'Main all shown' }).check();
   await sampleSize.getByLabel('Baseline, %').fill('20');
   await sampleSize.getByLabel('Expected, %').fill('80');
   await expect(sampleSize).toContainText(/\d+ main tasks selected\. Sufficient\./, answered);
-  // A separate verdict for an agent is one more comparison.
   await expect(sampleSize).toContainText('with 1 comparison');
-  const separate = page
-    .getByRole('region', { name: 'Agents' })
-    .getByRole('checkbox', { name: /Platform tester.*Fewer steps v1/ });
-  await separate.check();
+  await configs.getByRole('button', { name: 'Add config' }).click();
+  await configs.getByLabel('Config version').last().selectOption('Second model v1');
   await expect(sampleSize).toContainText('with 2 comparisons', answered);
-  await separate.uncheck();
+  await configs
+    .getByRole('button', { name: /^Remove/ })
+    .last()
+    .click();
   await sampleSize.getByLabel('Expected, %').fill('25');
   await expect(sampleSize).toContainText(
     /\d+ main tasks selected\. Only a rise to about \d+% or higher is detectable\./,

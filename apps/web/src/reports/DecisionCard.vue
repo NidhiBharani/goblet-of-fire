@@ -44,7 +44,7 @@ const configs = computed(() =>
 // Current availability is separate from the published evidence and never printed.
 const { data: available } = useAnswer(
   () =>
-    holds(session.value, 'agent.view', props.projectId)
+    holds(session.value, 'deployment.view', props.projectId)
       ? '/projects/' + props.projectId + '/deployments'
       : undefined,
   deployments,

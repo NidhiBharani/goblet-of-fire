@@ -168,7 +168,7 @@ const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' '
               <RouterLink class="name" :to="root + '/' + v.versionId">{{ v.name }}</RouterLink>
               <p class="muted">Version {{ v.number }}</p>
               <LiveMark
-                v-if="holds(session, 'agent.view', projectId)"
+                v-if="holds(session, 'deployment.view', projectId)"
                 :project-id="projectId"
                 :versions="all ? [v] : versions.filter((one) => one.configId === v.configId)"
                 :beside="v.versionId"
