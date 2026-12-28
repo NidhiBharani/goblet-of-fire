@@ -1,3 +1,4 @@
+import { platformCost } from '../experiments/priced-calls.js';
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import { backfill, timeline } from './classify.js';
@@ -32,7 +33,7 @@ import {
 } from '@nestjs/common';
 import { parseCheckResult, parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
-import type { Attempt, Prisma } from '../generated/prisma/client.js';
+import { type Attempt, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readChecks } from '../tasks/task-content.js';
@@ -219,11 +220,11 @@ export class Trials {
               })
             : trial?.taskVersion;
         const judgeCalls = score?.judgeModelEntryId
-          ? await transaction.platformModelCall.findMany({
-              where: { trialId: id, workId: score.scoreVersionId, purpose: 'judge' },
-              select: { costUsd: true },
-            })
-          : [];
+          ? await platformCost(
+              transaction,
+              Prisma.sql`"trialId"=${id}::uuid AND "workId" IS NOT DISTINCT FROM ${score.scoreVersionId}::uuid AND purpose='judge'`,
+            )
+          : { calls: 0, usd: 0 };
         return {
           trial,
           score,
@@ -364,10 +365,8 @@ export class Trials {
       checkResults,
       ...(score?.judgeModelEntryId
         ? {
-            judgeCalls: judgeCalls.length,
-            judgeCostUsd: judgeCalls.some((c) => c.costUsd === null)
-              ? null
-              : judgeCalls.reduce((s, c) => s + (c.costUsd?.toNumber() ?? 0), 0),
+            judgeCalls: judgeCalls.calls,
+            judgeCostUsd: judgeCalls.usd,
             judgeModelEntryId: score.judgeModelEntryId,
             realModel: score.realModel,
           }

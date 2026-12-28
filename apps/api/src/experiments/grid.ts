@@ -1,3 +1,4 @@
+import { registryPrices } from './registry-prices.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { available } from '../adapters/builds.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
@@ -33,7 +34,6 @@ export async function prepareConfig(
     throw new BadRequestException('Harness build missing or disabled.');
   const modelEntry = await db.modelEntry.findUnique({
     where: { id: modelEntryId },
-    include: { currentVersion: true },
   });
   if (!modelEntry) throw new BadRequestException('Model entry missing.');
   const over = reasonOverLimit(limits, 'tokensPerTrial', settings.tokenBudget);
@@ -96,7 +96,6 @@ export async function buildGrid(
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can use a grid.');
   const base = await db.configVersion.findUnique({
     where: { id: grid.baselineId, config: { projectId, archivedAt: null } },
-    include: { modelEntry: { include: { currentVersion: true } } },
   });
   if (!base) throw new BadRequestException('Choose a baseline in this project.');
   const settings = configSettingsSchema.parse(base.settings);
@@ -109,16 +108,7 @@ export async function buildGrid(
   const configs: GridAnswer['configs'] = [];
   const leftOut: GridAnswer['leftOut'] = [];
   const seen = new Set<string>();
-  function price(entry: typeof baseModel) {
-    const v = entry.currentVersion;
-    if (v?.inputPricePerMillion && v.outputPricePerMillion)
-      plan.prices[entry.id] ??= {
-        inputUsdPerMillion: v.inputPricePerMillion.toNumber(),
-        outputUsdPerMillion: v.outputPricePerMillion.toNumber(),
-      };
-  }
-  const baseModel = base.modelEntry;
-  price(baseModel);
+  plan.prices = await registryPrices(db, plan.prices);
   for (const harnessBuildId of new Set(grid.harnessBuildIds))
     for (const modelEntryId of new Set(grid.modelEntryIds)) {
       for (const raw of product(Object.entries(grid.settings), settings)) {
@@ -152,7 +142,6 @@ export async function buildGrid(
         configs.push({ composition: selected, configVersionId });
         const versionId = configVersionId ?? contentHash;
         versions.push({ versionId, modelEntryId });
-        price(modelEntry);
         plan.compared.push({
           configVersionId: versionId,
           label: `${String(configs.length)}. ${modelEntry.name}`.slice(0, 80),

@@ -1,3 +1,5 @@
+import { Prisma } from '../generated/prisma/client.js';
+import { platformCost } from '../experiments/priced-calls.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import {
   Body,
@@ -156,13 +158,7 @@ export class RubricController {
     return Promise.all(
       jobs.map(async (job) => {
         const results = marks.parse(job.results);
-        const calls = await this.db.platformModelCall.findMany({
-          where: { workId: job.id },
-          select: { costUsd: true },
-        });
-        const costUsd = calls.some((m) => m.costUsd === null)
-          ? null
-          : calls.reduce((n, m) => n + (m.costUsd?.toNumber() ?? 0), 0);
+        const { usd: costUsd } = await platformCost(this.db, Prisma.sql`"workId"=${job.id}::uuid`);
         const warnings = rubricProblems(c);
         if (job.state === 'completed' && results.every((r) => r.rubric.passed))
           warnings.push('No reply failed this rubric.');

@@ -213,3 +213,24 @@ export const emptyPlan: Plan = {
   analysis: analysisSchema.parse({}),
   sampleSize: null,
 };
+
+/** Keep the lock intact while carrying later changes into reviews and new plans. */
+export function effectivePlan(
+  row: {
+    plan: unknown;
+    lockedAt: Date | null;
+    spendingCap: unknown;
+    concurrentTrials: number | null;
+  },
+  execution?: Execution,
+): Plan {
+  const plan = planSchema.parse({
+    execution,
+    ...z.record(z.string(), z.unknown()).parse(row.plan),
+  });
+  if (row.lockedAt) {
+    plan.execution.spendingCap = spendingCapSchema.nullable().parse(row.spendingCap);
+    plan.execution.concurrentTrials = row.concurrentTrials ?? plan.execution.concurrentTrials;
+  }
+  return plan;
+}

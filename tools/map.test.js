@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  isAdapterKit,
+  harnessParts,
   selectChanges,
   affected,
   inventory,
@@ -69,10 +71,27 @@ test('results includes all three languages and leaves role journeys out', () => 
     assert.ok(output.includes(name));
   assert.doesNotMatch(output, /-journey\.spec\.ts|test_grade\.py|accounts\.spec\.ts/);
 });
-test('the release plan includes every test file exactly once', () => {
+test('the release plan includes each file once, with one kit selection per installed harness', () => {
   const output = plan('all').split(/\s+/);
   for (const file of tests.keys())
-    assert.equal(output.filter((word) => word === file).length, 1, file);
+    assert.equal(
+      output.filter((word) => word === file).length,
+      isAdapterKit(file) ? harnessParts(files).length : 1,
+      file,
+    );
+  const harnesses = harnessParts(files);
+  assert.ok(harnesses.length);
+  const together = plan('harness');
+  for (const part of harnesses) {
+    const selected = plan(part)
+      .split('\n')
+      .find((line) => line.startsWith(part + ' '));
+    assert.ok(selected?.split(' ').some(isAdapterKit));
+    assert.ok(together.includes(selected));
+    for (const file of selected.split(' ').slice(1))
+      assert.ok(isAdapterKit(file) || file.startsWith('python/harnesses/' + part.slice(8) + '/'));
+  }
+  assert.doesNotMatch(plan('harness-kit'), /test_adapters\.py/);
 });
 
 test('one module omits journeys, crossing modules adds them and unknown paths include checks', () => {
