@@ -3,10 +3,14 @@ import { z } from 'zod';
 import { available } from '../adapters/builds.js';
 import { inspectConfig } from '../capabilities/check-config.js';
 import {
+  type ResolvedConfig,
+  type ConfigSelection,
+  modelSettingsSchema,
   configSettingsSchema,
   profilesSchema,
   harnessSettingsSchema,
 } from '../configs/config.schema.js';
+import { resolveConfig } from '../configs/resolve-config.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
@@ -27,6 +31,9 @@ export const deploymentSetup = setupSchema.extend({
 export type Setup = z.infer<typeof setupSchema>;
 export const snapshot = setupSchema.extend({
   harnessSettings: harnessSettingsSchema.optional(),
+  modelConfigVersionId: z.guid().optional(),
+  harnessConfigVersionId: z.guid().optional(),
+  contentHash: z.string().optional(),
   name: z.string(),
   version: z.number().nullable(),
   slug: z.string().nullable(),
@@ -145,29 +152,85 @@ export class ChatConfigs {
     };
   }
 }
-export function visible(value: unknown) {
+export async function eligible(
+  tx: Tx,
+  projectId: string,
+  input: ConfigSelection,
+  status: 409 | 422,
+) {
+  try {
+    return await resolveConfig(tx, projectId, input);
+  } catch (error) {
+    if (error instanceof BadRequestException) fail(status, 'config_cannot_run', error.message);
+    throw error;
+  }
+}
+
+export async function checkConversation(tx: Tx, projectId: string, value: unknown) {
+  const config = snapshot.parse(value);
+  const { modelConfigVersionId, harnessConfigVersionId, harnessSettings } = config;
+  if (!modelConfigVersionId || !harnessConfigVersionId) return;
+  const resolved = await eligible(
+    tx,
+    projectId,
+    {
+      modelConfigVersionId,
+      harnessConfigVersionId,
+      overrides: { ...modelSettingsSchema.strip().parse(config.settings), ...harnessSettings },
+    },
+    409,
+  );
+  if (config.contentHash !== resolved.contentHash)
+    fail(
+      409,
+      'config_cannot_run',
+      'The saved settings have changed. Choose new versions and replay.',
+    );
+}
+
+export function conversationConfig(
+  resolved: ResolvedConfig,
+  configVersionId: string | null = null,
+) {
   const {
-    name,
-    version,
-    harness,
-    model,
-    memory,
-    slug,
-    settings,
+    modelConfigVersionId,
+    harnessConfigVersionId,
+    contentHash,
     harnessBuildId,
     modelEntryId,
-    profileVersionId,
-  } = snapshot.parse(value);
+    settings,
+    harnessSettings,
+    name,
+    model,
+    harness,
+    image,
+    versions,
+  } = resolved;
   return {
-    name,
-    version,
-    harness,
-    model,
-    memory,
-    slug,
-    settings,
-    harnessBuildId,
-    modelEntryId,
-    profileVersionId,
+    configVersionId,
+    config: {
+      modelConfigVersionId,
+      harnessConfigVersionId,
+      contentHash,
+      harnessBuildId,
+      modelEntryId,
+      settings,
+      harnessSettings,
+      name,
+      model,
+      image,
+      version: null,
+      slug: null,
+      harness: harness.name + ' ' + harness.version,
+      memory: settings.memoryMode,
+      profileVersionId: null,
+      familyId: versions.modelEntryVersionId,
+      pairId: versions.pairEntryId,
+    },
   };
+}
+
+export function visible(value: unknown, showHarness = false) {
+  const { image, familyId, pairId, harnessSettings, ...config } = snapshot.parse(value);
+  return { ...config, modelEntryVersionId: familyId, ...(showHarness && { harnessSettings }) };
 }

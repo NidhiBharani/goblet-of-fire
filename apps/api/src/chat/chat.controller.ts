@@ -1,29 +1,23 @@
 import { ChatErrors } from './api.controller.js';
 import { UseFilters } from '@nestjs/common';
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Param,
-  Inject,
-  HttpCode,
-  Sse,
-  BadRequestException,
-} from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Inject, HttpCode, Sse } from '@nestjs/common';
 import { timer, concatMap, takeWhile, map } from 'rxjs';
 import { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { CurrentCaller, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { configOptions } from '../capabilities/check-config.js';
 import { isId } from '../is-id.js';
-import { profileCapabilities } from '../configs/adapter-settings.js';
-import { incompatibleProfile, profileRequirements } from '../configs/lock-profiles.js';
-import { buildReason, ChatConfigs, missing, snapshot, visible } from './config.js';
+import { readHarnessConfigs, readModelConfigs } from '../configs/components.js';
+import { configSelectionSchema } from '../configs/config.schema.js';
+import { eligible, conversationConfig, missing, visible } from './config.js';
 import { deployedProfile, deploymentProfileSelection } from './deployments.js';
 import { continuing, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
+
+function showHarness(caller: Caller, projectId: string) {
+  return caller.admin || projectGrants(caller, projectId)['config.view'] === 'yes';
+}
 
 type Address = { projectId: string; chatId: string };
 @Controller('projects/:projectId')
@@ -31,12 +25,12 @@ type Address = { projectId: string; chatId: string };
 export class ChatController {
   constructor(
     @Inject(Database) private readonly db: Database,
-    @Inject(ChatConfigs) private readonly configs: ChatConfigs,
+
     @Inject(Chats) private readonly chats: Chats,
   ) {}
   @Get('chat-options')
   @Needs('chat.use', projectInAddress)
-  async options(@Param('projectId') projectId: string) {
+  async options(@Param('projectId') projectId: string, @CurrentCaller() caller: Caller) {
     // Chat members need the selected version and state, without deployment management access.
     const deployments = await this.db.deployment.findMany({
       where: { projectId, channel: 'chat' },
@@ -49,97 +43,61 @@ export class ChatController {
       },
       orderBy: { name: 'asc' },
     });
-    const builds = await this.db.harnessBuild.findMany({ include: { status: true } });
-    const models = await this.db.modelEntry.findMany({
-      select: { id: true, name: true, state: true },
-    });
-    const versions = await this.db.configVersion.findMany({
-      where: { config: { projectId, archivedAt: null } },
-      include: { config: true },
-    });
-    const configs = await Promise.all(
-      versions.map(async (v) => {
-        const settings = snapshot.shape.settings.parse(v.settings);
-        return {
-          configVersionId: v.id,
-          name: v.config.name,
-          slug: v.config.slug,
-          version: v.number,
-          harnessBuildId: v.harnessBuildId,
-          modelEntryId: v.modelEntryId,
-          settings,
-          reason: await this.configs.reason(this.db, { ...v, settings }),
-        };
-      }),
-    );
-    const pairs = [];
-    for (const b of builds)
-      for (const m of models) {
-        const ids = { harnessBuildId: b.id, modelEntryId: m.id };
-        try {
-          const { options } = await configOptions(this.db, ids);
-          pairs.push({
-            ...ids,
-            options,
-            reason:
-              buildReason(b.status) ??
-              (m.state !== 'approved'
-                ? m.name + ' is ' + m.state + '.'
-                : options.toolCalls?.allowed
-                  ? null
-                  : (options.toolCalls?.reason ?? 'Tool calls are unknown.')),
-          });
-        } catch (error) {
-          if (!(error instanceof BadRequestException)) throw error;
-          pairs.push({ ...ids, options: {}, reason: error.message });
-        }
-      }
-    const choices = await this.db.behaviourProfile.findMany({
-      where: { projectId, archivedAt: null },
-      select: {
-        id: true,
-        name: true,
-        versions: { select: { id: true, number: true, ...profileRequirements } },
-      },
-    });
-    const support = await Promise.all(
-      builds.map(async (build) => ({
-        build,
-        capabilities: await profileCapabilities(this.db, build),
-      })),
-    );
-    // Only names, version numbers and compatibility are public to Chat users.
-    const profiles = choices.map(({ id, name, versions }) => ({
-      id,
-      name,
-      versions: versions.map((v) => {
-        const refusals: Record<string, string> = {};
-        for (const { build, capabilities } of support) {
-          const why = incompatibleProfile(v, build, capabilities);
-          if (why) refusals[build.id] = why;
-        }
-        return { id: v.id, number: v.number, refusals };
-      }),
-    }));
+    const [models, harnesses] = await Promise.all([
+      readModelConfigs(this.db, projectId),
+      readHarnessConfigs(this.db, projectId),
+    ]);
+    const details = showHarness(caller, projectId);
     return {
       deployments: deployments.map(({ configVersion, legacyProfiles, ...d }) => ({
         ...d,
         ...deployedProfile(configVersion, d.configVersionId, legacyProfiles),
       })),
-      profiles,
-      configs,
-      pairs,
-      harnessBuilds: builds.map(({ id, name, version, status }) => ({
-        id,
-        name,
-        version,
-        reason: buildReason(status),
-      })),
-      models: models.map(({ id, name, state }) => ({
-        id,
-        name,
-        reason: state === 'approved' ? null : name + ' is ' + state + '.',
-      })),
+      modelConfigs: models.map(
+        ({ versionId, name, number, configId, modelEntryVersionId, model, settings }) => ({
+          versionId,
+          name,
+          number,
+          configId,
+          modelEntryVersionId,
+          model,
+          settings,
+        }),
+      ),
+      harnessConfigs: harnesses.map(
+        ({ versionId, name, number, configId, harnessBuildId, harness, settings }) => ({
+          versionId,
+          name,
+          number,
+          configId,
+          harnessBuildId,
+          harness,
+          settings: details
+            ? settings
+            : {
+                stepBudget: settings.stepBudget,
+                tokenBudget: settings.tokenBudget,
+                skills: settings.skills,
+                memoryMode: settings.memoryMode,
+                tools: settings.tools,
+              },
+        }),
+      ),
+    };
+  }
+  @Post('chat-options')
+  @Needs('chat.use', projectInAddress)
+  async preview(
+    @Param('projectId') projectId: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: configSelectionSchema }) input: z.infer<typeof configSelectionSchema>,
+  ) {
+    const resolved = await eligible(this.db, projectId, input, 422);
+    const { options } = await configOptions(this.db, resolved);
+    return {
+      ...visible(conversationConfig(resolved).config, showHarness(caller, projectId)),
+      warnings: resolved.warnings,
+      options,
     };
   }
   @Post('chats')
@@ -150,7 +108,7 @@ export class ChatController {
     @Body({ schema: startSchema }) input: z.infer<typeof startSchema>,
   ) {
     const { id } = await this.chats.start(projectId, caller.id, input);
-    return this.chats.read(projectId, caller.id, id);
+    return this.chats.read(projectId, caller.id, id, showHarness(caller, projectId));
   }
   @Get('chats')
   @Needs('chat.use', projectInAddress)
@@ -168,14 +126,14 @@ export class ChatController {
         state,
         reason,
         configVersionId,
-        config: visible(config),
+        config: visible(config, showHarness(caller, projectId)),
       }),
     );
   }
   @Get('chats/:chatId')
   @Needs('chat.use', projectInAddress)
   read(@Param() a: Address, @CurrentCaller() caller: Caller) {
-    return this.chats.read(a.projectId, caller.id, a.chatId);
+    return this.chats.read(a.projectId, caller.id, a.chatId, showHarness(caller, a.projectId));
   }
   @Post('chats/:chatId/messages')
   @Needs('chat.use', projectInAddress)
