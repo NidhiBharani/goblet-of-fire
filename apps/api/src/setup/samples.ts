@@ -48,6 +48,7 @@ export async function installSamples(
             ...tags,
             reviewMode,
             projectId,
+            taskSetId: projectId,
             createdById: adminId,
             ownerId: adminId,
           },
