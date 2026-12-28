@@ -9,7 +9,7 @@ import { Database } from '../database/database.js';
 import { typedText } from '../typed-text.js';
 import { isId } from '../is-id.js';
 import { missing } from './config.js';
-import { digest } from './limits.js';
+import { digest } from './api-key-auth.js';
 
 const keyFields = {
   deploymentId: true,

@@ -22,7 +22,7 @@ import { Database } from '../database/database.js';
 import { typedText } from '../typed-text.js';
 import { Chats, files, usage } from './chats.js';
 import { fail, missing, visible } from './config.js';
-import { digest, invalidKey } from './limits.js';
+import { digest, invalidKey } from './api-key-auth.js';
 
 const call = z.strictObject({
   message: typedText.pipe(z.string().min(1)),

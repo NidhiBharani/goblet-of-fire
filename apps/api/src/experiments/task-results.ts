@@ -1,3 +1,4 @@
+import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { readAttemptUsage, type AttemptUsage } from './comparison-request.js';
 import { countsAs, effectiveResult, resultFields } from '../trials/effective-result.js';
@@ -24,7 +25,7 @@ export async function readTaskResults(
       place: true,
       configVersionId: true,
       configVersion: { select: { number: true, config: { select: { name: true } } } },
-      profileVersion: { select: { id: true, number: true, profile: { select: { name: true } } } },
+      profileVersion: profileSelection,
       taskVersionId: true,
       taskVersion: { select: { task: { select: { name: true } } } },
       ...resultFields(scoring?.number ?? 1),
@@ -85,11 +86,7 @@ export async function readTaskResults(
             name: configVersion.config.name,
             number: configVersion.number,
           },
-          profile: profileVersion && {
-            versionId: profileVersion.id,
-            name: profileVersion.profile.name,
-            number: profileVersion.number,
-          },
+          profile: recordedProfile(profileVersion),
           countedAsFailures,
           leftOut: figures(trials, true),
           notScored: countedAsFailures.notScored,

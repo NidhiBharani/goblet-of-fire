@@ -1,3 +1,4 @@
+import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { platformCost } from '../experiments/priced-calls.js';
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { admitSpend } from '../experiments/project-budget.js';
@@ -189,9 +190,7 @@ export class Trials {
             configVersion: {
               include: { config: true, harnessBuild: { select: { name: true, version: true } } },
             },
-            profileVersion: {
-              select: { id: true, number: true, profile: { select: { name: true } } },
-            },
+            profileVersion: profileSelection,
             taskVersion: { include: { task: true, state: true } },
             attempts: {
               include: { trace: { orderBy: { position: 'asc' } } },
@@ -344,11 +343,7 @@ export class Trials {
       harness: configVersion.harnessBuild,
       profileVersionId: trial.profileVersionId,
       // Historical configs could select a different version for every task.
-      profile: profileVersion && {
-        versionId: profileVersion.id,
-        name: profileVersion.profile.name,
-        number: profileVersion.number,
-      },
+      profile: recordedProfile(profileVersion),
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,
