@@ -196,6 +196,7 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
         >. No new trial starts.<template v-if="live?.counts.running">
           Running trials will finish.</template
         >
+        <template v-if="experiment.pause.detail">{{ experiment.pause.detail }}</template>
         <template v-if="experiment.pause.reason === 'proxy link not reachable'"
           >The experiment resumes automatically when the proxy link answers.</template
         >

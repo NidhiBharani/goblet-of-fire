@@ -526,9 +526,12 @@ test('private selections require scored evidence before they can enter the libra
   );
 });
 
-test.each(['pi', 'opencode'])(
-  '%s tool order shares repetitions while defaults and no tools stay distinct',
-  async (name) => {
+test.each([
+  { name: 'pi', runs: 3, trials: 6, comparisons: 2 },
+  { name: 'opencode', runs: 2, trials: 4, comparisons: 1 },
+])(
+  '$name tool order and build defaults share repetitions only where equivalent',
+  async ({ name, runs, trials: count, comparisons }) => {
     const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
       main: ['Order total'],
       compared: [],
@@ -537,10 +540,23 @@ test.each(['pi', 'opencode'])(
     const { request } = await choices(name);
     const tools = [['files', 'terminal'], ['terminal', 'files'], [], null];
     const answer = matrixAnswerSchema.parse(
-      await make(address + '/matrix', { ...request, settings: { tools } }),
+      await make(address + '/matrix', {
+        ...request,
+        settings: { tools, skills: name === 'opencode' ? ['off', 'profile_only'] : ['off'] },
+      }),
     );
-    expect(answer).toMatchObject({ runs: 3, trials: 6, plannedComparisons: 2 });
-    expect(answer.matrix.cells.map((c) => c.selection.overrides.tools)).toEqual(tools);
+    expect(answer).toMatchObject({ runs, trials: count, plannedComparisons: comparisons });
+    expect(answer.matrix.cells.slice(0, 4).map((c) => c.selection.overrides.tools)).toEqual(tools);
+    if (name === 'opencode') {
+      const [a, b, empty, defaults, ...withoutSkills] = answer.matrix.cells;
+      expect(a?.resolved?.harness.version).toBe('1.19.6');
+      expect(defaults?.configVersionId).toEqual(a?.configVersionId);
+      expect(empty?.configVersionId).not.toEqual(a?.configVersionId);
+      expect(withoutSkills.map((c) => c.configVersionId)).toEqual(
+        [a, b, empty, defaults].map((c) => c?.configVersionId),
+      );
+      expect(withoutSkills[0]?.selection.overrides.skills).toBe('profile_only');
+    }
     const [first, alias] = answer.matrix.cells;
     expect(alias).toMatchObject({
       equivalentTo: first?.key,
@@ -732,5 +748,56 @@ test('a valid matrix cell cannot carry foreign or missing pins into the saved pl
     expect(preview.matrix.cells[1]?.reason).toMatch(/project/i);
     expect((await admin.call('POST', address + '/matrix', mixed)).status).toBe(400);
     expect(await read(address)).toEqual(before);
+  }
+});
+
+test('a repeat flags a changed proxy target once while keeping both runs pinned', async () => {
+  const { modelEntryId, request } = await choices();
+  const path = '/api/model-entries/' + modelEntryId;
+  const original = modelSchema.parse(await read(path)).currentVersion;
+  const edit = async (baseVersionId: string, realModel: string) =>
+    z.object({ id: z.guid() }).parse(
+      await make(path + '/versions', {
+        baseVersionId,
+        reason: 'Update proxy target',
+        content: { ...original.content, realModel },
+      }),
+    ).id;
+  try {
+    const pin = await edit(original.id, 'first-target');
+    const model = z.object({ versionId: z.guid() }).parse(
+      await make(sample + '/model-configs', {
+        name: 'Pinned alias',
+        modelEntryVersionId: pin,
+        reason: 'Compare step settings',
+      }),
+    );
+    const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+      baseline: null,
+      compared: [],
+      main: ['Order total'],
+    });
+    await make(address + '/matrix', {
+      ...request,
+      modelConfigVersionIds: [model.versionId],
+      settings: { stepBudget: [5, 10] },
+    });
+    await make(address + '/start', {});
+    await edit(pin, 'next-target');
+    const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
+    expect(preview.blockers).toEqual([]);
+    expect(preview.checks.filter((c) => c.part === 'Model entry').map((c) => c.matched)).toEqual([
+      false,
+      false,
+    ]);
+    expect(preview).toMatchObject({
+      warnings: [expect.stringMatching(/first-target.*next-target/)],
+    });
+    expect(preview.plan.matrix?.cells.map((c) => c.resolved?.modelEntryVersionId)).toEqual([
+      pin,
+      pin,
+    ]);
+  } finally {
+    await make(path + '/restore', { versionId: original.id, reason: 'End comparison' });
   }
 });

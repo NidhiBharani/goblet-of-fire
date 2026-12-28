@@ -55,5 +55,9 @@ export async function mayTryAgain(
   experimentId: string,
 ): Promise<boolean> {
   const experiment = await holdExperiment(transaction, experimentId);
-  return experiment.state !== 'cancelled' && experiment.pauseReason !== 'proxy_link';
+  return (
+    experiment.state !== 'cancelled' &&
+    experiment.pauseReason !== 'proxy_link' &&
+    experiment.pauseReason !== 'config_unavailable'
+  );
 }

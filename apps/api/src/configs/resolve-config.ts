@@ -8,6 +8,7 @@ import type { Prisma, ConfigVersion } from '../generated/prisma/client.js';
 import { selectedVersions } from './components.js';
 import {
   configSettingsSchema,
+  effectiveHarnessSettings,
   harnessSettingsSchema,
   modelSettingsSchema,
   type ConfigSelection,
@@ -30,17 +31,9 @@ export async function resolveConfig(
   const { modelEntryVersionId, modelEntryId } = model;
   const { harnessBuildId } = harness;
   const modelSettings = modelSettingsSchema.strip().parse({ ...model.settings, ...overrides });
-  const harnessSettings = harnessSettingsSchema
-    .strip()
-    .parse({ ...harness.settings, ...overrides });
-  await checkHarness(tx, projectId, harnessBuildId, harnessSettings);
-  // Pi and OpenCode enable tools by membership. Other adapters may honor the order.
-  if (harnessSettings.tools && ['pi', 'opencode'].includes(harness.harness.name))
-    harnessSettings.tools = [...new Set(harnessSettings.tools)].sort();
-  // Inactive resources must not turn one execution into several paid runs.
-  if (harnessSettings.skills === 'off') harnessSettings.skillVersionIds = [];
-  if (!['on_from_seed', 'shared'].includes(harnessSettings.memoryMode))
-    harnessSettings.seedMemoryVersionId = null;
+  const requested = harnessSettingsSchema.strip().parse({ ...harness.settings, ...overrides });
+  await checkHarness(tx, projectId, harnessBuildId, requested);
+  const harnessSettings = effectiveHarnessSettings(harness.harness, requested);
   const settings = configSettingsSchema.strip().parse({ ...modelSettings, ...harnessSettings });
   const checked = await inspectConfig(tx, {
     harnessBuildId,
@@ -75,6 +68,7 @@ export async function resolveConfig(
       modelSettings,
       harnessSettings,
     }),
+    ...(model.warning && { modelWarning: model.warning }),
     warnings: [model.warning, harness.warning].filter((v): v is string => v !== null),
     versions: checked.versions,
   };
@@ -145,6 +139,12 @@ export async function resolveSnapshot(
   return resolved;
 }
 
+export function unavailableRun(reason: string) {
+  return (
+    reason + ' Restore the pinned version to resume or choose another version in a new experiment.'
+  );
+}
+
 /** Recheck mutable availability at admission. A locked trial keeps its original limits,
  * adapter settings and model entry version even if new versions have appeared since lock. */
 export async function unavailableForTrial(
@@ -161,7 +161,7 @@ export async function unavailableForTrial(
         modelConfigVersionId,
         harnessConfigVersionId,
       );
-      if (modelState !== 'approved') return model.name + ' is ' + modelState + '.';
+      if (modelState !== 'approved') return model.model + ' is ' + modelState + '.';
       await checkResources(tx, projectId, harnessSettingsSchema.parse(config.harnessSettings));
     } else {
       const model = await lockedModel(tx, config.modelEntryId);

@@ -1,4 +1,6 @@
 import { admitSpend } from '../experiments/project-budget.js';
+import { unavailableForTrial, unavailableRun } from '../configs/resolve-config.js';
+import { pauseExperiment } from '../experiments/run-state.js';
 import { Inspection } from './inspection.js';
 import { parseTrialOutput } from '@goblet/contracts';
 import { harnessInput } from './harness-input.js';
@@ -158,10 +160,17 @@ export class TrialRunner {
         });
       },
       async (transaction) => {
-        if (trial.run) return may(transaction, trial.run.experimentId);
-        // A pilot may have waited in the queue across a budget change. BullMQ retries later.
-        if (!last) await admitSpend(transaction, trial.projectId);
-        return true;
+        if (trial.run && !(await may(transaction, trial.run.experimentId))) return false;
+        // A pilot may have waited across a budget or availability change. BullMQ retries later.
+        if (!trial.run && !last) await admitSpend(transaction, trial.projectId);
+        const reason = await unavailableForTrial(transaction, trial.projectId, trial.configVersion);
+        if (!reason) return true;
+        if (!trial.run) throw new Error(reason);
+        await pauseExperiment(transaction, trial.run.experimentId, {
+          reason: 'config_unavailable',
+          detail: unavailableRun(reason),
+        });
+        return false;
       },
     );
   }
