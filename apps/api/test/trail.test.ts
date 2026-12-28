@@ -314,15 +314,24 @@ test('the same task draft previews the widest effect and shows both check rules'
   expect((await admin.call('DELETE', root + path)).status).toBe(200);
   expect((await admin.call('GET', root + 'tasks/' + first.itemId + '/draft')).status).toBe(404);
 });
-test('a config needs new runs and compares one or several settings', async () => {
-  const configs = z
-    .array(z.object({ name: z.string(), versionId: z.string() }))
-    .parse(await get('configs'));
-  const house = configs.find((c) => c.name === 'House config');
+test('historical configs and profiles remain readable without offering a draft', async () => {
+  for (const kind of ['config', 'profile']) {
+    const [version] = await entries(kind);
+    if (!version) throw new Error('Missing legacy ' + kind);
+    const fromVersionId = version.versionId;
+    expect((await admin.call('POST', root + 'drafts', { kind, fromVersionId })).status).toBe(400);
+    expect(
+      await get('versions/compare?kind=' + kind + '&a=' + fromVersionId + '&b=' + fromVersionId),
+    ).toMatchObject({ a: { versionId: fromVersionId }, b: { versionId: fromVersionId } });
+  }
+});
+test('a harness config needs new runs and compares one or several settings', async () => {
+  const configs = harnessConfigVersionSchema.array().parse(await get('harness-configs'));
+  const house = configs.find((c) => c.name === 'House harness');
   if (!house) throw new Error('Missing config');
   let latest = house.versionId;
   for (const stepBudget of [21, 22]) {
-    const draft = await start('config', latest, engineer);
+    const draft = await start('harness_config', latest, engineer);
     const path = 'drafts/' + draft.id;
     const settings = draftBody.parse(draft.content.settings);
     await engineer.call('PUT', root + path, {
@@ -336,7 +345,7 @@ test('a config needs new runs and compares one or several settings', async () =>
     });
     latest = z.object({ versionId: z.string() }).parse(saved.body).versionId;
     expect(
-      await get('versions/compare?kind=config&a=' + house.versionId + '&b=' + latest),
+      await get('versions/compare?kind=harness_config&a=' + house.versionId + '&b=' + latest),
     ).toMatchObject({ oneThingChanged: stepBudget === 21 });
   }
 });
