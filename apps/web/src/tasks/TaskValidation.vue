@@ -110,7 +110,7 @@ const toneOf = ({ outcome }: Line) =>
     <MemoryCheck
       v-if="edit && validation && !pending(validation.state) && task.sessions.length > 1"
       :path="path()"
-      :configs-path="'/projects/' + projectId + '/configs'"
+      :base="'/projects/' + projectId"
       :running="validation.checks.some((c) => c.unfinishedTrials)"
       @started="readAgain"
     />

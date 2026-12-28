@@ -83,8 +83,12 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(others.last().getByRole('link', { name: 'Trial 1, Passed' })).toBeVisible();
   await page.getByRole('link', { name: 'Compare with passing trial' }).click();
   await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'House config, trial 1' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Second model, trial 1' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'House model v1 / House harness v1, trial 1' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Second model v1 / House harness v1, trial 1' }),
+  ).toBeVisible();
   await page.goto(failedTrial);
   await others.last().getByRole('link').click();
   await expect(resultOf(page)).toHaveText('Passed');
@@ -107,7 +111,8 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   const diagnosis = region(page, 'Diagnosis');
   await diagnosis.getByRole('button', { name: 'Cross-check' }).press('Enter');
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: /Second model v1/ }).check();
+  await dialog.getByLabel('Model config version').selectOption('Second model v1');
+  await dialog.getByLabel('Harness config version').selectOption('House harness v1');
   await dialog.getByLabel('Trials per config').fill('1');
   await dialog.getByLabel('Hypothesis').fill('Only the second model passes');
   const start = dialog.getByRole('button', { name: 'Start cross-check' });
@@ -252,7 +257,9 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await page
     .getByLabel('Compared trial', { exact: true })
     .selectOption({ label: 'Trial 2, Passed' });
-  await expect(page.getByRole('link', { name: 'Second model, trial 2' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Second model v1 / House harness v1, trial 2' }),
+  ).toBeVisible();
   await page
     .getByLabel('Baseline trial', { exact: true })
     .selectOption({ label: 'Trial 3, Failed: wrong result' });
@@ -282,7 +289,7 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await page
     .getByLabel('Baseline trial', { exact: true })
     .selectOption({ label: 'Trial 3, Failed: wrong result' });
-  await page.getByRole('link', { name: 'House config, trial 3' }).click();
+  await page.getByRole('link', { name: 'House model v1 / House harness v1, trial 3' }).click();
   const suggestions = region(page, 'Suggested causes and fixes');
   const offer = (i: number) => suggestions.getByRole('article').filter({ hasText: notes[i] ?? '' });
   await expect(offer(1)).toContainText('Suggestion');
