@@ -22,7 +22,10 @@ export function invalidRequest(message: string): ChatError {
 
 // The words matter: a harness must not take this for a passed context limit, and shorten the
 // conversation, or for an error that goes away.
-export function budgetReached(budget: 'steps' | 'tokens', terms: Terms): ChatError {
+export function budgetReached(
+  budget: 'steps' | 'tokens',
+  terms: Pick<Terms, 'step_budget' | 'token_budget'>,
+): ChatError {
   const [code, message] =
     budget === 'steps'
       ? ['step_budget_reached', `step budget of ${String(terms.step_budget)} model calls`]
@@ -46,7 +49,8 @@ export const proxyLinkNotSet: ChatError = {
   status: 503,
   type: 'provider_error',
   code: 'proxy_link_not_set',
-  message: 'The platform has no proxy link: PROXY_LINK_URL or PROXY_LINK_KEY is not set.',
+  message:
+    'Live model calls require explicit approval. Check ALLOW_LIVE_MODEL_CALLS and the model credentials (OPENAI_API_KEY or PROXY_LINK_URL and PROXY_LINK_KEY).',
 };
 
 export function errorBody({ message, type, code }: ChatError): string {

@@ -14,6 +14,7 @@ import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { contentHash } from '../content-hash.js';
 import { Database } from '../database/database.js';
+import { rubrics } from '../judge/assessments.js';
 import { judgeChoice, judgingCost, requireJudge } from '../judge/judge-choice.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { readContent } from '../tasks/versions.js';
@@ -58,12 +59,14 @@ export class MemoryPilotsController {
         overrides: { memoryMode: 'off', seedMemoryVersionId: null },
       }),
     );
-    const { sessions, criteria } = readContent(version);
-    if (sessions.length < 2) throw new ConflictException('A memory check needs several sessions.');
-    const judge = criteria.length ? requireJudge(await judgeChoice(this.db)) : null;
-    const grading = judgingCost(judge, judge ? count : 0);
-    // One call per session, with the same token assumptions as a judge estimate.
-    const calls = count * sessions.length;
+    const content = readContent(version);
+    const rubricCount = rubrics(content).length;
+    if (!content.steps.some((s) => s.session > 1))
+      throw new ConflictException('A memory check needs several sessions.');
+    const judge = rubricCount ? requireJudge(await judgeChoice(this.db)) : null;
+    const grading = judgingCost(judge, count * rubricCount);
+    // One call per instruction, with the same token assumptions as a judge estimate.
+    const calls = count * content.steps.length;
     const model = await this.db.modelEntryVersion.findUniqueOrThrow({
       where: { id: config.modelEntryVersionId },
     });

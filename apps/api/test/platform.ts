@@ -63,13 +63,15 @@ export class Visitor {
       this.setCookie = setCookie;
       this.cookie = setCookie.split(';')[0] ?? '';
     }
-    if (response.headers.get('content-type')?.startsWith('text/event-stream')) {
+    const contentType = response.headers.get('content-type');
+    if (contentType?.startsWith('text/event-stream')) {
       await response.body?.cancel();
       return { status: response.status, body: undefined };
     }
+    if (contentType?.includes('spreadsheetml.sheet'))
+      return { status: response.status, body: await response.arrayBuffer() };
     const text = await response.text();
-    if (response.headers.get('content-type')?.startsWith('text/csv'))
-      return { status: response.status, body: text };
+    if (contentType?.startsWith('text/csv')) return { status: response.status, body: text };
     return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
   }
 

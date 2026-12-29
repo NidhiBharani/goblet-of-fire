@@ -28,6 +28,7 @@ export const dimensionNames: Record<MatrixDimension, string> = {
   tokenBudget: 'Token budget',
   temperature: 'Temperature',
   maxOutputTokens: 'Max output tokens',
+  timeoutSeconds: 'Proxy timeout (seconds)',
   thinkingEffort: 'Thinking effort',
   memoryMode: 'Memory mode',
   skills: 'Skill mode',
@@ -113,6 +114,8 @@ export function useMatrixLabels(projectId: string, matrix: () => Matrix | undefi
           return settings.tools === null
             ? 'Harness defaults'
             : settings.tools?.map(inWords).join(' + ') || 'None';
+        case 'timeoutSeconds':
+          return String(settings.timeoutSeconds ?? 'Proxy default');
         case 'thinkingEffort':
           return settings.thinkingEffort === 'xhigh'
             ? 'Extra high'
@@ -163,6 +166,7 @@ export function savedPairOf(config: ConfigVersionAnswer, library: Library) {
       v.modelEntryVersionId === config.modelEntryVersionId &&
       v.settings.temperature === config.settings.temperature &&
       v.settings.thinkingEffort === config.settings.thinkingEffort &&
+      (v.settings.timeoutSeconds ?? null) === (config.settings.timeoutSeconds ?? null) &&
       v.settings.maxOutputTokens === config.settings.maxOutputTokens,
   );
   const harness = library.harnesses.filter((v) => {

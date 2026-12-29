@@ -15,7 +15,7 @@ export async function channelPair(
   version?: string,
 ) {
   const models = modelSchema.array().parse((await admin.call('GET', '/api/model-entries')).body);
-  const entry = models.find((m) => m.name === 'deepseek-v4-pro') ?? models[0];
+  const entry = models.find((m) => m.name === 'gpt-6-luna') ?? models[0];
   const build = harnessBuildListSchema
     .parse((await admin.call('GET', '/api/harness-builds')).body)
     .find((b) => b.name === buildName && (!version || b.version === version));

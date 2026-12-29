@@ -204,7 +204,7 @@ test.each([false, true])(
     const models = z
       .array(z.object({ name: z.string(), modelEntryId: z.string() }))
       .parse((await admin.call('GET', '/api/judges')).body);
-    const modelEntryId = models.find((m) => m.name === 'qwen4-max')?.modelEntryId;
+    const modelEntryId = models.find((m) => m.name === 'mistral-5-nano')?.modelEntryId;
     expect(
       (await admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId })).status,
     ).toBe(200);

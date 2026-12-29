@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { importPreviewSchema, privateDraftSchema, taskSetSchema } from '@goblet/api/task';
 import { computed, ref, shallowRef, watch } from 'vue';
+import { z } from 'zod';
 import { useAnswer } from '../api/use-answer';
 import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
@@ -12,9 +13,10 @@ import FormField from '../ui/FormField.vue';
 import { counted } from '../ui/words';
 import { chosenFiles, droppedFiles, nameOf, type ImportFile } from './import-files';
 
-const props = defineProps<{ base: string }>();
+const props = defineProps<{ base: string; mayViewAnswers: boolean }>();
 const emit = defineEmits<{ imported: [] }>();
 const { run, busy, failure, notice } = useAction();
+const exportIssue = ref<string>();
 const refused = ref<{ name: string; problems: NonNullable<Refusal['problems']> }>();
 const over = ref(false);
 
@@ -39,16 +41,41 @@ watch(
 );
 watch(taskSetId, () => {
   pending.value = undefined;
+  exportIssue.value = undefined;
   refused.value = undefined;
   notice.value = undefined;
   failure.value = undefined;
 });
+
+async function download() {
+  const set = destination.value;
+  if (!set) return;
+  exportIssue.value = undefined;
+  const response = await fetch('/api' + props.base + '/task-imports/workbook?taskSetId=' + set.id);
+  if (!response.ok) {
+    const error = z
+      .object({ problems: z.array(z.object({ file: z.string(), message: z.string() })) })
+      .safeParse(await response.json().catch(() => null)).data?.problems[0];
+    exportIssue.value = error
+      ? error.file + ' · ' + error.message
+      : 'Could not download the workbook.';
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = 'tasks.xlsx';
+  link.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(link.href);
+  }, 1000);
+}
 
 /** A second request confirms the preview with the same files and destination. */
 async function send(files?: ImportFile[], token?: string): Promise<string | undefined> {
   const set = destination.value;
   if (!set) return;
   refused.value = undefined;
+  exportIssue.value = undefined;
   pending.value = undefined;
   const body = new FormData();
   for (const [path, file] of files ?? []) body.append(path, file);
@@ -102,6 +129,16 @@ function drop({ dataTransfer }: DragEvent) {
         <option v-for="set in sets" :key="set.id" :value="set.id">{{ set.name }}</option>
       </select>
     </FormField>
+    <template v-if="mayViewAnswers">
+      <div class="page-actions">
+        <button class="button" :disabled @click="run(download)">Download Excel</button>
+      </div>
+      <p class="muted">
+        The workbook includes your drafts or the latest saved versions, with reference answers. Keep
+        all four sheets and their headings.
+      </p>
+      <ErrorNote v-if="exportIssue">{{ exportIssue }}</ErrorNote>
+    </template>
     <div
       class="drop stack"
       :class="{ over }"
@@ -109,16 +146,16 @@ function drop({ dataTransfer }: DragEvent) {
       @dragleave="over = false"
       @drop.prevent="drop"
     >
-      <p>
-        Drop a folder or ZIP with the prompt, starting files, graders, reference solution, limits
-        and tags.
-      </p>
+      <p>Drop an Excel workbook (.xlsx), task folder or ZIP to preview draft changes.</p>
       <div class="page-actions">
+        <FileButton label="Choose Excel" accept=".xlsx" :disabled @choose="choose" />
         <FileButton label="Choose folder" webkitdirectory multiple :disabled @choose="choose" />
         <FileButton label="Choose ZIP" accept=".zip" :disabled @choose="choose" />
       </div>
     </div>
-    <button class="link" :disabled @click="run(() => send())">Preview sample tasks</button>
+    <button v-if="mayViewAnswers" class="link" :disabled @click="run(() => send())">
+      Preview sample tasks
+    </button>
     <template v-if="pending">
       <p>
         <b>Import preview · {{ destination?.name }}</b>

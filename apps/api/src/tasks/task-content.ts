@@ -9,11 +9,10 @@ const startingFilesSchema = z.array(
   z.custom<StartingFile>(isStartingFile, 'Not a valid StartingFile'),
 );
 
-/** What a task version holds. Whatever makes one, from a file or in code, is checked by this. */
-export const taskContentSchema = z
+/** Short input used only by canned-model test scripts, each with one instruction. */
+const scripted = z
   .strictObject({
     question: z.string().min(1),
-    laterSessions: z.array(z.string().min(1)).default([]),
     startingFiles: startingFilesSchema.default([]),
     checks: z.array(z.unknown()),
     limits: limitsSchema.optional(),
@@ -25,10 +24,25 @@ export const taskContentSchema = z
       (networkPolicy === 'limited') === allowedDomains.length > 0,
     'Only a task version limited to some domains lists them, and it must',
   )
-  .transform((content) => ({
-    ...content,
-    checks: readChecks(content.checks),
-  }));
+  .transform(({ question, checks, ...shared }) => {
+    const rules = readChecks(checks);
+    const examples = rules.flatMap((check) =>
+      check.type === 'final_answer_contains' || check.type === 'final_answer_equals'
+        ? [check.expected]
+        : [],
+    );
+    return versionContent.parse({
+      ...shared,
+      steps: [
+        {
+          prompt: question,
+          checks: rules,
+          answer: { finalAnswer: examples.join(' ') || 'The total is 42.' },
+        },
+      ],
+    });
+  });
+export const taskContentSchema = z.union([versionContent, scripted]);
 export type NewTaskContent = z.input<typeof taskContentSchema>;
 
 interface NewTask {
@@ -46,7 +60,7 @@ export async function createTask(
   database: Prisma.TransactionClient,
   { projectId, tags, createdById, name, note, content }: NewTask,
 ): Promise<void> {
-  const { checks, startingFiles, ...rest } = taskContentSchema.parse(content);
+  const parsed = taskContentSchema.parse(content);
   const count = await database.task.count({ where: { taskSetId: projectId } });
   const { versions } = await database.task.create({
     include: { versions: true },
@@ -64,16 +78,7 @@ export async function createTask(
         create: {
           number: 1,
           note,
-          ...snapshot(
-            versionContent.parse({
-              sessions: [rest.question, ...rest.laterSessions].map((prompt) => ({ prompt })),
-              startingFiles,
-              checks,
-              limits: rest.limits,
-              networkPolicy: rest.networkPolicy,
-              allowedDomains: rest.allowedDomains,
-            }),
-          ),
+          ...snapshot(parsed),
           authorId: createdById,
           source: 'shipped',
           state: { create: { state: 'not_reviewed' } },

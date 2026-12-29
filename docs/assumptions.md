@@ -41,7 +41,7 @@ The numbers below count statements in [Assumptions](prd/assumptions.md) in order
 | 33 | Holds | Engineers alone cannot read the reference solution. Expected check values are visible. |
 | 34 | Holds | No internet is the default. Task requests are bounded by platform and experiment policy. |
 | 35 | Overridden | Manual comparisons cover model, harness and settings. Memory and skill presets look for pairs that hold other settings fixed. The requested two-config memory experiment remains unrun. |
-| 36 | Holds | [House model and House harness](../apps/api/src/setup/sample-project.ts) select the default harness (Hermes), deepseek-v4-pro and memory on. The plan chooses its own baseline. |
+| 36 | Holds | [House model and House harness](../apps/api/src/setup/sample-project.ts) select the default harness (Hermes), gpt-6-luna and memory on. The plan chooses its own baseline. |
 | 37 | Holds | Settings are defaults and assumptions. They supply no measured evidence. |
 | 38 | Overridden | Compose starts no LiteLLM service. Bring a proxy link or enable the canned model. |
 | 39 | Overridden | A person must label the initial 30 for judge calibration. A checks-only experiment without a judge can run before this. |
@@ -63,7 +63,7 @@ The numbers below count statements in [Assumptions](prd/assumptions.md) in order
 | 55 | Holds | The Hermes adapter treats memory at session start as a load. Native behaviour with real replies is untested. |
 | 56 | Holds | OpenCode uses instructions and skills and declares no built-in cross-session memory. |
 | 57 | Overridden | The gateway applies temperature when supported. The implementation avoids relying on the OpenCode agent setting. Upstream behaviour is untested. |
-| 58 | Untested | The canned catalogue exercises model lists, limits and optional prices. Real LiteLLM access to Mistral and DeepSeek depends on the key and proxy. |
+| 58 | Untested | The canned catalogue exercises model lists, limits and optional prices. Real LiteLLM access to Mistral 5 Nano depends on the proxy key. OpenAI Luna uses a separate environment key. |
 | 59 | Untested | Temperature restrictions are encoded in the capability map. House model leaves it unset. No live provider behaviour was checked. |
 
 ## Decisions after lock

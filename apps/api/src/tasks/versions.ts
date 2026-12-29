@@ -5,7 +5,12 @@ import { contentHash } from '../content-hash.js';
 import { toJson } from '../database/to-json.js';
 import type { TaskVersion, Prisma } from '../generated/prisma/client.js';
 import { callInternal } from '../orchestrator/internal-call.js';
-import { versionContent, type VersionContent } from './task.schema.js';
+import {
+  taskStepSchema,
+  versionContent,
+  type Measure,
+  type VersionContent,
+} from './task.schema.js';
 
 export interface Problem {
   file: string;
@@ -28,7 +33,12 @@ function plain(fault: z.core.$ZodIssue): string {
     return `Use ${fault.inclusive ? 'at most' : 'less than'} ${String(fault.maximum)}.`;
   return message;
 }
-export async function inspect(input: unknown, gradingUrl: string, problems: Problem[]) {
+export async function inspect(
+  input: unknown,
+  gradingUrl: string,
+  problems: Problem[],
+  measures?: Measure,
+) {
   const issue = (field: string, message: string) =>
     problems.push({ file: 'task.yaml', field, message });
   const parsed = versionContent.safeParse(input);
@@ -38,78 +48,126 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
   // A bad field must not hide independent problems elsewhere in a folder.
   const raw = z.record(z.string(), z.unknown()).safeParse(input).data ?? {};
   const shape = versionContent.shape;
-  const checks = z.array(z.unknown()).safeParse(raw.checks).data ?? [];
-  const validChecks = checks.flatMap((value, index) => {
-    const checked = shape.checks.unwrap().element.safeParse(value);
-    return checked.success ? [{ index, check: checked.data }] : [];
-  });
-  const c = parsed.data ?? {
-    checks: validChecks.map((v) => v.check),
-    criteria: shape.criteria.safeParse(raw.criteria).data ?? [],
-    scoring: shape.scoring.safeParse(raw.scoring).data,
-    startingFiles: shape.startingFiles.safeParse(raw.startingFiles).data ?? [],
-    answer: shape.answer.safeParse(raw.answer).data,
-    networkPolicy: shape.networkPolicy.safeParse(raw.networkPolicy).data,
-    allowedDomains: shape.allowedDomains.safeParse(raw.allowedDomains).data,
-  };
-  if (
-    c.networkPolicy &&
-    c.allowedDomains &&
-    (c.networkPolicy === 'limited') !== !!c.allowedDomains.length
-  )
+  const network = shape.networkPolicy.safeParse(raw.networkPolicy).data;
+  const domains = shape.allowedDomains.safeParse(raw.allowedDomains).data;
+  if (network && domains && (network === 'limited') !== !!domains.length)
     issue('allowedDomains', 'Only Limited needs a list of domains.');
-  if (
-    !c.criteria.length &&
-    !c.checks.length &&
-    !checks.length &&
-    shape.criteria.safeParse(raw.criteria).success
-  )
-    issue('checks', 'Give a check or a rubric.');
-  if (c.scoring?.rule === 'weighted' && !!c.criteria.length !== c.scoring.rubricWeight > 0)
-    issue('scoring.rubricWeight', 'Give the rubric a positive weight only when present.');
-  function unique(values: string[], field: string) {
-    const seen = new Set<string>();
-    for (const v of values) {
-      if (seen.has(v)) issue(field, 'Repeated value: ' + v);
-      seen.add(v);
-    }
-  }
-  unique(
-    c.criteria.map((x) => x.id),
-    'criteria.id',
-  );
-  unique(
-    c.checks.map((x) => x.name.trim()),
-    'checks.name',
-  );
+  const files = shape.startingFiles.safeParse(raw.startingFiles).data ?? [];
+  const steps = z.array(z.unknown()).safeParse(raw.steps).data ?? [];
+  const inputs = new Map<string, string>();
+  for (const f of files) inputs.set(f.path, 'startingFiles');
   const patterns: string[] = [];
-  const positions: number[] = [];
-  for (const { index: i, check } of validChecks) {
-    if (!check.name.trim()) issue(`checks.${String(i)}.name`, 'Give a name.');
-    if (check.type === 'final_answer_matches') {
-      patterns.push(check.pattern);
-      positions.push(i);
+  const positions: string[] = [];
+  const records = steps.map((item, i) => {
+    const step = z.record(z.string(), z.unknown()).safeParse(item).data ?? {};
+    for (const file of taskStepSchema.shape.files.safeParse(step.files).data ?? [])
+      inputs.set(file.path, 'steps.' + String(i) + '.files');
+    return step;
+  });
+  let previous = 1;
+  for (const [i, step] of records.entries()) {
+    const prefix = 'steps.' + String(i) + '.';
+    const session = taskStepSchema.shape.session.safeParse(step.session).data;
+    if (session !== undefined) {
+      if (session !== previous && (!i || session !== previous + 1))
+        issue(prefix + 'session', 'Start at session 1, then continue or start the next session.');
+      if (i && session !== previous && measures === 'memory' && step.resetWorkspace !== true)
+        issue(prefix + 'resetWorkspace', 'Memory tasks must reset the workspace between sessions.');
+      previous = session;
     }
-    if (check.type === 'unit_tests') {
-      unique(
-        check.test_files.map((f) => f.path),
-        `checks.${String(i)}.test_files`,
-      );
-      if (!check.command.trim()) issue(`checks.${String(i)}.command`, 'Give a command.');
-      for (const f of check.test_files)
-        if (c.startingFiles.some((s) => s.path === f.path))
-          issue('startingFiles', 'A hidden test cannot be a starting file.');
+    const stepLimits = taskStepSchema.shape.limits.safeParse(step.limits).data;
+    const shared = shape.limits.safeParse(raw.limits).data;
+    for (const key of ['steps', 'minutes'] as const) {
+      const maximum = shared?.[key],
+        value = stepLimits?.[key];
+      if (maximum != null && value != null && value > maximum)
+        issue(prefix + 'limits.' + key, 'Use at most the shared task limit.');
     }
+    assess(step, prefix);
   }
-  for (const [field, paths] of Object.entries({
-    startingFiles: c.startingFiles.map((f) => f.path),
-    'answer.files': c.answer
-      ? [...c.answer.files.map((f) => f.path), ...c.answer.removedFiles]
-      : [],
-  })) {
-    unique(paths, field);
-    if (paths.some((p) => !isWorkspacePath(p) || p.includes('\\')))
-      issue(field, 'Use paths inside the workspace.');
+  assess(raw, '');
+  function assess(raw: Record<string, unknown>, prefix: string) {
+    const issue = (field: string, message: string) =>
+      problems.push({ file: 'task.yaml', field: prefix + field, message });
+    const checks = z.array(z.unknown()).safeParse(raw.checks).data ?? [];
+    const validChecks = checks.flatMap((value, index) => {
+      const checked = shape.checks.unwrap().element.safeParse(value);
+      return checked.success ? [{ index, check: checked.data }] : [];
+    });
+    const c = {
+      checks: validChecks.map((v) => v.check),
+      criteria: shape.criteria.safeParse(raw.criteria).data ?? [],
+      scoring: shape.scoring.safeParse(raw.scoring).data,
+      startingFiles: prefix ? (taskStepSchema.shape.files.safeParse(raw.files).data ?? []) : files,
+      answer: shape.answer.safeParse(raw.answer).data,
+    };
+    if (
+      (prefix || c.criteria.length || c.checks.length) &&
+      c.answer &&
+      !c.answer.finalAnswer?.trim() &&
+      !c.answer.files.length &&
+      !c.answer.removedFiles.length
+    )
+      issue('answer', 'Give a reference answer or a reference file change.');
+    if (
+      prefix &&
+      !c.criteria.length &&
+      !c.checks.length &&
+      !checks.length &&
+      shape.criteria.safeParse(raw.criteria).success
+    )
+      issue('checks', 'Give a check or a rubric.');
+    if (c.scoring?.rule === 'weighted' && !!c.criteria.length !== c.scoring.rubricWeight > 0)
+      issue('scoring.rubricWeight', 'Give the rubric a positive weight only when present.');
+    function unique(values: string[], field: string) {
+      const seen = new Set<string>();
+      for (const v of values) {
+        if (seen.has(v)) issue(field, 'Repeated value: ' + v);
+        seen.add(v);
+      }
+    }
+    unique(
+      c.criteria.map((x) => x.id),
+      'criteria.id',
+    );
+    unique(
+      c.checks.map((x) => x.name.trim()),
+      'checks.name',
+    );
+
+    for (const { index: i, check } of validChecks) {
+      if (!check.name.trim()) issue(`checks.${String(i)}.name`, 'Give a name.');
+      if (check.type === 'final_answer_matches') {
+        patterns.push(check.pattern);
+        positions.push(prefix + 'checks.' + String(i) + '.pattern');
+      }
+      if (check.type === 'unit_tests') {
+        unique(
+          check.test_files.map((f) => f.path),
+          `checks.${String(i)}.test_files`,
+        );
+        if (!check.command.trim()) issue(`checks.${String(i)}.command`, 'Give a command.');
+        for (const f of check.test_files) {
+          const field = inputs.get(f.path);
+          if (field)
+            problems.push({
+              file: 'task.yaml',
+              field,
+              message: 'A hidden test cannot be a starting file.',
+            });
+        }
+      }
+    }
+    for (const [field, paths] of Object.entries({
+      [prefix ? 'files' : 'startingFiles']: c.startingFiles.map((f) => f.path),
+      'answer.files': c.answer
+        ? [...c.answer.files.map((f) => f.path), ...c.answer.removedFiles]
+        : [],
+    })) {
+      unique(paths, field);
+      if (paths.some((p) => !isWorkspacePath(p) || p.includes('\\')))
+        issue(field, 'Use paths inside the workspace.');
+    }
   }
   if (patterns.length) {
     const result = await callInternal('Grading', new URL('/patterns', gradingUrl).href, {
@@ -118,7 +176,7 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
       body: JSON.stringify({ patterns }),
     });
     for (const n of z.array(z.int()).parse(await result.json()))
-      issue(`checks.${String(positions[n])}.pattern`, 'Pattern does not compile.');
+      issue(positions[n] ?? 'checks', 'Pattern does not compile.');
   }
   return parsed.data;
 }
@@ -138,6 +196,9 @@ export function readContent(v: TaskVersion) {
     checks,
   } = v;
   return versionContent.parse({
+    steps: v.stepData,
+    taskWeight: v.taskWeight,
+    overallPassMark: v.overallPassMark,
     sessions,
     startingFiles,
     networkPolicy,
@@ -151,9 +212,64 @@ export function readContent(v: TaskVersion) {
     checks,
   });
 }
+function normalizedChecks({ checks }: Pick<VersionContent, 'checks'>) {
+  return checks.map((check) => parseCheck({ weight: 1, required: false, ...check }));
+}
+
+/** Keep execution inputs separate from changes that only require new marks. */
 export function partsOfTask(c: VersionContent) {
   const {
-    sessions,
+    steps,
+    startingFiles,
+    networkPolicy,
+    allowedDomains,
+    limits,
+    reasoning,
+    answer,
+    criteria,
+    passMark,
+    scoring,
+    taskWeight,
+    overallPassMark,
+  } = c;
+  return {
+    question: {
+      startingFiles,
+      networkPolicy,
+      allowedDomains,
+      limits,
+      steps: steps.map(({ prompt, session, resetWorkspace, files, limits }) => ({
+        prompt,
+        session,
+        resetWorkspace,
+        files,
+        limits,
+      })),
+    },
+    reasoning: { reasoning, steps: steps.map(({ reasoning }) => ({ reasoning })) },
+    answer: { answer, steps: steps.map(({ answer }) => ({ answer })) },
+    criteria: {
+      criteria,
+      passMark,
+      scoring,
+      steps: steps.map(({ criteria, passMark, scoring }) => ({ criteria, passMark, scoring })),
+    },
+    checks: {
+      checks: normalizedChecks(c),
+      taskWeight,
+      overallPassMark,
+      steps: steps.map((step) => ({
+        checks: normalizedChecks(step),
+        weight: step.weight,
+        required: step.required,
+        stopOnFailure: step.stopOnFailure,
+      })),
+    },
+  };
+}
+export function snapshot(c: VersionContent) {
+  const parts = partsOfTask(c);
+  const {
     startingFiles,
     networkPolicy,
     allowedDomains,
@@ -164,29 +280,15 @@ export function partsOfTask(c: VersionContent) {
     passMark,
     scoring,
   } = c;
-  const checks = c.checks.map((check) => parseCheck({ weight: 1, required: false, ...check }));
-  return {
-    question: { sessions, startingFiles, networkPolicy, allowedDomains, limits },
-    reasoning,
-    answer,
-    criteria: { criteria, passMark, scoring },
-    checks,
-  };
-}
-export function snapshot(c: VersionContent) {
-  const parts = partsOfTask(c);
-  const {
-    question: { sessions, startingFiles, networkPolicy, allowedDomains, limits },
-    reasoning,
-    answer,
-    criteria: { criteria, passMark, scoring },
-    checks,
-  } = parts;
+  const sessions = c.steps.map(({ prompt }) => ({ prompt }));
   const partHashes = Object.fromEntries(
     Object.entries(parts).map(([k, v]) => [k, contentHash({ value: v })]),
   );
   return {
     sessions,
+    stepData: c.steps.map((step) => toJson({ ...step, checks: normalizedChecks(step) })),
+    taskWeight: c.taskWeight,
+    overallPassMark: c.overallPassMark,
     startingFiles: startingFiles.map(toJson),
     networkPolicy,
     allowedDomains,
@@ -196,7 +298,7 @@ export function snapshot(c: VersionContent) {
     criteria,
     passMark,
     scoring: toJson(scoring),
-    checks: checks.map(toJson),
+    checks: parts.checks.checks.map(toJson),
     question: sessions[0]?.prompt ?? '',
     partHashes,
     contentHash: contentHash(parts),

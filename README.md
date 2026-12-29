@@ -17,12 +17,24 @@ Read the [design document](docs/design/design-document.md), [known limits](docs/
 2. Edit the private, untracked `.env`. Set `ADMIN_EMAIL` and choose a unique alphanumeric `POSTGRES_PASSWORD` before first start. Pick one model source.
 
    - For the **canned model**, set `CANNED_MODEL=1`. Leave `PROXY_LINK_URL` and `PROXY_LINK_KEY` empty. Clear any shell overrides. The real harness receives [scripted replies](apps/canned-model/README.md).
-   - A **proxy link** can incur charges. Leave `CANNED_MODEL=0`. Set `PROXY_LINK_URL` and `PROXY_LINK_KEY` to the LiteLLM API base reachable from Docker (normally ending in `/v1`, the gateway appends `/chat/completions`) and an ordinary key allowed to use `deepseek-v4-pro`, the entry pinned by **House model**. If the proxy uses a different name, [add that model](#add-a-model) and use the saved model config in step 5. Keep credentials out of Git and screenshots.
+   - **Live model calls are disabled by default.** Each paid run needs explicit approval. Keep `ALLOW_LIVE_MODEL_CALLS=0` for setup and all automated tests. For an approved live run only, use `CANNED_MODEL=0` and `ALLOW_LIVE_MODEL_CALLS=1`. Restore the disabled setting and recreate the gateway afterwards.
+   - **OpenAI Luna** (`gpt-6-luna`, House model) uses the gateway's `OPENAI_API_KEY` with the [Responses API](https://developers.openai.com/api/docs/models/gpt-6-luna). **Mistral 5 Nano** (`mistral-5-nano`) uses `PROXY_LINK_URL` and `PROXY_LINK_KEY`. Use the private environment for credentials. A key alone never enables live calls.
 
 3. For creating or editing configs, check for `kit-results.json` in each harness folder. If absent, install uv and run `uv run --directory python pytest adapter_kit` before building. Read the results as in [Add a harness](#add-a-harness). Setup registers the shipped builds and creates **House model** and **House harness** in the sample project.
 4. Run `docker compose up --build -d` from the repository root. This builds the runners and starts the services in [compose.yaml](compose.yaml). Wait for migrations and setup. Open [sign-in](http://localhost:8080) (change the port if you set `WEB_PORT`). In a private terminal use `docker compose logs migrate` to find the first admin's single-use link. Open it, set a password and sign in with the admin email. The link lasts 24 hours by default (`FIRST_ADMIN_LINK_HOURS`). If it expires unused, bring the stack up again. For recovery use `docker compose run --rm migrate node dist/setup.js --new-link`.
 5. In **Sample project**, open **Task Sets** → **Total a messy sales file**. Choose **House model v1** and **House harness v1**, then **Start trial**. Watch the status beside the trial number. Read the **Timeline** and **Grader results**. The check expects `The total is 42.`, the canned model's default reply. With a proxy link inspect the actual response and usage. With neither source configured expect a provider fault.
 6. Use `docker compose down` to stop and keep data. After changing model source, bring the stack up again. Keep the local installation private. Anyone on the host can read links in the [local inbox](http://127.0.0.1:8025). Set a mail server before inviting real users. To store credentials in Setup, set a private, stable `SECRETS_KEY` as described in [.env.example](.env.example).
+
+## Linux server deployment
+
+Use a checkout of `main` and one private `.env` per deployment. The server needs Bash, sudo, Docker Engine, Buildx and Compose as listed above.
+
+1. From the checkout, run `install -m 600 .env.example .env` on first setup only. Set a unique `POSTGRES_PASSWORD`, a stable `SECRETS_KEY` and the admin email. Set `COMPOSE_PROJECT_NAME=goblet`, `WEB_PORT` to the private address and port, and `PUBLIC_URL` to the HTTPS origin. Point the existing reverse proxy at that listener.
+2. For storage inside the checkout, set `POSTGRES_DATA=./data/postgres` and `REDIS_DATA=./data/redis` before first start. Keep these paths stable. Switching from existing named volumes requires migrating the data first.
+3. Keep `CANNED_MODEL=1` and `ALLOW_LIVE_MODEL_CALLS=0`. The helper reads `OPENAI_API_KEY` from the invoking user's login profile. Leave its field empty in `.env` when using the profile. Never print the expanded Compose configuration.
+4. Run `./ops/goblet up -d --build --wait`, then `./ops/goblet access` in a private terminal for the first sign-in link. Use `./ops/goblet ps` for service status and `./ops/goblet key` to check key presence without calling a model.
+
+To update, run `git pull --ff-only origin main` followed by `./ops/goblet up -d --build --wait`. Keep `.env` and `data/` private. Never run `git clean -x` in a deployment checkout.
 
 ## Add a task
 
@@ -53,9 +65,33 @@ A new Sample project includes 32 published examples in **Project tasks**. Use **
 
 For a file task see [FIL-01](tasks/FIL-01). Put starting files in `files/`, reference files in `solution/files/` and paths to delete in `solution/removed.txt`, one per line. A `unit_tests` check names files relative to `graders/` in `test_files`.
 
+### Multiple steps in a task folder
+
+For a sequence, replace the single prompt and its checks with a `steps` list in `task.yaml`. See [FIL-05](tasks/FIL-05/task.yaml) for two sessions and [MIX-02](tasks/MIX-02/task.yaml) for a rubric. Each list entry takes a `prompt` or reads `steps/1/prompt.md`, `steps/2/prompt.md` and so on. Use this structure inside each numbered folder.
+
+| Path | Purpose |
+| --- | --- |
+| `files/` | Files introduced at that step. Root `files/` supplies the initial workspace and every reset. |
+| `solution/answer.md`, `solution/files/`, `solution/removed.txt` | Reference reply and file changes for that step |
+| `graders/` | Hidden files for a unit test |
+| `replies/good/`, `replies/bad/` | Example replies for rubric validation |
+
+Each step needs a reference reply or file change, plus `checks`, `criteria` or both. Start `session` at 1. Keep the number to continue a conversation or increase it by one to start a new one. Set `reset_workspace: true` to replace the workspace. Memory tasks require a reset at each session boundary.
+
+Optional step fields include `weight`, `required`, `stop_on_failure` and `limits` with `steps` (model calls), `tokens` and `minutes`. Set `memory_gb` only under the shared task limits. With an explicit step list, root checks, criteria and solution files assess the whole task. Set `task_weight` for this optional assessment and `overall_pass_mark` for the combined score.
+
+### Bulk editing in Excel
+
+1. In **Task Sets** → **Import tasks**, select a destination set and choose **Download Excel**. The workbook contains your private draft for each task where available, otherwise the latest saved version. An empty set gives a blank template. The download includes reference answers and hidden tests, so keep it private.
+2. Keep the four sheet names and headings. Give each **Tasks** row a unique **Task key**. Use that key on **Steps** and number each task's steps from 1. Link **Checks** and **Criteria** to the same key and step number. Leave the step number blank for a whole-task assessment.
+3. Use literal values and TRUE or FALSE for switches. Files use JSON arrays such as `[{"path":"input.txt","content":"42"}]`. Domains, paths, removed files and sample replies use arrays of strings. For `file_json_equals`, enter **Expected** as JSON, so `42` and `"42"` remain distinct. Use literal text for other expected replies.
+4. Save as `.xlsx` and choose **Choose Excel**. Correct any reported errors and review the tasks to create or drafts to replace. **Confirm import** saves private drafts only. To change an existing task's name, tags or review mode, use the editor.
+
+The upload limit is 10 MiB, including expanded files. Workbooks allow 20,000 rows across all sheets and 32,767 characters per cell. Replace formulas with values before importing.
+
 ## Build and compare configs
 
-1. In **Build** → **Model Configs**, select **New model config**. Choose a model entry version and set temperature, thinking effort and the output limit per call. Save with a name and change note. The pin keeps the recorded limits. If the proxy changes the real model behind an alias, check the warning before comparing results.
+1. In **Build** → **Model Configs**, select **New model config**. Choose a model entry version and set temperature, thinking effort and the output limit per call. Set **Proxy timeout (seconds)** to override the proxy for this model config or leave it empty to inherit. Save with a name and change note. The pin keeps the recorded limits. If the proxy changes the real model behind an alias, check the warning before comparing results.
 2. In **Harness Configs**, choose an installed build, enter instructions and select tools, skills, memory and the step and token budgets for a trial. Create or reuse specific skill and seed memory versions here. New projects start with four harness configs and need their first model config. Use **New version** to upgrade a build. Copies to another project have independent resource histories.
 3. Under **Evaluate** → **Experiments**, create a draft. Choose a published task set version, mark the main tasks and set repetitions. **Save draft**, then **Choose combinations**. Select model and harness versions and optional variations. For example, compare no selected skills, A, B and A+B. The variations stay with this experiment. Sharing a saved setup requires explicitly including its matrix settings.
 4. **Preview matrix** shows incompatible cells, equivalent selections, trial counts and estimated cost. Filter the matrix, select cells, rows or columns and choose a baseline. Each distinct setup runs once per task and repetition. For example, three models × two harnesses × ten tasks × five repetitions produce 300 trials if all six setups are distinct and valid.
@@ -101,6 +137,20 @@ Use Docker and uv. Work entirely in a new folder under [python/harnesses](python
 
    The kit builds images and drives the harness against the canned model. Read the failing test name and release for problems with events, files, settings, limits, cancellation or faults. A complete run writes `kit-results.json` in the folder. Each release needs `passed` equal to a positive `total` and an empty `failures` list. Fix failures and rerun the whole kit for that folder. Include its generated results with the adapter.
 4. Run `docker compose up --build -d`. Check **Harness adapters** for each release and its kit status. Only installed builds with a pass are offered for new configs. Installing again requires a release already present in the folder.
+
+## Proxy request limits
+
+Admins can change **Models → Proxy link → Request limits**. Leave a field empty to use the deployment default. The values apply to new attempts, chat replies and platform requests. Saving a new key requires `SECRETS_KEY`. Editing limits alone keeps environment credentials in the environment.
+
+| Setting | Environment variable | Default |
+|---|---|---|
+| Maximum silence per request | `PROVIDER_SILENCE_SECONDS` | 1,800 seconds (30 minutes) |
+| Concurrent model requests across a gateway | `PROXY_CONCURRENCY` | 4 |
+| Retries for harness requests | `PROVIDER_RETRIES` | 3 |
+| First retry delay | `RETRY_WAIT_SECONDS` | 1 second |
+| Total wait on rate limits | `RATE_LIMIT_WAIT_SECONDS` | 240 seconds |
+
+An experiment or Playground override takes precedence over the model config, then the saved proxy link, then the environment. Use `default` for timeout in the experiment matrix to inherit the proxy directly. The timeout starts when the request leaves the queue. Each streamed chunk restarts it. Trial and TaskStep deadlines can stop work earlier, including time in the queue. Increase the trial limit (10 minutes by default) separately for longer tasks. Harnesses can impose their own deadlines.
 
 ## Add a model
 

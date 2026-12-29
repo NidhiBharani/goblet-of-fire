@@ -18,6 +18,8 @@ const env = {
   // A developer's own .env must not change what is tested.
   COMPOSE_DISABLE_ENV_FILE: '1',
   CANNED_MODEL: '1',
+  OPENAI_API_KEY: '',
+  ALLOW_LIVE_MODEL_CALLS: '0',
   // Compose reads the whole file, so it needs these even though nothing here uses them.
   POSTGRES_PASSWORD: 'unused',
   ADMIN_EMAIL: 'unused',
@@ -86,7 +88,7 @@ function issue(network: string): string {
     attempt: `${network}-${randomBytes(4).toString('hex')}`,
     network: subnetOf(network),
     settings: {
-      model: 'deepseek-v4-pro',
+      model: 'gpt-6-luna',
       temperature: null,
       thinking_effort: null,
       max_output_tokens: null,

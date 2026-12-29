@@ -10,3 +10,7 @@ apps/api/src/generated
 **/.venv
 **/__pycache__
 **/.*_cache
+data
+.scratch
+.agents
+ops

@@ -11,7 +11,6 @@ from contracts import HarnessManifest, Settings, TrialMemory, TrialOutput, Trial
 
 MANIFEST = HarnessManifest(name="some-harness", version="1.2.3", image="some-image")
 SPEC = TrialSpec(
-    later_sessions=[],
     instructions="",
     memory=TrialMemory(on=False, files=[]),
     skills=TrialSkills(mode="own_and_profile", profile=[]),

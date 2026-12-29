@@ -59,7 +59,8 @@ export async function postForLong(
       sent.once('response', resolve).on('error', reject);
     });
     const text = await readText(answer);
-    if (answer.statusCode !== 200) throw new Error(`status ${String(answer.statusCode)}`);
+    if (answer.statusCode !== 200 && answer.statusCode !== 201)
+      throw new Error(`status ${String(answer.statusCode)}`);
     return JSON.parse(text);
   } catch (error) {
     throw new PlatformFault(`${service} gave no answer: ${String(error)}`, { cause: error });

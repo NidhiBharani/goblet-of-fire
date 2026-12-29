@@ -19,6 +19,7 @@ import { toJson } from '../database/to-json.js';
 import type { AddedReply } from '../generated/prisma/client.js';
 
 import { readContent } from '../tasks/versions.js';
+import { filesOmitted, judgeEvidence } from './assessments.js';
 import {
   replyEvidence,
   addReply,
@@ -30,6 +31,8 @@ import {
 function answer(row: AddedReply): AddedReplyAnswer {
   const { id, trialId, number, knownBad } = row;
   const {
+    scope,
+    trajectory,
     reply,
     files,
     content: { sessions, criteria },
@@ -41,6 +44,8 @@ function answer(row: AddedReply): AddedReplyAnswer {
     trialId,
     number,
     knownBad,
+    scope,
+    trajectory,
     reply,
     files,
     sessions,
@@ -73,7 +78,7 @@ export class AddedRepliesController {
       select: {
         id: true,
         configVersionId: true,
-
+        leftOut: true,
         scores: {
           where: { judgeModelEntryId: { not: null } },
           orderBy: { number: 'desc' },
@@ -84,24 +89,54 @@ export class AddedRepliesController {
     });
     const result = [];
     for (const row of rows) {
-      const score = row.scores.find((s) => isGradeResult(s.grade) && s.grade.rubric_result);
       const output = row.attempts[0]?.output;
-      if (!score || !isGradeResult(score.grade) || !score.grade.rubric_result || !output) continue;
-      const judge = score.grade.rubric_result;
-      const { final_answer, changed_files } = parseTrialOutput(output);
-      const files = changed_files.flatMap((f) =>
-        f.content === null ? [] : [{ path: f.path, content: f.content }],
-      );
-      if (!final_answer?.trim() && !files.some((f) => f.content.trim())) continue;
+      if (!output || filesOmitted(row.leftOut)) continue;
+      const candidate = row.scores.flatMap(({ grade, taskVersionId }) =>
+        isGradeResult(grade)
+          ? (grade.assessments?.flatMap((a) =>
+              a.grade?.rubric_result
+                ? [
+                    {
+                      taskVersionId,
+                      step: a.step,
+                      judge: a.grade.rubric_result,
+                      stoppedAt: grade.stopped_at,
+                    },
+                  ]
+                : [],
+            ) ?? [])
+          : [],
+      )[0];
+      if (!candidate) continue;
+      const { judge, step, taskVersionId, stoppedAt } = candidate;
+      const steps = parseTrialOutput(output).steps ?? [];
+      const position = step ?? stoppedAt ?? steps.length;
+      const evidence = steps[position - 1];
+      if (!evidence) continue;
       const version = await this.db.taskVersion.findUniqueOrThrow({
-        where: { id: score.taskVersionId },
+        where: { id: taskVersionId },
       });
-      const content = { ...readContent(version), passMark: judge.pass_mark };
+      const task = readContent(version);
+      const rule = step === null ? task : task.steps[position - 1];
+      const judged = judgeEvidence(task, steps.slice(0, position), step);
+      if (!rule || !judged) continue;
+      const sources = step === null ? judged.trajectory : [judged];
+      if (!sources.some(({ reply, files }) => reply.trim() || files.some((f) => f.content.trim())))
+        continue;
+      const content = {
+        ...task,
+        answer: rule.answer,
+        reasoning: rule.reasoning,
+        criteria: rule.criteria,
+        startingFiles: step === null ? task.startingFiles : evidence.starting_files,
+        steps: task.steps.slice(0, position),
+        sessions: judged.trajectory.map(({ prompt }) => ({ prompt })),
+        passMark: judge.pass_mark,
+      };
       result.push({
         trialId: row.id,
         evidence: {
-          reply: final_answer ?? '',
-          files,
+          ...judged,
           content,
           judge,
           configVersionId: row.configVersionId,
@@ -117,11 +152,13 @@ export class AddedRepliesController {
       ({
         trialId,
         evidence: {
+          scope,
+          trajectory,
           reply,
           files,
           content: { sessions, criteria },
         },
-      }) => ({ trialId, reply, files, sessions, criteria, hidden: true }),
+      }) => ({ trialId, scope, trajectory, reply, files, sessions, criteria, hidden: true }),
     );
   }
   @Get('replies')

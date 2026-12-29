@@ -30,9 +30,15 @@ export async function overlap(db: Prisma.TransactionClient, plan: Plan, judge: J
 export async function planJudge(db: Prisma.TransactionClient, plan: Plan) {
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
-    select: { criteria: true, passMark: true },
+    select: {
+      criteria: true,
+      passMark: true,
+      steps: { select: { criteria: true, passMark: true } },
+    },
   });
-  const rubrics = tasks.filter((t) => Array.isArray(t.criteria) && t.criteria.length);
+  const rubrics = tasks
+    .flatMap((t) => [t, ...t.steps])
+    .filter((t) => Array.isArray(t.criteria) && t.criteria.length);
   const required = !!rubrics.length || !!plan.analysis.judgeModelEntryId;
   const judge = required ? await judgeChoice(db, plan.analysis.judgeModelEntryId) : null;
   const limitations = await overlap(db, plan, judge);

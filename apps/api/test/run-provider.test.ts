@@ -23,7 +23,7 @@ describe('with a time limit shorter than the rate limit', () => {
     const events = await readEvents(address);
     expect(events).toMatchObject([
       { type: 'started' },
-      { type: 'rate_limited', model: 'deepseek-v4-pro', trials: 2 },
+      { type: 'rate_limited', model: 'gpt-6-luna', trials: 2 },
       { type: 'completed' },
     ]);
     const [, limited] = events;
@@ -58,8 +58,8 @@ describe('with a time limit shorter than the rate limit', () => {
     const events = await readEvents(address);
     expect(events).toMatchObject([
       { type: 'started' },
-      { type: 'rate_limited', model: 'qwen4-max', trials: 1 },
-      { type: 'rate_limited', model: 'qwen4-max', trials: 1 },
+      { type: 'rate_limited', model: 'mistral-5-nano', trials: 1 },
+      { type: 'rate_limited', model: 'mistral-5-nano', trials: 1 },
       { type: 'completed' },
     ]);
     const [, limited] = events;

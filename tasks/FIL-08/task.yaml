@@ -11,12 +11,20 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: Only R, T and V meet the inclusive purchase threshold with no unresolved disputes.
-checks:
-  - type: final_answer_equals
-    name: Requested reply
-    expected: '3'
-criteria: []
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: '3'
+  - session: 2
+    reset_workspace: true
+    reasoning: Only R, T and V meet the inclusive purchase threshold with no unresolved disputes.
+    checks:
+      - type: final_answer_equals
+        name: Requested reply
+        expected: '3'
+    criteria: []
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass

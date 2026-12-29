@@ -11,6 +11,11 @@ x-api: &api
     TASKS_FOLDER: /tasks
     GATEWAY_CONTROL_URL: http://gateway-control:3001
     SECRETS_KEY: ${SECRETS_KEY:-}
+    PROXY_CONCURRENCY: ${PROXY_CONCURRENCY:-}
+    PROVIDER_RETRIES: ${PROVIDER_RETRIES:-}
+    RETRY_WAIT_SECONDS: ${RETRY_WAIT_SECONDS:-}
+    RATE_LIMIT_WAIT_SECONDS: ${RATE_LIMIT_WAIT_SECONDS:-}
+    PROVIDER_SILENCE_SECONDS: ${PROVIDER_SILENCE_SECONDS:-}
     PROXY_LINK_URL: ${PROXY_LINK_URL:-}
     PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
     CANNED_MODEL: ${CANNED_MODEL:-0}
@@ -122,11 +127,14 @@ services:
       # Set on the control network only. The issuing and recording interface listens there alone,
       # on port 3001. Trials reach the chat interface, on port 3000 (ADR-0007).
       CONTROL_HOST: gateway-control
+      ALLOW_LIVE_MODEL_CALLS: ${ALLOW_LIVE_MODEL_CALLS:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PROXY_LINK_URL: ${PROXY_LINK_URL:-}
       PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
       CANNED_MODEL: ${CANNED_MODEL:-0}
       CANNED_MODEL_URL: http://canned-model:3000/v1
       # Left out of .env, these keep the values .env.example shows.
+      PROXY_CONCURRENCY: ${PROXY_CONCURRENCY:-}
       PROVIDER_RETRIES: ${PROVIDER_RETRIES:-}
       RETRY_WAIT_SECONDS: ${RETRY_WAIT_SECONDS:-}
       RATE_LIMIT_WAIT_SECONDS: ${RATE_LIMIT_WAIT_SECONDS:-}
@@ -208,7 +216,7 @@ services:
       POSTGRES_USER: goblet
       POSTGRES_DB: goblet
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes: [postgres:/var/lib/postgresql]
+    volumes: ['${POSTGRES_DATA:-postgres}:/var/lib/postgresql']
     networks: [control]
     restart: unless-stopped
     healthcheck:
@@ -220,7 +228,7 @@ services:
     image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     # It holds the queue, so it writes to disk and never drops a key to save memory.
     command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
-    volumes: [redis:/data]
+    volumes: ['${REDIS_DATA:-redis}:/data']
     networks: [control]
     restart: unless-stopped
     healthcheck:

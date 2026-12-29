@@ -4,15 +4,30 @@ import type { RequestedChange } from './review';
 
 type Part = AppliedChange['part'];
 const fields = {
-  question: ['sessions', 'startingFiles', 'networkPolicy', 'allowedDomains', 'limits'],
+  question: ['startingFiles', 'networkPolicy', 'allowedDomains', 'limits'],
   reasoning: ['reasoning'],
   answer: ['answer'],
-  checks: ['checks'],
+  checks: ['checks', 'taskWeight', 'overallPassMark'],
   criteria: ['criteria', 'passMark', 'scoring'],
 } as const satisfies Record<Part, readonly string[]>;
 
 function partOf(content: TaskDraftAnswer['content'] | ReviewDetail['task'], part: Part) {
-  return fields[part].map((key) => content?.[key]);
+  const keys =
+    part === 'question'
+      ? ['prompt', 'session', 'resetWorkspace', 'files', 'limits']
+      : part === 'checks'
+        ? ['checks', 'weight', 'required', 'stopOnFailure']
+        : fields[part];
+  const steps = Array.isArray(content?.steps) ? content.steps : [];
+  return [
+    ...fields[part].map((key) => content?.[key]),
+    ...steps.map((step) => {
+      const record = new Map<string, unknown>(
+        step && typeof step === 'object' ? Object.entries(step) : [],
+      );
+      return keys.map((key) => record.get(key));
+    }),
+  ];
 }
 function holdsText(value: unknown, text: string): boolean {
   if (typeof value === 'string') return value.includes(text);

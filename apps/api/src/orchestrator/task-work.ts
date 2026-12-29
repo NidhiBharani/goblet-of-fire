@@ -4,7 +4,7 @@ import { reviewWithAi } from '../reviews/ai.js';
 import { checkJob } from '../reports/check-reply.js';
 import { parseGradeResult } from '@goblet/contracts';
 import { trialTermsSchema } from '../trials/trial.schema.js';
-import { decideResult } from './trial-grader.js';
+import { filesOmitted } from '../judge/assessments.js';
 import { rescore } from './rescore.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
@@ -16,11 +16,12 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { RedisConnection, BlockingRedisConnection } from '../redis/redis-connection.js';
 import { SETTINGS, type Settings } from '../settings.js';
+import { references } from '../tasks/reference.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import type { TaskValidationAnswer } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { PlatformFault } from './internal-call.js';
-import { TrialGrader } from './trial-grader.js';
+import { NewMarksRequired, RerunRequired, TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
 const taskJob = z.object({
@@ -148,18 +149,22 @@ export class TaskWork implements OnApplicationBootstrap {
     const attempt = trial.attempts[0];
     if (!attempt) throw new Error('No saved attempt');
     const stored = trial.scores[0]?.grade;
-    const rubric =
-      readContent(version).criteria.length && stored
-        ? (parseGradeResult(stored).rubric_result ?? null)
-        : null;
-    const grade = await this.grader.evaluate(
-      version,
-      attempt.output,
-      trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
-      rubric,
-    );
-    if (grade instanceof PlatformFault) throw grade;
-    return decideResult({ ...attempt, ending: null, reason: null }, grade).ending;
+    try {
+      const result = await this.grader.score({ ...attempt, ending: null, reason: null }, version, {
+        trialId: id,
+        projectId: trial.projectId,
+        terms: trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
+        filesOmitted: filesOmitted(trial.leftOut),
+        previous: stored ? parseGradeResult(stored) : null,
+        scoring: null,
+        passMark: null,
+      });
+      return result.ending;
+    } catch (error) {
+      if (error instanceof RerunRequired) return 'rerun';
+      if (error instanceof NewMarksRequired) return 'rescore';
+      throw error;
+    }
   }
   private async validate(versionId: string) {
     const claimed = await this.db.taskValidation.updateMany({
@@ -171,20 +176,23 @@ export class TaskWork implements OnApplicationBootstrap {
       where: { id: versionId },
       include: { task: true },
     });
-    const content = readContent(version);
-    const { answer, criteria, checks: rules } = content;
-    const judge = criteria.length ? await judgeChoice(this.db) : null;
+    const task = readContent(version);
+    const selected = [...task.steps, task].some((a) => a.criteria.length)
+      ? await judgeChoice(this.db)
+      : null;
     const context = {
       projectId: version.task.projectId,
       purpose: 'rubric_test' as const,
       workId: versionId,
     };
     const terms = taskTerms(this.settings.defaultTrialTerms, version.limits);
-    const judgeUnavailable = judge
-      ? 'The judge returned no usable marks.'
-      : 'Choose an approved judge.';
     const checks: TaskValidationAnswer['checks'] = [];
-    if (rules.length || criteria.length) {
+    for (const { step, content } of references(task)) {
+      const { answer, criteria } = content;
+      const judge = criteria.length ? selected : null;
+      const judgeUnavailable = judge
+        ? 'The judge returned no usable marks.'
+        : 'Choose an approved judge.';
       for (const reference of [true, false]) {
         const marking = judge
           ? await mark(
@@ -200,8 +208,8 @@ export class TaskWork implements OnApplicationBootstrap {
         const result =
           criteria.length && !marking?.rubric
             ? null
-            : await this.grader.evaluate(
-                version,
+            : await this.grader.evaluateAssessment(
+                content,
                 reference
                   ? {
                       final_answer: answer.finalAnswer,
@@ -220,6 +228,7 @@ export class TaskWork implements OnApplicationBootstrap {
           grade.passed === reference &&
           !grade.checks.some((c) => c.outcome === 'could_not_run');
         checks.push({
+          ...(step ? { step } : {}),
           name: reference ? 'reference_solution' : 'untouched_workspace',
           outcome: unavailable ? 'not_run' : passed ? 'passed' : 'failed',
           detail:
@@ -231,36 +240,38 @@ export class TaskWork implements OnApplicationBootstrap {
           ...(criteria.length ? { judgeCalibrated: marking?.judgeCalibrated ?? false } : {}),
         });
       }
-    }
-    if (criteria.length) {
-      for (const good of [true, false]) {
-        const examples = good ? answer.goodReplies : answer.badReplies;
-        const name = good ? 'good_replies' : 'bad_replies';
-        const results = [];
-        for (const reply of examples) {
-          results.push(
-            judge ? await mark(this.db, this.settings, judge, context, content, reply) : null,
-          );
+      if (criteria.length) {
+        for (const good of [true, false]) {
+          const examples = good ? answer.goodReplies : answer.badReplies;
+          const name = good ? 'good_replies' : 'bad_replies';
+          const results = [];
+          for (const reply of examples) {
+            results.push(
+              judge ? await mark(this.db, this.settings, judge, context, content, reply) : null,
+            );
+          }
+          const unmarked = results.some((r) => !r?.rubric);
+          const passed = results.length > 0 && results.every((r) => r?.rubric?.passed === good);
+          checks.push({
+            ...(step ? { step } : {}),
+            name,
+            outcome: unmarked ? 'not_run' : passed ? 'passed' : 'failed',
+            detail:
+              unmarked || !judge
+                ? judgeUnavailable
+                : passed
+                  ? `Every ${good ? 'good reply passed' : 'bad reply failed'}.`
+                  : good
+                    ? 'Give at least one good reply. All must pass.'
+                    : 'Give at least one bad reply. All must fail.',
+            grade: null,
+            judgeCalibrated: !!judge?.eligible && results.every((r) => r?.judgeCalibrated),
+          });
         }
-        const unmarked = results.some((r) => !r?.rubric);
-        const passed = results.length > 0 && results.every((r) => r?.rubric?.passed === good);
-        checks.push({
-          name,
-          outcome: unmarked ? 'not_run' : passed ? 'passed' : 'failed',
-          detail:
-            unmarked || !judge
-              ? judgeUnavailable
-              : passed
-                ? `Every ${good ? 'good reply passed' : 'bad reply failed'}.`
-                : good
-                  ? 'Give at least one good reply. All must pass.'
-                  : 'Give at least one bad reply. All must fail.',
-          grade: null,
-          judgeCalibrated: !!judge?.eligible && results.every((r) => r?.judgeCalibrated),
-        });
       }
     }
-    const state = checks.every((c) => c.outcome === 'passed') ? 'passed' : 'failed';
+    const state =
+      checks.length && checks.every((c) => c.outcome === 'passed') ? 'passed' : 'failed';
     await this.db.taskValidation.updateMany({
       where: { versionId, state: 'running' },
       data: { state, checks: checks.map(toJson) },

@@ -19,13 +19,13 @@ test('an Engineer reads both saved settings and a Decision maker can inspect but
       const name = 'House ' + kind + ' settings';
       await page.goto(path + '/new');
       await field(kind === 'model' ? 'Model config name' : 'Harness config name').fill(name);
-      if (kind === 'model') await field('Model entry').selectOption({ label: 'deepseek-v4-pro' });
+      if (kind === 'model') await field('Model entry').selectOption({ label: 'gpt-6-luna' });
       else await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
       await field('Change note').fill('House defaults');
       await main.getByRole('button', { name: 'Save version' }).click();
       await expect(main.getByRole('heading', { name, level: 1 })).toBeVisible();
       if (kind === 'model') {
-        await expect(valueOf(page, 'Model')).toHaveText('deepseek-v4-pro');
+        await expect(valueOf(page, 'Model')).toHaveText('gpt-6-luna');
         for (const setting of ['Temperature', 'Thinking effort', 'Max output tokens'])
           await expect(valueOf(page, setting)).toHaveText('Model default');
       } else {

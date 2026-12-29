@@ -1,20 +1,20 @@
 {
   "replies": [{ "text": "42", "usage": { "prompt_tokens": 5, "completion_tokens": 1 } }],
   "by_model": {
-    "qwen4-max": {
+    "mistral-5-nano": {
       "cycle_identical": true,
       "replies": [
         {
           "text": "invalid",
           "cost_usd": 0.01,
           "usage": { "prompt_tokens": 30, "completion_tokens": 100 },
-          "real_model": "qwen4-max"
+          "real_model": "mistral-5-nano"
         },
         {
           "text": "{\"prompt\": \"Clear\", \"scoring\": \"Exact\", \"alignment\": \"Matches\", \"links\": [{\"id\": \"Give 42\", \"kind\": \"check\", \"words\": \"Give 42\"}], \"requests\": [{\"words\": \"Give 42\"}], \"findings\": []}",
           "cost_usd": 0.01,
           "usage": { "prompt_tokens": 30, "completion_tokens": 100 },
-          "real_model": "qwen4-max"
+          "real_model": "mistral-5-nano"
         }
       ]
     }

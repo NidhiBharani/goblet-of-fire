@@ -77,7 +77,7 @@ test('the first start seeds one project with one config, on the harness its mani
       name: 'House config',
       number: 1,
       harness,
-      model: 'deepseek-v4-pro',
+      model: 'gpt-6-luna',
     },
   ]);
 
@@ -112,7 +112,7 @@ test('setup pins a runnable House pair and four starter harnesses with independe
     {
       name: 'House model',
       number: 1,
-      model: 'deepseek-v4-pro',
+      model: 'gpt-6-luna',
       modelEntryNumber: 1,
       settings: { temperature: null, thinkingEffort: null, maxOutputTokens: null },
     },
@@ -193,12 +193,17 @@ test('the first start seeds one task in Project tasks, with all checks and no in
     sessionCount: 1,
     question: 'orders.csv lists the orders of one day. Reply with the total of its amount column.',
     startingFiles: [{ path: 'orders.csv', content: 'order,amount\n2201,12\n2202,9\n2203,21\n' }],
-    checks: [
+    checks: [],
+    steps: [
       {
-        name: 'Total stated',
-        type: 'final_answer_matches',
-        path: null,
-        expected: String.raw`\b42\b`,
+        checks: [
+          {
+            name: 'Total stated',
+            type: 'final_answer_matches',
+            path: null,
+            expected: String.raw`\b42\b`,
+          },
+        ],
       },
     ],
     networkPolicy: 'no_internet',

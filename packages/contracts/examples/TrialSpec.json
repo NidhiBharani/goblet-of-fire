@@ -13,7 +13,7 @@
         }
       ],
       "settings": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
@@ -24,7 +24,6 @@
       "gateway_address": "http://gateway:3000/v1",
       "trial_token": "example-trial-token",
       "instructions": "",
-      "later_sessions": [],
       "memory": {
         "on": false,
         "files": []
@@ -39,7 +38,7 @@
       "question": "What is 2 + 2?",
       "starting_files": [],
       "settings": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": null,
         "thinking_effort": null,
         "max_output_tokens": null
@@ -50,7 +49,6 @@
       "gateway_address": "http://gateway:3000/v1",
       "trial_token": "example-trial-token",
       "instructions": "",
-      "later_sessions": [],
       "memory": {
         "on": false,
         "files": []
@@ -59,7 +57,12 @@
         "mode": "own_and_profile",
         "profile": []
       },
-      "tools": null
+      "tools": null,
+      "task_step": {
+        "position": 1,
+        "session": 1,
+        "prompt": "What is 2 + 2?"
+      }
     }
   },
   "invalid": {
@@ -76,7 +79,7 @@
     "a setting left out": {
       "change": {
         "settings": {
-          "model": "deepseek-v4-pro",
+          "model": "gpt-6-luna",
           "temperature": 0.2,
           "thinking_effort": "high"
         }
@@ -164,6 +167,12 @@
         "script": "crash"
       },
       "fault": "script"
+    },
+    "no future prompts": {
+      "fault": "later_sessions",
+      "change": {
+        "later_sessions": ["secret"]
+      }
     }
   }
 }

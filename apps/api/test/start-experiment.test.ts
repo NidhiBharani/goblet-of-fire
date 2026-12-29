@@ -63,7 +63,7 @@ test('only the owner or an admin starts a draft', async () => {
     body: { state: 'running' },
   });
   expect((await admin.call('POST', `${alsoEngineers}/start`)).status).toBe(202);
-  expect(await families()).toEqual(['deepseek', 'qwen']);
+  expect(await families()).toEqual(['gpt-6', 'mistral']);
   // Who starts it does not become its owner.
   expect(await readExperiment(engineer, alsoEngineers)).toMatchObject({
     state: 'running',
@@ -402,6 +402,7 @@ test('locked comparisons name what changed, what was held constant and when the 
     'temperature',
     'thinkingEffort',
     'maxOutputTokens',
+    'timeoutSeconds',
     'stepBudget',
     'tokenBudget',
     'memoryMode',
@@ -482,7 +483,7 @@ test('a start needs a cap, and without every price only a token cap will do', as
     expect.arrayContaining([
       {
         state: 'missing',
-        text: 'Enter a price for deepseek-v4-pro and qwen4-max or accept a cap in tokens',
+        text: 'Enter a price for gpt-6-luna and mistral-5-nano or accept a cap in tokens',
       },
     ]),
   );
@@ -503,7 +504,7 @@ test('the estimate prices each config and shows the arithmetic for the whole pla
   const models = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
   const priceOf = (inputUsdPerMillion: number) => ({ inputUsdPerMillion, outputUsdPerMillion: 5 });
   const prices = Object.fromEntries(
-    models.map(({ name, id }) => [id, priceOf(name === 'qwen4-max' ? 3 : 1)]),
+    models.map(({ name, id }) => [id, priceOf(name === 'mistral-5-nano' ? 3 : 1)]),
   );
   // Eight trials per config. The two builds of the first model each cost
   // 8 x (50,000 x 1 + 10,000 x 5)/1M = $0.80. The second model costs $1.60.
@@ -572,7 +573,7 @@ test('a draft gives the inputs for estimates of unsaved choices and the lock kee
 });
 
 test('a saved plan and the single trial both recheck a family edit before starting', async () => {
-  const path = '/api/capability-entries/model_family/deepseek/versions';
+  const path = '/api/capability-entries/model_family/gpt-6/versions';
   const draft = await makeDraft(engineer, project, small);
   const versions = await versionsToRun(admin, project);
   const first = z
@@ -581,6 +582,7 @@ test('a saved plan and the single trial both recheck a family edit before starti
   if (!first) throw new Error('Missing family');
   const entry = {
     ...first.entry,
+    models: [],
     settings: { ...first.entry.settings, tool_calls: { support: 'unknown' } },
   };
   const edit = await admin.call('POST', path, {
@@ -592,9 +594,7 @@ test('a saved plan and the single trial both recheck a family edit before starti
   try {
     const after = await readExperiment(engineer, draft);
     expect(after.review.ready).toBe(false);
-    expect(after.review.readiness.map((r) => r.text).join()).toContain(
-      'Tool calls — deepseek-v4-pro',
-    );
+    expect(after.review.readiness.map((r) => r.text).join()).toContain('Tool calls — gpt-6-luna');
     const refusals: unknown = expect.arrayContaining([
       expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
     ]);

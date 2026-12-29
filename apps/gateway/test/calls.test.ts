@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 const settings = {
-  model: 'deepseek-v4-pro',
+  model: 'mistral-5-nano',
   temperature: 0.2,
   thinking_effort: 'high',
   max_output_tokens: 4096,
@@ -40,7 +40,7 @@ test('sends the settings issued with the token, whatever the caller sent', async
   await attempt.ask('default', { ...callersOwn, tools, top_p: 0.9 });
 
   expect(gateway.tries[0]?.body).toEqual({
-    model: 'deepseek-v4-pro',
+    model: 'mistral-5-nano',
     temperature: 0.2,
     reasoning_effort: 'high',
     max_tokens: 4096,
@@ -58,7 +58,7 @@ test('leaves a setting that was not issued to the model, even when the caller se
   await attempt.ask('default', callersOwn);
 
   expect(gateway.tries[0]?.body).toEqual({
-    model: 'deepseek-v4-pro',
+    model: 'mistral-5-nano',
     messages: [{ role: 'user', content: 'What is the total? [canned-model: default]' }],
   });
 });
@@ -84,7 +84,7 @@ test.each([{ stream: false }, { stream: true }])(
           type: 'model_call',
           time: text,
           settings_sent: settings,
-          real_model: 'deepseek/deepseek-v4-pro-1201',
+          real_model: 'mistral/mistral-5-nano',
           input_tokens: 900,
           output_tokens: 30,
           cost_usd: 0.0004,
@@ -104,7 +104,7 @@ test('records no cost when none is reported', async () => {
   await attempt.askAndRead('default');
 
   expect(await attempt.record()).toMatchObject({
-    calls: [{ real_model: 'deepseek-v4-pro', cost_usd: null }],
+    calls: [{ real_model: 'mistral-5-nano', cost_usd: null }],
   });
 });
 

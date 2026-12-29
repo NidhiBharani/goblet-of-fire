@@ -4,7 +4,7 @@ import { pauseExperiment } from '../experiments/run-state.js';
 import { Inspection } from './inspection.js';
 import { parseTrialOutput } from '@goblet/contracts';
 import { harnessInput } from './harness-input.js';
-import { limitsSchema, versionContent } from '../tasks/task.schema.js';
+import { readContent } from '../tasks/versions.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -14,7 +14,6 @@ import { toJson } from '../database/to-json.js';
 import { opens } from '../experiment-limits/tidy-address.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { readTaskParts } from '../tasks/task-content.js';
 import { awaitsGrading } from '../trials/awaits-grading.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { trialTermsSchema, type TrialTerms } from '../trials/trial.schema.js';
@@ -33,7 +32,7 @@ const withVersions = {
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
   modelEntryVersion: { select: { capabilities: true } },
   pairEntry: { select: { entry: true } },
-  taskVersion: true,
+  taskVersion: { include: { task: { select: { measures: true } } } },
   attempts: { orderBy: { number: 'asc' } },
 } satisfies Prisma.TrialInclude;
 type TrialToRun = Prisma.TrialGetPayload<{ include: typeof withVersions }>;
@@ -110,7 +109,12 @@ export class TrialRunner {
       const terms = this.termsOf(trial);
       const last = trial.attempts.at(-1);
       if (last && awaitsGrading(last)) {
-        if (readTaskParts(trial.taskVersion).checks.some((c) => c.type === 'unit_tests'))
+        const content = readContent(trial.taskVersion);
+        if (
+          [content, ...content.steps].some((part) =>
+            part.checks.some((c) => c.type === 'unit_tests'),
+          )
+        )
           await this.containers.remove(last.id);
         return this.grader.grade(last, trial.taskVersion, terms);
       }
@@ -119,6 +123,8 @@ export class TrialRunner {
       if (!attempt) return;
       const ended = await this.attempts.run(
         await describeAttempt(this.database, trial, terms, attempt.id),
+        (output) =>
+          this.grader.stepDecision(attempt.id, trial.id, trial.taskVersion, terms, output),
       );
       await this.save(trial, terms, attempt, ended);
       await this.cleanUp(attempt.id);
@@ -259,6 +265,31 @@ async function describeAttempt(
   id: string,
 ): Promise<AttemptToRun> {
   const { configVersion, taskVersion } = trial;
+  const content = readContent(taskVersion);
+  const steps = content.steps.map(
+    ({ prompt, session, resetWorkspace, files, limits, stopOnFailure }, i) => {
+      return {
+        input: {
+          position: i + 1,
+          prompt,
+          session,
+          files,
+          await_decision: i + 1 < content.steps.length,
+          reset_workspace:
+            resetWorkspace ||
+            (taskVersion.task.measures === 'memory' &&
+              i > 0 &&
+              session !== content.steps[i - 1]?.session),
+          step_budget: limits.steps,
+          token_budget: limits.tokens,
+        },
+        stopOnFailure,
+        seconds: limits.minutes === null ? null : limits.minutes * 60,
+      };
+    },
+  );
+  const first = steps[0];
+  if (!first) throw new Error('Missing first TaskStep');
   const settings = configSettingsSchema.parse(configVersion.settings);
   if (terms.memoryPilot) settings.memoryMode = 'off';
   const input = await harnessInput(
@@ -290,21 +321,20 @@ async function describeAttempt(
     id,
     trialId: trial.id,
     image: configVersion.harnessBuild.image,
+    timeoutSeconds: settings.timeoutSeconds ?? null,
     thinkingParam:
       pair?.settings.thinking_effort?.param ??
       family?.settings.thinking_effort?.param ??
       'reasoning_effort',
     reach: reachOf(trial, terms),
     limits: limitsUnder(terms),
+    steps,
     spec: {
-      question: taskVersion.question,
-      later_sessions: versionContent.shape.sessions
-        .parse(taskVersion.sessions)
-        .slice(1)
-        .map(({ prompt }) => prompt),
+      question: first.input.prompt,
+      task_step: first.input,
       ...input,
       memory: { ...input.memory, files: carried ?? input.memory.files },
-      starting_files: readTaskParts(taskVersion).startingFiles,
+      starting_files: content.startingFiles,
       settings: {
         model: configVersion.modelEntry.name,
         temperature: settings.temperature,
@@ -313,7 +343,7 @@ async function describeAttempt(
       },
       step_budget: Math.min(
         terms.stepBudget ?? settings.stepBudget,
-        limitsSchema.parse(taskVersion.limits).steps ?? Infinity,
+        content.limits.steps ?? Infinity,
       ),
       token_budget: terms.tokenBudget ?? settings.tokenBudget,
     },

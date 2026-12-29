@@ -2,7 +2,12 @@ import { controlLink } from '../models/proxy-link.js';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings as ApiSettings } from '../settings.js';
 import { Inject, Injectable } from '@nestjs/common';
-import { parseTraceEvent, type ModelCall, type Settings } from '@goblet/contracts';
+import {
+  parseTraceEvent,
+  type TaskStepInput,
+  type ModelCall,
+  type Settings,
+} from '@goblet/contracts';
 import { z } from 'zod';
 import { callInternal, PlatformFault } from './internal-call.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
@@ -18,6 +23,14 @@ const modelCall = z.unknown().transform((value, context): ModelCall => {
 const recordAnswer = z.object({
   replyId: z.guid().optional(),
   steps: z.number(),
+  task_step: z
+    .object({
+      position: z.int().positive(),
+      started_at: z.number(),
+      waited_ms: z.number(),
+      over_budget: z.boolean(),
+    })
+    .optional(),
   rate_limit_wait_ms: z.number(),
   over_budget: z.enum(['steps', 'tokens']).nullable(),
   provider_fault: z.enum(['proxy_link_not_set', 'proxy_link_failed']).nullable(),
@@ -33,6 +46,7 @@ export interface Terms {
   network: string;
   settings: Settings;
   thinking_param: string;
+  timeout_seconds: number | null;
   step_budget: number;
   token_budget: number;
 }
@@ -51,6 +65,15 @@ export class ModelGateway {
     const answer = await this.call('POST', '/attempts', { ...terms, link: await this.link() });
     if (!answer.ok) throw refused(answer);
     return z.object({ trial_token: z.string() }).parse(await answer.json()).trial_token;
+  }
+
+  async advance(id: string, { position, step_budget, token_budget }: TaskStepInput) {
+    const response = await this.call('POST', '/attempts/' + id + '/task-steps', {
+      position,
+      step_budget: step_budget ?? null,
+      token_budget: token_budget ?? null,
+    });
+    if (!response.ok) throw refused(response);
   }
 
   async read(attemptId: string): Promise<AttemptRecord> {

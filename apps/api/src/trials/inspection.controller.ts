@@ -1,3 +1,4 @@
+import { describeChanges } from './step-changes.js';
 import { trialTarget } from './trial-target.js';
 import { BadRequestException, Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { Needs } from '../access/needs.js';
@@ -29,38 +30,17 @@ export class InspectionController {
     const missing = trial.leftOut.find((l) => l.what === 'changed_files');
     if (missing) return { leftOutBy: missing.setting + ': ' + missing.value, files: [] };
     const output = trial.attempts.at(-1)?.output;
-    const files: ChangedFiles['files'] = [];
     if (output) {
       const version = await this.db.taskVersion.findUniqueOrThrow({
         where: { id: trial.task.versionId },
       });
-      const start = new Map(readContent(version).startingFiles.map((f) => [f.path, f.content]));
-      for (const { path, content, size, omitted } of output.changedFiles) {
-        const before = start.get(path) ?? null;
-        files.push({
-          path,
-          change: before === null ? 'created' : 'changed',
-          before,
-          after: content,
-          sizeBefore: before === null ? null : Buffer.byteLength(before),
-          sizeAfter: content === null ? (size ?? null) : Buffer.byteLength(content),
-          omitted: content === null ? (omitted ?? 'not_text') : null,
-        });
-      }
-      for (const path of output.removedFiles) {
-        const before = start.get(path) ?? null;
-        files.push({
-          path,
-          change: 'deleted',
-          before,
-          after: null,
-          sizeBefore: before === null ? null : Buffer.byteLength(before),
-          sizeAfter: null,
-          omitted: null,
-        });
-      }
+      return describeChanges(
+        readContent(version).startingFiles,
+        output.changedFiles,
+        output.removedFiles,
+      );
     }
-    return { leftOutBy: null, files };
+    return { leftOutBy: null, files: [] };
   }
 
   @Get('trial-comparison')

@@ -7,6 +7,7 @@ import {
   Get,
   Post,
   Param,
+  Query,
   Inject,
   ConflictException,
   NotFoundException,
@@ -21,14 +22,17 @@ import { Database } from '../database/database.js';
 import { DEFAULT_TRIAL_AVERAGES } from '../experiments/estimate.js';
 import { resolveConfig } from '../configs/resolve-config.js';
 import { isId } from '../is-id.js';
+import { rubrics } from '../judge/assessments.js';
 import { judgeChoice, judgingCost, requireJudge } from '../judge/judge-choice.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { rubricAt } from '../tasks/reference.js';
 import { readContent } from '../tasks/versions.js';
 import { Trials } from '../trials/trials.js';
 import { rubricProblems } from './checks.js';
 import { consistencySchema } from './label.schema.js';
 import {
   uploads,
+  replyQuery,
   selection,
   pilot,
   confirm,
@@ -62,7 +66,10 @@ export class RubricController {
   }
   @Get('tasks/:taskId/test-replies')
   @Needs('rubric.edit', projectInAddress)
-  async replies(@Param() p: Task): Promise<ReplyCollection> {
+  async replies(
+    @Param() p: Task,
+    @Query({ schema: replyQuery }) { step }: z.infer<typeof replyQuery>,
+  ): Promise<ReplyCollection> {
     await this.task(p);
     const pilots = await this.db.trial.findMany({
       where: { pilot: true, taskVersion: { taskId: p.taskId } },
@@ -75,42 +82,52 @@ export class RubricController {
     });
     return {
       replies: await this.db.testReply.findMany({
-        where: { taskId: p.taskId },
+        where: { taskId: p.taskId, step: step ?? null },
         orderBy: { id: 'asc' },
       }),
-      pilots: pilots.map((t) => ({
-        id: t.id,
-        versionId: t.taskVersionId,
-        state: t.state,
-        reply: t.attempts[0]?.output ? parseTrialOutput(t.attempts[0].output).final_answer : null,
-      })),
+      pilots: pilots.map((t) => {
+        const stored = t.attempts[0]?.output;
+        const output = stored ? parseTrialOutput(stored) : null;
+        const answer = step ? output?.steps?.find((s) => s.position === step) : output;
+        return {
+          id: t.id,
+          versionId: t.taskVersionId,
+          state: t.state,
+          reply: answer?.final_answer ?? null,
+        };
+      }),
     };
   }
   @Post('tasks/:taskId/test-replies')
   @Needs('rubric.edit', projectInAddress)
   async upload(@Param() p: Task, @Body({ schema: uploads }) input: z.infer<typeof uploads>) {
-    const { pilots, replies } = await this.replies(p);
+    const { pilots, replies } = await this.replies(p, input);
+    const scope = { taskId: p.taskId, step: input.step ?? null };
     const used = new Set(replies.map((r) => r.trialId));
     const data = input.replies.map((r) => {
-      if ('reply' in r) return { taskId: p.taskId, ...r };
+      if ('reply' in r) return { ...scope, ...r };
       const reply = pilots.find((t) => t.id === r.trialId)?.reply;
       if (!reply?.trim() || used.has(r.trialId))
         throw new BadRequestException('Choose a new pilot reply from this task.');
       used.add(r.trialId);
-      return { taskId: p.taskId, ...r, reply };
+      return { ...scope, ...r, reply };
     });
     await this.db.testReply.createMany({ data });
-    return this.replies(p);
+    return this.replies(p, input);
   }
   private async prepare(p: Version, input: z.infer<typeof selection>) {
     const v = await this.version(p);
-    if (!readContent(v).criteria.length) throw new BadRequestException('Give a rubric.');
+    if (!rubricAt(readContent(v), input.step)) throw new BadRequestException('Give a rubric.');
     const replies = await this.db.testReply.findMany({
-      where: { taskId: v.taskId, ...(input.replyIds ? { id: { in: input.replyIds } } : {}) },
+      where: {
+        taskId: v.taskId,
+        step: input.step ?? null,
+        ...(input.replyIds ? { id: { in: input.replyIds } } : {}),
+      },
       orderBy: { id: 'asc' },
     });
     if (input.replyIds && replies.length !== input.replyIds.length)
-      throw new BadRequestException('Choose distinct replies from this task.');
+      throw new BadRequestException('Choose distinct replies for this assessment.');
     if (replies.length < 5)
       throw new BadRequestException(
         'Choose at least five replies, including good and bad replies.',
@@ -120,7 +137,12 @@ export class RubricController {
     const judge = requireJudge(await judgeChoice(this.db), false);
     const estimate = judgingCost(judge, replies.length * 3);
     const replyIds = replies.map((r) => r.id);
-    const estimateId = contentHash({ estimate, replyIds, versionId: p.versionId });
+    const estimateId = contentHash({
+      estimate,
+      replyIds,
+      versionId: p.versionId,
+      step: input.step ?? null,
+    });
     return {
       replyIds,
       judge,
@@ -143,7 +165,12 @@ export class RubricController {
       throw new ConflictException('Review the new cost first.');
     await admitSpend(this.db, p.projectId);
     return this.db.rubricTest.create({
-      data: { versionId: p.versionId, modelEntryId: judge.modelEntryId, replyIds },
+      data: {
+        versionId: p.versionId,
+        step: input.step ?? null,
+        modelEntryId: judge.modelEntryId,
+        replyIds,
+      },
       select: { id: true, state: true },
     });
   }
@@ -159,7 +186,7 @@ export class RubricController {
       jobs.map(async (job) => {
         const results = marks.parse(job.results);
         const { usd: costUsd } = await platformCost(this.db, Prisma.sql`"workId"=${job.id}::uuid`);
-        const warnings = rubricProblems(c);
+        const warnings = rubricProblems(rubricAt(c, job.step) ?? c);
         if (job.state === 'completed' && results.every((r) => r.rubric.passed))
           warnings.push('No reply failed this rubric.');
         return {
@@ -188,8 +215,10 @@ export class RubricController {
       where: { id: config.modelEntryVersionId },
     });
     const { inputTokens, outputTokens } = DEFAULT_TRIAL_AVERAGES;
-    const judge = readContent(v).criteria.length ? await judgeChoice(this.db) : null;
-    const grading = judge?.eligible ? judgingCost(judge, count).costUsd : 0;
+    const content = readContent(v);
+    const rubricCount = rubrics(content).length;
+    const judge = rubricCount ? await judgeChoice(this.db) : null;
+    const grading = judge?.eligible ? judgingCost(judge, count * rubricCount).costUsd : 0;
     const costUsd =
       price.inputPricePerMillion && price.outputPricePerMillion && grading !== null
         ? grading +

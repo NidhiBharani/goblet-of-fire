@@ -3,9 +3,9 @@
     { "text": "The total is 42.", "usage": { "prompt_tokens": 8, "completion_tokens": 5 } }
   ],
   "by_model": {
-    "qwen4-max": {
+    "mistral-5-nano": {
       "cycle_identical": true,
-      "forbidden_text": ["House config", "deepseek-v4-pro", "Script tools", "\"harness\""],
+      "forbidden_text": ["House config", "gpt-6-luna", "Script tools", "\"harness\""],
       "replies": [
         {
           "text": "{\"marks\": [{\"id\": \"sum\", \"met\": true, \"reason\": \"Checked total\", \"quote\": \"42\"}]}",

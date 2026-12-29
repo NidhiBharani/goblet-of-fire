@@ -42,6 +42,7 @@ export function modelValues(settings: ModelSettings) {
   return {
     Temperature: settings.temperature?.toString() ?? 'Model default',
     'Thinking effort': settings.thinkingEffort ? inWords(settings.thinkingEffort) : 'Model default',
+    'Proxy timeout (seconds)': settings.timeoutSeconds?.toLocaleString('en') ?? 'Proxy default',
     'Max output tokens': settings.maxOutputTokens?.toLocaleString('en') ?? 'Model default',
   };
 }

@@ -32,7 +32,7 @@ async function read(path: string) {
   return answer.body;
 }
 
-test('setup imports six sourced model families and the installed adapter once', async () => {
+test('setup imports five sourced model families and the installed adapter once', async () => {
   await platform.setUp();
   const settings = z.record(z.string(), z.object({ source: z.url() }));
   const rows = z
@@ -50,7 +50,7 @@ test('setup imports six sourced model families and the installed adapter once', 
       .filter((row) => row.kind === 'model_family')
       .map((row) => row.name)
       .sort(),
-  ).toEqual(['claude', 'deepseek', 'gemini', 'gpt-6', 'mistral', 'qwen']);
+  ).toEqual(['claude', 'gemini', 'gpt-6', 'mistral', 'qwen']);
   const builds = z.array(z.object({ name: z.string() })).parse(await read('harness-builds'));
   expect(rows.find((row) => row.kind === 'adapter' && row.name === builds[0]?.name)).toBeDefined();
 });
@@ -97,13 +97,13 @@ test('the existing model is approved with its limits and unknown prices, and edi
   const path = 'model-entries/' + (first?.id ?? '');
   expect(await read(path)).toMatchObject({
     state: 'approved',
-    family: 'deepseek',
+    family: 'gpt-6',
     match: 'matched',
     currentVersion: {
       number: 1,
       content: {
-        contextWindow: 1000000,
-        maxOutputTokens: 393216,
+        contextWindow: 922000,
+        maxOutputTokens: 128000,
         inputPricePerMillion: null,
         outputPricePerMillion: null,
         priceDate: null,
@@ -170,8 +170,11 @@ test('config options intersect limits, explain conditional and unavailable setti
       onlyWhen: { thinkingEffort: ['none'] },
       reason: anyText,
     },
-    thinkingEffort: { values: ['none', 'low', 'high', 'max'], appliedBy: 'gateway' },
-    maxOutputTokens: { min: 1, max: 393216 },
+    thinkingEffort: {
+      values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+      appliedBy: 'gateway',
+    },
+    maxOutputTokens: { min: 1, max: 128000 },
     memoryMode: { allowed: true, values: ['on', 'on_from_seed', 'shared', 'off'] },
   });
   const url = '/api/capability-entries/adapter/' + build.name + '/versions';

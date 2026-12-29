@@ -5,7 +5,7 @@ import { createTask, taskContentSchema, type NewTaskContent } from '../tasks/tas
 import type { TaskTags } from '../tasks/task.schema.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { createConfig } from '../configs/create-config.js';
-import { modelEntryNamed } from './sample-project.js';
+import { COMPARISON_MODEL, modelEntryNamed } from './sample-project.js';
 import { readHarnesses } from './harness-folder.js';
 
 export const totalStated = { type: 'final_answer_matches', name: 'Total stated', pattern: '42' };
@@ -64,7 +64,7 @@ export async function prepareTestTasks(
     });
     for (const [title, modelEntry] of [
       ['Script tools', sample.modelEntry],
-      ['Script comparison', await modelEntryNamed(database, 'qwen4-max')],
+      ['Script comparison', await modelEntryNamed(database, COMPARISON_MODEL)],
     ] as const) {
       if (await database.config.findFirst({ where: { projectId, name: title } })) continue;
       if (title === 'Script tools')

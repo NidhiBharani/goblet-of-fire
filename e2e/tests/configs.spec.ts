@@ -61,18 +61,21 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await page.goto(root + '/model-configs');
     await link('New model config').click();
     await field('Model config name').fill('Quick reply');
-    await field('Model entry').selectOption({ label: 'deepseek-v4-pro' });
+    await field('Model entry').selectOption({ label: 'gpt-6-luna' });
     await expect(field('Model entry version').locator('option:checked')).toHaveText(/Version \d+/);
     await field('Max output tokens').fill('0');
     await expect(field('Max output tokens')).toHaveAccessibleDescription(/must be above zero/);
     await expect(button('Save version')).toBeDisabled();
     await field('Max output tokens').fill('512');
+    await field('Proxy timeout (seconds)').fill('900');
     await save('Keep answers short');
-    await expect(valueOf(page, 'Model')).toHaveText('deepseek-v4-pro');
+    await expect(valueOf(page, 'Model')).toHaveText('gpt-6-luna');
     await expect(valueOf(page, 'Thinking effort')).toHaveText('Model default');
     await expect(valueOf(page, 'Temperature')).toHaveText('Model default');
     await expect(valueOf(page, 'Max output tokens')).toHaveText('512');
     await link('New version').click();
+    await expect(field('Proxy timeout (seconds)')).toHaveValue('900');
+    await field('Proxy timeout (seconds)').clear();
     await field('Max output tokens').fill('256');
     await button('Save draft').click();
     await expect(page.getByText('Private draft saved')).toBeVisible();
@@ -80,6 +83,7 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await button('Resume draft').click();
     await expect(field('Max output tokens')).toHaveValue('256');
     await save('Shorter replies');
+    await expect(valueOf(page, 'Proxy timeout \\(seconds\\)')).toHaveText('Proxy default');
     await expect(valueOf(page, 'Max output tokens')).toHaveText('256');
     await expect(
       page.getByRole('region', { name: 'Version history' }).getByRole('row', { name: /Version 2/ }),

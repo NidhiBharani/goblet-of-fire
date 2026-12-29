@@ -47,9 +47,9 @@ export class StatusService {
       const status = gatewayStatus.parse(await response.json());
       const saved = await this.database.proxyLink.findUnique({
         where: { id: 1 },
-        select: { id: true },
+        select: { address: true },
       });
-      return saved ? { proxy_link: 'set' as const } : status;
+      return saved?.address ? { proxy_link: 'set' as const } : status;
     });
     return answer?.proxy_link ?? null;
   }

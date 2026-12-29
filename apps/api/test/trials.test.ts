@@ -75,7 +75,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
 
   const id = await startedId();
 
-  const originalModel: unknown = expect.objectContaining({ family: 'deepseek' });
+  const originalModel: unknown = expect.objectContaining({ family: 'gpt-6' });
   expect(await read(id)).toMatchObject({
     status: 200,
     body: {

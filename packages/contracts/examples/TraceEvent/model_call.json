@@ -4,12 +4,12 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
       },
-      "real_model": "deepseek-v4-pro-1201",
+      "real_model": "gpt-6-luna",
       "input_tokens": 1200,
       "output_tokens": 85,
       "cost_usd": 0.0004,
@@ -22,12 +22,12 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": null,
         "thinking_effort": null,
         "max_output_tokens": null
       },
-      "real_model": "deepseek-v4-pro-1201",
+      "real_model": "gpt-6-luna",
       "input_tokens": 1200,
       "output_tokens": 85,
       "cost_usd": null,
@@ -40,7 +40,7 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
@@ -58,7 +58,7 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
@@ -76,12 +76,12 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
       },
-      "real_model": "deepseek-v4-pro-1201",
+      "real_model": "gpt-6-luna",
       "input_tokens": 1200,
       "output_tokens": 85,
       "cost_usd": 0.0004,
@@ -94,7 +94,7 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
@@ -112,7 +112,7 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
@@ -130,7 +130,7 @@
       "type": "model_call",
       "time": "2026-12-26T10:00:00.000Z",
       "settings_sent": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096
