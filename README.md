@@ -25,6 +25,17 @@ Read the [design document](docs/design/design-document.md), [known limits](docs/
 5. In **Sample project**, open **Task Sets** → **Total a messy sales file**. Choose **House model v1** and **House harness v1**, then **Start trial**. Watch the status beside the trial number. Read the **Timeline** and **Grader results**. The check expects `The total is 42.`, the canned model's default reply. With a proxy link inspect the actual response and usage. With neither source configured expect a provider fault.
 6. Use `docker compose down` to stop and keep data. After changing model source, bring the stack up again. Keep the local installation private. Anyone on the host can read links in the [local inbox](http://127.0.0.1:8025). Set a mail server before inviting real users. To store credentials in Setup, set a private, stable `SECRETS_KEY` as described in [.env.example](.env.example).
 
+## Linux server deployment
+
+Use a checkout of `main` and one private `.env` per deployment. The server needs Bash, sudo, Docker Engine, Buildx and Compose as listed above.
+
+1. From the checkout, run `install -m 600 .env.example .env` on first setup only. Set a unique `POSTGRES_PASSWORD`, a stable `SECRETS_KEY` and the admin email. Set `COMPOSE_PROJECT_NAME=goblet`, `WEB_PORT` to the private address and port, and `PUBLIC_URL` to the HTTPS origin. Point the existing reverse proxy at that listener.
+2. For storage inside the checkout, set `POSTGRES_DATA=./data/postgres` and `REDIS_DATA=./data/redis` before first start. Keep these paths stable. Switching from existing named volumes requires migrating the data first.
+3. Keep `CANNED_MODEL=1` and `ALLOW_LIVE_MODEL_CALLS=0`. The helper reads `OPENAI_API_KEY` from the invoking user's login profile. Leave its field empty in `.env` when using the profile. Never print the expanded Compose configuration.
+4. Run `./ops/goblet up -d --build --wait`, then `./ops/goblet access` in a private terminal for the first sign-in link. Use `./ops/goblet ps` for service status and `./ops/goblet key` to check key presence without calling a model.
+
+To update, run `git pull --ff-only origin main` followed by `./ops/goblet up -d --build --wait`. Keep `.env` and `data/` private. Never run `git clean -x` in a deployment checkout.
+
 ## Add a task
 
 As the sample project's admin, create a new folder `SUM-01` with three UTF-8 files. Use this for `task.yaml`.

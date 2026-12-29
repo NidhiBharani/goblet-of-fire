@@ -216,7 +216,7 @@ services:
       POSTGRES_USER: goblet
       POSTGRES_DB: goblet
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes: [postgres:/var/lib/postgresql]
+    volumes: ['${POSTGRES_DATA:-postgres}:/var/lib/postgresql']
     networks: [control]
     restart: unless-stopped
     healthcheck:
@@ -228,7 +228,7 @@ services:
     image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     # It holds the queue, so it writes to disk and never drops a key to save memory.
     command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
-    volumes: [redis:/data]
+    volumes: ['${REDIS_DATA:-redis}:/data']
     networks: [control]
     restart: unless-stopped
     healthcheck:
