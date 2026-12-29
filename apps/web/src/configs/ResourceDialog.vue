@@ -21,7 +21,9 @@ const { busy, failure, run } = useAction();
 const name = ref(props.source?.name ?? '');
 const text = ref(props.source && 'text' in props.source ? props.source.text : '');
 const reason = ref('');
-const files = ref<SkillAnswer['files']>([]);
+const files = ref<SkillAnswer['files']>(
+  props.source && 'files' in props.source ? props.source.files.map((f) => ({ ...f })) : [],
+);
 const root = '/projects/' + props.projectId;
 function upload(selected: File[]) {
   return run(async () => {
@@ -70,9 +72,10 @@ function save() {
 <template>
   <Teleport to="body">
     <ModalDialog
-      :title="source ? 'New version of ' + source.name : 'New ' + kind"
+      :title="source ? source.name + ' · Version ' + source.number : 'New ' + kind"
       @close="emit('close')"
     >
+      <slot />
       <p class="muted">
         Saving adds a reusable version to this project and selects it in the editor. Saved harness
         configs keep their current versions.
@@ -88,6 +91,9 @@ function save() {
           />
           <span v-if="files.length">{{ files.map((f) => f.path).join(', ') }}</span>
         </div>
+        <FormField v-for="file in files" :key="file.path" v-slot="{ field }" :label="file.path">
+          <textarea v-bind="field" v-model="file.content" rows="5" />
+        </FormField>
         <p class="muted">Select a folder containing SKILL.md and any supporting text files.</p>
       </template>
       <template v-else>

@@ -32,7 +32,8 @@ test('an Engineer changes and restores Chat independently of the API deployment'
   await expect(api).toContainText('Support v1 / Support v1');
   await page.goto(destination('chat'));
   await expect(api).toHaveCount(0);
-  await chat.getByRole('button', { name: 'Switch versions' }).click();
+  await chat.getByRole('button', { name: 'Refunds Chat', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Rename' })).toBeVisible();
   await dialog.getByLabel('Harness config version').selectOption(alternate);
   await expect(dialog.getByLabel('Model config version')).toHaveValue(pair.modelConfigVersionId);
   await confirm();

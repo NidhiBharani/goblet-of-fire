@@ -5,6 +5,7 @@ import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { maySend } from './may-send';
+import TaskValidation from './TaskValidation.vue';
 import RubricTests from './RubricTests.vue';
 import SendReview from './SendReview.vue';
 
@@ -26,6 +27,13 @@ const {
 <template>
   <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <template v-if="task">
+    <TaskValidation v-if="!task.archivedAt" :key="versionId" :project-id :task @ready="readAgain" />
+    <RouterLink
+      v-if="task.review.reviewId"
+      class="link"
+      :to="base + '/reviews/' + task.review.reviewId"
+      >Open review</RouterLink
+    >
     <RubricTests
       v-if="task.criteria.length || task.steps.some((s) => s.criteria.length)"
       :key="versionId"

@@ -161,7 +161,12 @@ export async function createModelConfig(
     maxOutputTokens: null,
     ...input.settings,
   });
-  await checkModel(tx, modelEntryVersionId, settings);
+  await checkModel(
+    tx,
+    modelEntryVersionId,
+    settings,
+    input.settings?.maxOutputTokens === undefined,
+  );
   const content = { modelEntryVersionId, settings };
   const fields = await nextVersion(tx, projectId, actorId, input, content);
   return describeModel(

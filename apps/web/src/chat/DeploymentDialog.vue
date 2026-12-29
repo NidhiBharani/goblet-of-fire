@@ -122,6 +122,7 @@ function save() {
 </script>
 <template>
   <ModalDialog :title="deploymentTitles[edit.kind]" @close="emit('close')">
+    <slot />
     <form id="deployment" class="stack" @submit.prevent="save">
       <p v-if="row">
         <b>{{ row.name }}</b> · {{ channelName(row.channel)

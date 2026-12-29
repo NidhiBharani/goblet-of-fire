@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { requireBuild } from '../adapters/builds.js';
-import { allowedOptions, refusals } from '../capabilities/allowed-options.js';
+import { allowedOptions, defaultOutputTokens, refusals } from '../capabilities/allowed-options.js';
 import { adapterEntry, refuseInvalid } from '../capabilities/check-config.js';
 import {
   familySchema,
@@ -50,6 +50,7 @@ export async function checkModel(
   tx: Prisma.TransactionClient,
   id: string,
   settings: ModelSettings,
+  useDefaultOutput: boolean,
 ) {
   const version = await tx.modelEntryVersion.findUnique({
     where: { id },
@@ -64,6 +65,7 @@ export async function checkModel(
       options.maxOutputTokens.max ?? Infinity,
       version.maxOutputTokens,
     );
+  if (useDefaultOutput) settings.maxOutputTokens = defaultOutputTokens(options);
   for (const [name, value] of Object.entries(settings))
     if (value !== null && !options[name])
       throw new BadRequestException(

@@ -17,6 +17,21 @@ async function parts() {
   return { entry, modelEntryVersionId: entry.currentVersion.id, harnessBuildId: build.id };
 }
 
+test('new model configs default to 64 Ki tokens while explicit provider defaults are preserved', async () => {
+  const { modelEntryVersionId } = await parts();
+  const input = { modelEntryVersionId, reason };
+  expect(await make(sample + '/model-configs', { ...input, name: 'Default output' })).toMatchObject(
+    { settings: { maxOutputTokens: 65536 } },
+  );
+  expect(
+    await make(sample + '/model-configs', {
+      ...input,
+      name: 'Provider output',
+      settings: { maxOutputTokens: null },
+    }),
+  ).toMatchObject({ settings: { maxOutputTokens: null } });
+});
+
 test('a project selects two independently saved versions with inline instructions', async () => {
   const { modelEntryVersionId, harnessBuildId } = await parts();
   const model = await make(sample + '/model-configs', {

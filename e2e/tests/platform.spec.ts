@@ -128,16 +128,18 @@ test('a saved harness config protects its pinned skill from archive', async ({ p
     await button(page, 'Add skill').click();
     await page.getByLabel('Change note').fill('Use the starter skill');
     await button(page, 'Save version').click();
-    await link(page, 'New version').click();
+    await expect(page.getByRole('heading', { name: 'Version history' })).toBeVisible();
+    await button(page, 'Edit monthly-report').click();
     await button(page, 'Usage and actions for monthly-report').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('link', { name: 'Order analysis v1' })).toHaveAttribute(
       'href',
       /\/harness-configs\/[^/]+\/[^/]+$/,
     );
-    await button(page, 'Archive').click();
+    await button(page, 'Close').click();
+    await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
     await button(page, 'Confirm archive').click();
-    await expect(dialog).toContainText('Archive the harness configs');
+    await expect(dialog.last()).toContainText('Archive the harness configs');
     await button(page, 'Close').click();
   } finally {
     await page.request.post('/api' + root + '/archive');
@@ -183,7 +185,7 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
   await expect(page.getByRole('heading', { name: 'LiteLLM proxy' })).toBeVisible();
   await link(page, 'Open demo experiment').click();
   await expect(page.getByText('Better', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: /Shop assistant.*10 tasks/ })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /All tasks.*10 tasks/ })).toBeVisible();
   await link(page, 'Validity').click();
   await expect(page.getByRole('region', { name: 'Score versions' })).toContainText('Official');
   await expect(page.getByRole('region', { name: 'Statistical calibration' })).toContainText(
@@ -314,26 +316,25 @@ test('an admin manages a harness config from its list and the project archive', 
   const root = '/projects/' + String(project.id);
   try {
     await page.goto(root + '/harness-configs');
-    await button(page, 'Manage File analysis').click();
-    await expect(link(page, 'Edit')).toHaveAttribute('href', /\/edit$/);
+    await link(page, 'File analysis').click();
+    await expect(page.getByLabel('Harness build', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Version history' })).toBeVisible();
     await button(page, 'Rename').click();
     await page
       .getByRole('dialog', { name: 'Rename harness config' })
       .getByLabel('Name')
       .fill('Statement analysis');
     await button(page, 'Save name').click();
-    await button(page, 'Manage Statement analysis').click();
     await button(page, 'Disable').click();
     await button(page, 'Confirm disable').click();
     const row = page.getByRole('row').filter({ hasText: 'Statement analysis' });
-    await expect(row).toContainText('Disabled');
+    await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
     await page.reload();
-    await button(page, 'Manage Statement analysis').click();
     await button(page, 'Enable').click();
-    await expect(row).not.toContainText('Disabled');
-    await button(page, 'Manage Statement analysis').click();
+    await expect(button(page, 'Disable')).toBeVisible();
     await button(page, 'Archive').click();
-    await expect(row).toHaveCount(0);
+    await button(page, 'Confirm archive').click();
+    await expect(page.getByText('Archived', { exact: true })).toBeVisible();
     await link(page, 'Project settings').click();
     await row.getByRole('button', { name: 'Restore' }).click();
     await expect(row).toHaveCount(0);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ItemMenu from '../project-settings/ItemMenu.vue';
+import ItemActions from '../project-settings/ItemActions.vue';
 import { setupsSchema } from '@goblet/api/experiment-options';
 import { computed, onMounted } from 'vue';
 import { useAnswer } from '../api/use-answer';
@@ -30,13 +30,14 @@ const current = computed(() => setups.value?.find((s) => s.id === selected.value
       <option v-for="s in setups" :key="s.id" :value="s.id">{{ s.name }}</option>
     </select>
   </FormField>
-  <ItemMenu
+  <ItemActions
     v-if="current"
     :id="current.id"
     kind="saved_setup"
     :name="current.name"
     :owner-id="current.ownerId"
     :project-id
+    list
     @removed="selected = ''"
   />
 </template>

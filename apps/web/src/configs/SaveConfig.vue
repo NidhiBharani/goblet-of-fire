@@ -155,7 +155,7 @@ function save() {
       </AppCard>
     </div>
     <div class="column">
-      <AppCard :title="source ? 'New version' : 'Version 1'">
+      <AppCard :title="source ? 'Save as new version' : 'Version 1'">
         <ErrorNote v-if="noDrafts" :retry>{{ noDrafts }}</ErrorNote>
         <AppNote v-if="pending" tone="warn">
           A private draft exists.
@@ -195,9 +195,7 @@ function save() {
           >
             Save draft
           </button>
-          <RouterLink class="button" :to="source ? path + '/' + source.versionId : root"
-            >Cancel</RouterLink
-          >
+          <RouterLink class="button" :to="root">Cancel</RouterLink>
         </div>
       </AppCard>
     </div>

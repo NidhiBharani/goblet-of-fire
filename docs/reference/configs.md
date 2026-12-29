@@ -4,6 +4,10 @@ These routes use a signed-in project session under `/api/projects/{projectId}`. 
 
 ## Library
 
+When creating a model config, omitting `settings.maxOutputTokens` requests 65,536 tokens per call, bounded by the selected entry and its supported range. A missing, unsupported or conditional limit stays unset. Explicit numbers and `null` (provider default) are preserved. Editing a saved config starts with its exact settings.
+
+Thinking is configured per model entry. An unset `thinkingEffort` delegates to the model. For a binary vLLM entry, declare `thinking_effort` with `support: "yes"`, `param: "reasoning_effort"` and `values: ["none", "high"]`. Goblet shows **No thinking** and **Thinking** and records the actual requested value. See [vLLM automatic thinking activation](https://docs.vllm.ai/en/stable/features/reasoning_outputs/#automatic-enable_thinking-activation). The proxy must forward these values. Keep distinct effort levels for models that support them.
+
 - `GET /model-configs` and `GET /harness-configs` return the latest non-archived versions, including disabled items. Use `GET /model-config-versions` and `GET /harness-config-versions` for all selectable versions. Append a version ID to read an exact pin. The corresponding `/model-configs/{configId}` and `/harness-configs/{configId}` include history.
 - To create an entry, POST to its library with `name`, `reason`, optional `settings` and either `modelEntryVersionId` or `harnessBuildId`. To revise an entry, POST to its `/{configId}/versions` with `baseVersionId` in place of `name`, the pin, complete settings and a reason. Use the latest version for `baseVersionId`. A mismatch returns HTTP 409. If the edit started from an older version, supply that version as `basedOnVersionId`. It must belong to the same config and defaults to `baseVersionId`. See [settings and version schemas](../../apps/api/src/configs/config.schema.ts).
 - Use `GET /skill-versions` and `GET /seed-memory-versions` for reusable harness resources. `POST /resolve-config` takes a saved pair and optional flat `overrides`. It checks support and returns the effective settings and warnings without creating a version.

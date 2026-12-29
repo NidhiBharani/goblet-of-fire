@@ -191,13 +191,13 @@ export const router = createRouter({
     {
       path: '/projects/:projectId/:kind(model-configs|harness-configs)/new',
       component: page(() => import('./configs/ConfigVersionPage.vue')),
-      props: ({ params }) => ({ ...params, edit: true }),
+      props: true,
       meta: { opensTo: { permission: 'config.edit' } },
     },
     {
       path: '/projects/:projectId/:kind(model-configs|harness-configs)/:configId/:versionId/edit',
       component: page(() => import('./configs/ConfigVersionPage.vue')),
-      props: ({ params }) => ({ ...params, edit: true }),
+      props: true,
       meta: { opensTo: { permission: 'config.edit' } },
     },
     {

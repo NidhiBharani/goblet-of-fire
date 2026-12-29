@@ -30,6 +30,11 @@ import PageTabs from '../ui/PageTabs.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
 import { inWords } from '../ui/words';
+import ItemActions from '../project-settings/ItemActions.vue';
+import { holds, useSession } from '../access/session';
+import CopyTask from './CopyTask.vue';
+import ShareDialog from '../sharing/ShareDialog.vue';
+import StartTrial from '../trials/StartTrial.vue';
 import StepFields from './StepFields.vue';
 import CheckFields from './CheckFields.vue';
 import { editorSchema, lines, type Editor } from './draft';
@@ -42,6 +47,21 @@ import VersionActions from './VersionActions.vue';
 
 const props = defineProps<{ projectId: string; taskId: string; rubric?: boolean }>();
 const router = useRouter();
+const session = useSession();
+const copying = ref(false);
+let initial = '';
+const edits = () =>
+  JSON.stringify([draft.value, task.value?.name, task.value?.tags, task.value?.reviewMode]);
+async function refreshTask() {
+  const updated = (await callApi('GET', base.value + '/tasks', { answer: taskListSchema })).find(
+    (t) => t.taskId === props.taskId,
+  );
+  if (updated && task.value) {
+    task.value.disabled = updated.disabled;
+    task.value.name = updated.name;
+  }
+}
+
 const base = computed(() => '/projects/' + props.projectId);
 const path = computed(() => base.value + '/tasks/' + props.taskId);
 const { busy, run, failure, notice } = useAction();
@@ -96,10 +116,17 @@ watch(
         (x) => x.taskId === props.taskId,
       );
       if (!t) throw new Refusal(404, 'Task not found.', undefined);
-      const saved = await callApi(t.hasMyDraft ? 'GET' : 'POST', path.value + '/draft', {
-        answer: privateDraftSchema.extend({ oracleAdvice: recordSchema.nullish() }),
-        body: t.hasMyDraft ? undefined : { fromVersionId: t.versionId },
-      });
+      const saved = await callApi(
+        'GET',
+        path.value + '/draft' + (t.versionId ? '?fromVersionId=' + t.versionId : ''),
+        {
+          answer: privateDraftSchema.extend({
+            oracleAdvice: recordSchema.nullish(),
+            preview: z.boolean().optional(),
+          }),
+        },
+      );
+      t.hasMyDraft = !saved.preview;
       latest.value = t.versionId
         ? await callApi('GET', base.value + '/task-versions/' + t.versionId, {
             answer: taskVersionSchema,
@@ -110,6 +137,7 @@ watch(
       originalMode = t.reviewMode;
       draft.value = editorSchema.parse(saved.content);
       advice.value = saved.oracleAdvice;
+      initial = edits();
       const index = Number(router.currentRoute.value.query.step);
       selected.value =
         Number.isInteger(index) && index >= -1 && index < draft.value.steps.length
@@ -142,6 +170,14 @@ async function persist() {
     Object.fromEntries(
       Object.entries(values).map(([key, value]) => [key, value === '' ? null : value]),
     );
+  if (!t.hasMyDraft) {
+    await callApi('POST', path.value + '/draft', {
+      body: { fromVersionId: basedOn.value },
+      answer: privateDraftSchema,
+      createOnly: true,
+    });
+    t.hasMyDraft = true;
+  }
   await callApi('PUT', path.value + '/draft', {
     body: {
       ...d,
@@ -161,9 +197,15 @@ async function persist() {
     answer: z.object({ id: z.string() }),
   });
   originalMode = t.reviewMode;
+  initial = edits();
 }
 onBeforeRouteLeave(async (to) => {
-  if (!draft.value || ![path.value + '/edit', path.value + '/rubric'].includes(to.path)) return;
+  if (
+    !draft.value ||
+    edits() === initial ||
+    ![path.value + '/edit', path.value + '/rubric'].includes(to.path)
+  )
+    return;
   let saved = false;
   await run(async () => {
     await persist();
@@ -233,7 +275,8 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
         ><RouterLink :to="base + '/tasks'">Tasks</RouterLink> / {{ task.key }}</template
       >
       <template #state
-        ><StateBadge tone="neutral" sign="waiting">Private draft</StateBadge></template
+        ><StateBadge v-if="task.hasMyDraft" tone="neutral" sign="waiting">Private draft</StateBadge>
+        <StateBadge v-if="task.disabled" tone="warn">Disabled</StateBadge></template
       >
       <span class="muted">{{
         !latest
@@ -256,6 +299,32 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
         </div></template
       >
     </PageHead>
+    <div class="page-actions">
+      <ItemActions
+        :id="taskId"
+        :name="task.name"
+        kind="task"
+        :owner-id="task.ownerId"
+        :disabled="task.disabled"
+        :project-id
+        list
+        @changed="refreshTask"
+        @removed="router.push(base + '/tasks')"
+      />
+      <template v-if="latest">
+        <button class="button" type="button" @click="copying = true">Copy task</button>
+        <ShareDialog :id="latest.versionId" :project-id type="task" />
+        <StartTrial
+          v-if="!task.disabled && holds(session, 'experiment.run', projectId)"
+          :project-id
+          :task-version-id="latest.versionId"
+        />
+        <RouterLink class="link" :to="base + '/tasks/' + latest.versionId"
+          >Saved version {{ latest.number }}</RouterLink
+        >
+      </template>
+    </div>
+    <CopyTask v-if="copying && latest" :project-id :task="latest" @close="copying = false" />
     <PageTabs label="Task"
       ><RouterLink :to="{ path: path + '/edit', query: { step: selected } }">Definition</RouterLink
       ><RouterLink :to="{ path: path + '/rubric', query: { step: selected } }">Rubric</RouterLink
@@ -436,9 +505,6 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
           />
           <p>{{ explanation[task.reviewMode] }}</p>
           <p class="muted">Save a version to validate it and prepare it for use.</p>
-          <RouterLink v-if="task.versionId" class="link" :to="base + '/tasks/' + task.versionId"
-            >Open version {{ task.number }}</RouterLink
-          >
         </AppCard>
       </div>
       <div class="column">
@@ -450,7 +516,7 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
           @invalid="invalid = $event"
         />
         <VersionActions
-          v-if="rubric && task.versionId"
+          v-if="task.versionId"
           :key="task.versionId"
           :project-id
           :version-id="task.versionId"

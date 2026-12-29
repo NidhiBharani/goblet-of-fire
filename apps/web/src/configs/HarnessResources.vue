@@ -73,6 +73,13 @@ function remove(id: string) {
     skillVersionIds: settings.value.skillVersionIds.filter((v) => v !== id),
   };
 }
+function detach() {
+  const source = edit.value?.source;
+  if (!source) return;
+  if ('files' in source) remove(source.versionId);
+  else seedId.value = null;
+  edit.value = undefined;
+}
 function select(version: Resource) {
   if ('files' in version) {
     const ids = [...settings.value.skillVersionIds];
@@ -122,32 +129,11 @@ function select(version: Resource) {
           <button
             type="button"
             class="link"
-            :aria-label="'Versions of ' + skill.name"
-            @click="inspect = skill"
+            :aria-label="(editable ? 'Edit ' : 'Versions of ') + skill.name"
+            @click="editable ? (edit = { kind: 'skill', source: skill }) : (inspect = skill)"
           >
             {{ resourceName(id) }}
           </button>
-          <button
-            v-if="editable"
-            type="button"
-            class="link"
-            :aria-label="'New version of ' + skill.name"
-            @click="edit = { kind: 'skill', source: skill }"
-          >
-            New version
-          </button>
-          <LibraryActions
-            v-if="editable"
-            :id="skill.id"
-            :project-id
-            kind="skills"
-            :name="skill.name"
-            :version-id="skill.versionId"
-            :number="skill.number"
-            :owner-id="owner(skills, skill.id)"
-            @select="select"
-            @archived="remove(id)"
-          />
         </template>
         <span v-else>Unavailable skill version</span>
         <button
@@ -185,29 +171,14 @@ function select(version: Resource) {
       </template>
     </FormField>
     <div v-if="seed" class="toolbar">
-      <button type="button" class="link" @click="inspect = seed">View seed versions</button>
-      <span class="muted">{{ counted(characters, 'character') }}</span>
       <button
-        v-if="editable"
         type="button"
         class="link"
-        @click="edit = { kind: 'seed memory', source: seed }"
+        @click="editable ? (edit = { kind: 'seed memory', source: seed }) : (inspect = seed)"
       >
-        New seed memory version
+        {{ editable ? 'Edit seed memory' : 'View seed versions' }}
       </button>
-      <LibraryActions
-        v-if="editable"
-        :id="seed.id"
-        :key="seed.versionId"
-        :project-id
-        kind="seed-memories"
-        :name="seed.name"
-        :version-id="seed.versionId"
-        :number="seed.number"
-        :owner-id="owner(seeds, seed.id)"
-        @select="select"
-        @archived="seedId = null"
-      />
+      <span class="muted">{{ counted(characters, 'character') }}</span>
     </div>
     <div v-if="editable" class="toolbar">
       <LibraryArchive :project-id kind="skills" />
@@ -220,7 +191,22 @@ function select(version: Resource) {
       :source="edit.source"
       @close="edit = undefined"
       @saved="select"
-    />
+    >
+      <div v-if="edit.source" class="page-actions">
+        <button type="button" class="link" @click="inspect = edit.source">Version history</button>
+        <LibraryActions
+          :id="edit.source.id"
+          :project-id
+          :kind="edit.kind === 'skill' ? 'skills' : 'seed-memories'"
+          :name="edit.source.name"
+          :version-id="edit.source.versionId"
+          :number="edit.source.number"
+          :owner-id="owner(edit.kind === 'skill' ? skills : seeds, edit.source.id)"
+          @select="select"
+          @archived="detach"
+        />
+      </div>
+    </ResourceDialog>
     <VersionsDialog
       v-if="inspect && 'files' in inspect"
       :title="inspect.name + ' versions'"

@@ -130,6 +130,29 @@ function archive() {
   >
     Usage and actions
   </button>
+  <button
+    v-if="canArchive"
+    class="link"
+    type="button"
+    :disabled="busy"
+    @click="archived ? archive() : (mode = 'archive')"
+  >
+    {{ archived ? 'Restore' : 'Archive' }}
+  </button>
+  <ItemActions
+    :id
+    :project-id
+    :name
+    :owner-id
+    :kind="kinds[kind]"
+    hide-archive
+    :archived-at
+    :disabled
+    :list="!config"
+    :after-delete="'/projects/' + projectId + '/' + kind"
+    @removed="removed"
+    @changed="mode = undefined"
+  />
   <Teleport to="body">
     <ModalDialog v-if="mode" :title="name + ' · v' + number" @close="mode = undefined">
       <template v-if="mode === 'usage'">
@@ -151,29 +174,6 @@ function archive() {
           >
             Copy to project
           </button>
-          <button
-            v-if="canArchive"
-            class="button"
-            type="button"
-            :disabled="busy"
-            @click="archived ? archive() : (mode = 'archive')"
-          >
-            {{ archived ? 'Restore' : 'Archive' }}
-          </button>
-          <ItemActions
-            :id
-            :project-id
-            :name
-            :owner-id
-            :kind="kinds[kind]"
-            hide-archive
-            :archived-at
-            :disabled
-            :list="!config"
-            :after-delete="'/projects/' + projectId + '/' + kind"
-            @removed="removed"
-            @changed="mode = undefined"
-          />
         </div>
       </template>
       <template v-else-if="mode === 'archive'">

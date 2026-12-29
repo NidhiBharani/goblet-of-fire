@@ -34,6 +34,12 @@ const rows = computed(() =>
 const selectedId = ref(route.query['deployment']);
 const selected = computed(() => rows.value?.find((d) => d.id === selectedId.value));
 const edit = ref<Edit>();
+function openDeployment(row: NonNullable<typeof selected.value>) {
+  selectedId.value = row.id;
+  if (publish.value) edit.value = { kind: 'Switch versions', row };
+  else if (manage.value) edit.value = { kind: 'Edit limits', row };
+}
+
 const notice = ref('');
 watch(
   () => route.fullPath,
@@ -84,7 +90,9 @@ async function saved(id: string) {
         <tbody>
           <tr v-for="d in rows" :key="d.id">
             <th scope="row">
-              <b>{{ d.name }}</b>
+              <button type="button" class="link name" @click="openDeployment(d)">
+                {{ d.name }}
+              </button>
               <p>
                 <RouterLink
                   v-if="d.channel === 'chat' && holds(session, 'chat.use', projectId)"
@@ -160,17 +168,6 @@ async function saved(id: string) {
                 >
                   History
                 </button>
-                <ItemActions
-                  v-if="publish"
-                  :id="d.id"
-                  :project-id
-                  kind="deployment"
-                  :name="d.name"
-                  :owner-id="d.ownerId"
-                  :running="d.enabled"
-                  list
-                  @removed="notice = ''"
-                />
               </div>
             </td>
           </tr>
@@ -233,5 +230,21 @@ async function saved(id: string) {
     :channel
     @close="edit = undefined"
     @saved="saved"
-  />
+  >
+    <ItemActions
+      v-if="publish && 'row' in edit && edit.kind === 'Switch versions'"
+      :id="edit.row.id"
+      :project-id
+      kind="deployment"
+      :name="edit.row.name"
+      :owner-id="edit.row.ownerId"
+      :running="edit.row.enabled"
+      list
+      @changed="edit = undefined"
+      @removed="
+        edit = undefined;
+        notice = '';
+      "
+    />
+  </DeploymentDialog>
 </template>

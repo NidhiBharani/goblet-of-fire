@@ -48,7 +48,13 @@ export class Refusal extends Error {
 export async function callApi<T extends z.ZodType>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
-  options: { body?: unknown; answer: T; limitMs?: number; showGatewayError?: boolean },
+  options: {
+    createOnly?: boolean;
+    body?: unknown;
+    answer: T;
+    limitMs?: number;
+    showGatewayError?: boolean;
+  },
 ): Promise<z.output<T>> {
   const response = await fetch(`/api${path}`, {
     method,
@@ -58,7 +64,10 @@ export async function callApi<T extends z.ZodType>(
       : options.body instanceof FormData
         ? { body: options.body }
         : {
-            headers: { 'content-type': 'application/json' },
+            headers: {
+              'content-type': 'application/json',
+              ...(options.createOnly && { 'If-None-Match': '*' }),
+            },
             body: JSON.stringify(options.body),
           }),
   });

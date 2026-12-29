@@ -14,6 +14,11 @@ const effort = computed({
   set: (thinkingEffort) => (settings.value = { ...settings.value, thinkingEffort }),
 });
 const efforts = computed(() => props.options?.thinkingEffort?.values ?? thinkingEfforts);
+function effortLabel(value: string) {
+  if (value === 'none') return 'No thinking';
+  if (efforts.value.length === 2 && efforts.value.includes('none')) return 'Thinking';
+  return inWords(value);
+}
 function locked(key: keyof ModelSettings) {
   const option = props.options?.[key];
   if (!props.options || settings.value[key] !== null) return;
@@ -25,11 +30,13 @@ function locked(key: keyof ModelSettings) {
       settings.value.thinkingEffort ?? props.options.thinkingEffort?.default ?? null,
     )
   )
-    return 'Choose ' + choices.join(' or ') + ' thinking effort to change this setting.';
+    return choices.length === 1 && choices[0] === 'none'
+      ? 'Choose No thinking to change this setting.'
+      : 'Choose ' + choices.join(' or ') + ' thinking effort to change this setting.';
 }
 </script>
 <template>
-  <div class="fields">
+  <div class="fields generation">
     <FormField
       v-slot="{ field }"
       label="Thinking effort"
@@ -46,7 +53,7 @@ function locked(key: keyof ModelSettings) {
           {{ inWords(settings.thinkingEffort) }} (unsupported)
         </option>
         <option v-for="value in efforts" :key="value" :value="value">
-          {{ inWords(value) }}
+          {{ effortLabel(value) }}
         </option>
       </select>
     </FormField>
@@ -91,7 +98,7 @@ function locked(key: keyof ModelSettings) {
       v-slot="{ field }"
       label="Proxy timeout (seconds)"
       :error="errors?.timeoutSeconds"
-      hint="Maximum wait without a response during a model call. Leave blank to inherit the proxy setting. Trial and step limits still apply."
+      hint="Leave blank to use the proxy timeout. Trial and step limits still apply."
     >
       <NumberSetting
         v-bind="field"
@@ -106,3 +113,9 @@ function locked(key: keyof ModelSettings) {
     </FormField>
   </div>
 </template>
+
+<style scoped>
+.generation {
+  --field-width: 154px;
+}
+</style>

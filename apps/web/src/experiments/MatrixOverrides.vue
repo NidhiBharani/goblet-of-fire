@@ -92,7 +92,13 @@ const otherSeeds = computed(() =>
             v-for="effort in [null, ...thinkingEfforts]"
             :key="effort ?? 'default'"
             v-model="settings.thinkingEffort"
-            :name="effort === 'xhigh' ? 'Extra high' : inWords(effort ?? 'Model default')"
+            :name="
+              effort === 'none'
+                ? 'No thinking'
+                : effort === 'xhigh'
+                  ? 'Extra high'
+                  : inWords(effort ?? 'Model default')
+            "
             :value="effort"
           />
         </div>

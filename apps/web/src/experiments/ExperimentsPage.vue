@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ItemMenu from '../project-settings/ItemMenu.vue';
 import EvaluationTabs from '../reports/EvaluationTabs.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
@@ -246,20 +245,6 @@ const naming = ref(false);
             >
               Duplicate
             </button>
-            <ItemMenu
-              v-if="!experiment.demo && !['running', 'paused'].includes(experiment.state)"
-              :id="experiment.id"
-              :name="experiment.name"
-              :owner-id="experiment.owner.id"
-              kind="experiment"
-              :project-id
-              :edit-path="
-                experiment.state === 'draft' &&
-                holds(session, 'report.edit', projectId, experiment.owner.id)
-                  ? '/projects/' + projectId + '/experiments/' + experiment.id
-                  : undefined
-              "
-            />
           </td>
         </tr>
       </tbody>

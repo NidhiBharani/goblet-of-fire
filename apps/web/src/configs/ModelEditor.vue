@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { allowedOptions } from '@goblet/api/allowed-options';
+import { allowedOptions, defaultOutputTokens } from '@goblet/api/allowed-options';
 import { withOutputLimit } from '@goblet/api/capabilities';
 import {
   modelConfigChangeSchema,
@@ -75,6 +75,17 @@ const options = computed(() => {
     );
   return options;
 });
+// Only follow the entry while the user has left the suggested value untouched.
+let suggested: number | null = null;
+watch(
+  version,
+  (entry) => {
+    if (!entry || props.source || settings.value.maxOutputTokens !== suggested) return;
+    suggested = defaultOutputTokens(options.value);
+    settings.value.maxOutputTokens = suggested;
+  },
+  { immediate: true },
+);
 const errors = computed(() => problems(modelSettingsSchema, settings.value, options.value));
 const content = computed(() => ({
   modelEntryVersionId: versionId.value ?? '',

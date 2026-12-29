@@ -436,9 +436,24 @@ export class TasksController {
   }
   @Get('tasks/:taskId/draft')
   @Needs(['task.edit', 'answer.view'], projectInAddress)
-  async draft(@Param() p: Address, @CurrentCaller() caller: Caller) {
-    await this.task(p);
-    const row = (await this.mine(p.taskId, caller.id)) ?? missing();
+  async draft(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Query('fromVersionId') fromVersionId?: string,
+  ) {
+    const task = await this.task(p);
+    const row = await this.mine(p.taskId, caller.id);
+    // Opening the editor must not create a draft or replace someone’s work.
+    if (!row) {
+      const v = task.versions.find((version) => version.id === fromVersionId) ?? missing();
+      return {
+        taskId: p.taskId,
+        basedOnVersionId: v.id,
+        source: v.source,
+        content: readContent(v),
+        preview: true,
+      };
+    }
     return {
       ...row,
       oracleAdvice: grants(caller, p.projectId)['rubric.view'] ? currentAdvice(row) : null,

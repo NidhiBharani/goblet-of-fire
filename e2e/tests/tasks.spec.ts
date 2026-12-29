@@ -373,7 +373,7 @@ authorTest(
     const original = page.getByRole('link', { name: 'Calculate total', exact: true });
     await expect(original).toHaveCount(1);
     await original.click();
-    await expect(page.getByText('Add 40 and 2.')).toBeVisible();
+    await expect(field('Step prompt')).toHaveValue('Add 40 and 2.');
   },
 );
 authorTest(
@@ -395,7 +395,6 @@ authorTest(
         timeout: 120000,
       });
       await page.getByRole('link', { name: 'Calculate total' }).click();
-      await page.getByRole('link', { name: 'Edit task' }).click();
       await field('Expected value').fill('Forty-two');
       await expect(
         page.getByText(/Effect on results\. Rescore saved replies for free/),
@@ -432,6 +431,9 @@ authorTest(
       await page.getByRole('link', { name: 'Rubric', exact: true }).click();
       // The page left behind has a Reviewer field too, so wait for the editor.
       await expect(field('Reason for version')).toBeVisible();
+      await expect(page.getByText('Private draft', { exact: true })).toHaveCount(0);
+      await button('Save draft').click();
+      await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
       await field('Reviewer').selectOption({ label: 'Reviewer' });
       await expect(field('Reviewer').getByRole('option', { name: 'Author' })).toHaveCount(0);
       await button('Send for review').click();
@@ -445,7 +447,7 @@ authorTest(
       await field('From').selectOption({ label: 'Version 1' });
       await expect(page.getByRole('row', { name: /^Checks/ })).toContainText('Unchanged');
       await expect(page.getByRole('row', { name: /Judge consistency/ })).toContainText('No judge');
-      // The rubric editor opened a private draft, which this one would replace.
+      // The private draft explicitly saved in the rubric editor needs confirmation before replacement.
       const question = page.waitForEvent('dialog').then(async (dialog) => {
         await dialog.accept();
         return dialog.message();

@@ -15,7 +15,6 @@ const props = defineProps<{
   kind: Library;
   configId?: string;
   versionId?: string;
-  edit?: boolean;
 }>();
 const route = useRoute();
 const root = computed(() => '/projects/' + props.projectId + '/' + props.kind);
@@ -30,45 +29,30 @@ const version = computed(() =>
 <template>
   <LoadingState v-if="configId && !failure && (!data || (!version && !fresh))" />
   <ConfigDetail
-    v-else-if="!edit && version && data && !failure"
+    v-else-if="version && data && !failure"
     :key="version.versionId"
     :project-id
     :kind
     :version
     :versions="data.versions"
+    :latest="data"
   />
   <template v-else>
-    <PageHead :title="version ? version.name + ' · New version' : 'New ' + singular[kind]">
+    <PageHead :title="'New ' + singular[kind]">
       <template #breadcrumb
-        ><RouterLink :to="root">{{ titles[kind] }}</RouterLink
-        ><template v-if="version">
-          /
-          <RouterLink :to="root + '/' + configId + '/' + version.versionId"
-            >Version {{ version.number }}</RouterLink
-          ></template
-        ></template
+        ><RouterLink :to="root">{{ titles[kind] }}</RouterLink></template
       >
     </PageHead>
     <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <ErrorNote v-else-if="configId && !version">This version is unavailable.</ErrorNote>
-    <ErrorNote v-else-if="data?.archivedAt"
-      >Restore this {{ singular[kind] }} before saving another version.</ErrorNote
-    >
     <ModelEditor
-      v-else-if="kind === 'model-configs' && (!version || 'model' in version)"
+      v-else-if="kind === 'model-configs'"
       :key="route.path"
       :project-id
       :root
-      :source="version"
+      :source="undefined"
       :latest="data"
     />
-    <HarnessEditor
-      v-else-if="kind === 'harness-configs' && (!version || 'harness' in version)"
-      :key="route.path"
-      :project-id
-      :root
-      :source="version"
-      :latest="data"
-    />
+    <HarnessEditor v-else :key="route.path" :project-id :root :source="undefined" :latest="data" />
   </template>
 </template>

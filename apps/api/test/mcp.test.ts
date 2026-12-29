@@ -397,6 +397,13 @@ test('catalog writes protect private drafts and report validation problems by fi
   const { versionId } = z
     .object({ versionId: z.guid() })
     .parse(await run('write_api', { operation: save, params, revision: final.revision, body }));
+  const preview = await run('read_api', {
+    operation: 'GET ' + task + '/draft',
+    params,
+    query: { fromVersionId: versionId },
+  });
+  expect(preview).toMatchObject({ preview: true, basedOnVersionId: versionId });
+  expect(await run('get_task', params, true)).toContain('404');
   const copy = { operation: start, params, body: { fromVersionId: versionId } };
   const { id: draftId } = z.object({ id: z.guid() }).parse(await run('write_api', copy));
   expect(await run('write_api', copy, true)).toContain('412');

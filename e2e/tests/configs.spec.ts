@@ -1,7 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
-import { valueOf } from '../trial-page.js';
+// Compare the saved snapshot, independent of unsaved edits in the same screen.
+function valueOf(page: Page, label: string) {
+  return page
+    .locator('details.snapshot dt')
+    .filter({ hasText: new RegExp('^' + label + '$') })
+    .locator('+ dd');
+}
 
 async function freshProject(page: Page, name: string) {
   await signIn(page, 'admin');
@@ -63,6 +69,10 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await field('Model config name').fill('Quick reply');
     await field('Model entry').selectOption({ label: 'gpt-6-luna' });
     await expect(field('Model entry version').locator('option:checked')).toHaveText(/Version \d+/);
+    await expect(field('Max output tokens')).toHaveValue('65536');
+    await field('Thinking effort').selectOption({ label: 'No thinking' });
+    await expect(field('Thinking effort')).toHaveValue('none');
+    await field('Thinking effort').selectOption({ label: 'Model default' });
     await field('Max output tokens').fill('0');
     await expect(field('Max output tokens')).toHaveAccessibleDescription(/must be above zero/);
     await expect(button('Save version')).toBeDisabled();
@@ -73,7 +83,6 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await expect(valueOf(page, 'Thinking effort')).toHaveText('Model default');
     await expect(valueOf(page, 'Temperature')).toHaveText('Model default');
     await expect(valueOf(page, 'Max output tokens')).toHaveText('512');
-    await link('New version').click();
     await expect(field('Proxy timeout (seconds)')).toHaveValue('900');
     await field('Proxy timeout (seconds)').clear();
     await field('Max output tokens').fill('256');
@@ -129,7 +138,6 @@ test('a fresh harness has no added behaviour and can upgrade its build independe
     await expect(valueOf(page, 'Memory')).toHaveText('Off');
     await expect(valueOf(page, 'Seed memory')).toHaveText('None');
     await expect(valueOf(page, 'Tools')).toContainText('Harness defaults');
-    await link('New version').click();
     await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
     await save('Test the latest build');
     await expect(valueOf(page, 'Harness version')).toHaveText('1.1.1');
@@ -186,14 +194,13 @@ test('an engineer uploads, revises and reuses pinned skills and seed memory inli
   await expect(valueOf(page, 'Skills')).toHaveText(/return-policy v1.*monthly-report v1/);
   await expect(valueOf(page, 'Seed memory')).toHaveText('Return rules v1');
   await expect(valueOf(page, 'Tools')).toHaveText('Files');
-  await link('New version').click();
-  await button('New version of return-policy').click();
+  await button('Edit return-policy').click();
   await upload('return-policy');
   await field('Resource change note').fill('Reconfirm the policy');
   await button('Save skill').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await button('Remove monthly-report').click();
-  await button('New seed memory version').click();
+  await button('Edit seed memory').click();
   await field('Memory text').fill('Keep the receipt.');
   await field('Resource change note').fill('Receipt required');
   await button('Save seed memory').click();
@@ -238,7 +245,8 @@ test('two editors compare conflicting changes, confirm a new version and restore
     await mine.field('Harness config name').fill('Night shift');
     await mine.field('System instructions').fill('Answer at night');
     await mine.save('Start');
-    await mine.link('New version').click();
+    await expect(mine.field('System instructions')).toHaveValue('Answer at night');
+    await expect(page.getByRole('heading', { name: 'Version history' })).toBeVisible();
     await signIn(other, 'admin');
     await other.goto(page.url());
     await theirs.field('System instructions').fill('Admin text');
@@ -259,10 +267,11 @@ test('two editors compare conflicting changes, confirm a new version and restore
     await expect(valueOf(other, 'Instructions')).toHaveText('Admin text');
     await theirs.link('Version 1').click();
     await theirs.field('Compare with').selectOption({ label: 'Version 3' });
-    await expect(other.getByRole('row', { name: /Instructions/ })).toContainText(
-      /Answer at night.*Admin text/,
-    );
-    await theirs.link('New version').click();
+    await expect(
+      other
+        .getByRole('region', { name: 'Version comparison' })
+        .getByRole('row', { name: /Instructions/ }),
+    ).toContainText(/Answer at night.*Admin text/);
     await expect(theirs.field('System instructions')).toHaveValue('Answer at night');
     await theirs.field('Change note').fill('Back to the first');
     await theirs.button('Confirm new version').click();
@@ -330,7 +339,6 @@ test('a proxy change is visible and upgrading the catalog pin is explicit', asyn
     await expect(
       page.getByText(/proxy link changed from first-version to updated-version/),
     ).toBeVisible();
-    await link('New version').click();
     await expect(field('Model entry version').locator('option:checked')).toHaveText('Version 2');
     await field('Model entry version').selectOption({ label: 'Version 3 · Current' });
     await save('Move to updated upstream model');
@@ -340,7 +348,6 @@ test('a proxy change is visible and upgrading the catalog pin is explicit', asyn
     await page.request.post(path + '/disable');
     await page.reload();
     await expect(page.getByText(/zz-catalog-test is disabled/)).toBeVisible();
-    await link('New version').click();
     await expect(field('Model entry').locator('option:checked')).toBeDisabled();
   } finally {
     await page.request.post(path + '/disable');
@@ -357,7 +364,9 @@ test('an editor inspects usage, copies pinned resources, archives and restores f
   const { field, button, link, save } = editor(page);
   const modal = page.getByRole('dialog');
   const archive = async () => {
-    await button('Archive').click();
+    await ((await modal.count()) ? modal : page.getByRole('main'))
+      .getByRole('button', { name: 'Archive', exact: true })
+      .click();
     await button('Confirm archive').click();
   };
   try {
@@ -371,7 +380,7 @@ test('an editor inspects usage, copies pinned resources, archives and restores f
     await field('Resource change note').fill('Initial terms');
     await button('Save seed memory').click();
     await expect(modal).toHaveCount(0);
-    await button('Usage and actions for Receipts').click();
+    await button('Edit seed memory').click();
     await archive();
     await expect(modal).toHaveCount(0);
     await expect(field('Seed memory')).toHaveAccessibleDescription(/Choose a seed/);
@@ -381,13 +390,15 @@ test('an editor inspects usage, copies pinned resources, archives and restores f
     await button('Close').click();
     await field('Seed memory').selectOption({ label: 'Receipts v1' });
     await save('Refund setup');
-    await link('New version').click();
+    await expect(page.getByRole('heading', { name: 'Version history' })).toBeVisible();
+    await button('Edit seed memory').click();
     await button('Usage and actions for Receipts').click();
     await expect(modal.getByRole('link', { name: 'Refunds desk v1' })).toBeVisible();
-    await archive();
-    await expect(modal).toContainText('Archive the harness configs');
     await button('Close').click();
-    await link('Version 1').click();
+    await archive();
+    await expect(modal.last()).toContainText('Archive the harness configs');
+    await button('Close').click();
+    await button('Cancel').click();
     await button('Usage and actions').click();
     await button('Copy to project').click();
     await field('Destination project').selectOption({ label: 'Second shop' });
@@ -402,7 +413,6 @@ test('an editor inspects usage, copies pinned resources, archives and restores f
     await button('Create copy').click();
     await link('Open copy').click();
     await expect(page.getByRole('heading', { name: 'Independent copy' })).toBeVisible();
-    await button('Usage and actions').click();
     await archive();
     await expect(page.getByText('Archived', { exact: true })).toBeVisible();
     await page.getByRole('main').getByRole('link', { name: 'Harness Configs' }).click();

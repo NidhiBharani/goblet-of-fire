@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ItemMenu from '../project-settings/ItemMenu.vue';
 import { measureNames, taskListSchema, taskSetSchema, type TaskSummary } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
@@ -143,6 +142,15 @@ const unfinished = ['in_review', 'changes_requested'];
 const draftOf = (task: TaskSummary) => base.value + '/tasks/' + task.taskId + '/edit';
 /** A task that was never saved as a version has only its private draft to open. */
 function pageOf(task: TaskSummary): RouteLocationRaw {
+  if (
+    !task.archivedAt &&
+    holds(session.value, 'answer.view', props.projectId) &&
+    holds(session.value, 'task.edit', props.projectId)
+  ) {
+    if (!props.rubrics) return draftOf(task);
+    if (!task.disabled && holds(session.value, 'rubric.edit', props.projectId))
+      return base.value + '/tasks/' + task.taskId + '/rubric';
+  }
   return task.versionId
     ? { name: 'task', params: { projectId: props.projectId, versionId: task.versionId } }
     : draftOf(task);
@@ -265,7 +273,6 @@ async function imported() {
               <th scope="col">Graders</th>
               <th scope="col">Review</th>
               <th scope="col">Status</th>
-              <th v-if="!rubrics" scope="col"><span class="hidden-text">Actions</span></th>
               <th v-if="mayEdit && selected" scope="col">Order</th>
             </tr>
           </thead>
@@ -309,19 +316,6 @@ async function imported() {
                 <StateTag :state="taskState(task)" />
                 <div v-if="task.disabled">Disabled</div>
                 <div v-if="task.versionId" class="muted">Version {{ task.number }}</div>
-              </td>
-              <td v-if="!rubrics">
-                <ItemMenu
-                  :id="task.taskId"
-                  :name="task.name"
-                  kind="task"
-                  :project-id
-                  :disabled="task.disabled"
-                  :owner-id="task.ownerId"
-                  :edit-path="
-                    mayEdit && holds(session, 'answer.view', projectId) ? draftOf(task) : undefined
-                  "
-                />
               </td>
               <td v-if="mayEdit && selected">
                 <button

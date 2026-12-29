@@ -25,21 +25,24 @@ test('an Engineer reads both saved settings and a Decision maker can inspect but
       await main.getByRole('button', { name: 'Save version' }).click();
       await expect(main.getByRole('heading', { name, level: 1 })).toBeVisible();
       if (kind === 'model') {
-        await expect(valueOf(page, 'Model')).toHaveText('gpt-6-luna');
-        for (const setting of ['Temperature', 'Thinking effort', 'Max output tokens'])
-          await expect(valueOf(page, setting)).toHaveText('Model default');
+        await expect(field('Max output tokens')).toHaveValue('65536');
+        await expect(field('Temperature')).toHaveValue('');
+        await expect(field('Thinking effort').locator('option:checked')).toHaveText(
+          'Model default',
+        );
       } else {
-        await expect(valueOf(page, 'Harness')).toHaveText('Hermes Agent');
-        await expect(valueOf(page, 'Harness version')).toHaveText('1.1.1');
-        await expect(valueOf(page, 'Step budget')).toHaveText('30');
-        await expect(valueOf(page, 'Token budget')).toHaveText('200,000');
+        await expect(field('Harness build').locator('option:checked')).toHaveText(
+          'Hermes Agent 1.1.1',
+        );
+        await expect(field('Step budget')).toHaveValue('30');
+        await expect(field('Token budget')).toHaveValue('200000');
       }
-      await expect(main.getByRole('textbox')).toHaveCount(0);
-      await expect(main.getByRole('link', { name: 'New version' })).toBeVisible();
+      await expect(field('Change note')).toBeEditable();
+      await expect(main.getByRole('heading', { name: 'Version history' })).toBeVisible();
       await other.goto(path);
       await other.getByRole('link', { name, exact: true }).click();
       await expect(valueOf(other, 'Change note')).toHaveText('House defaults');
-      await expect(other.getByRole('link', { name: 'New version' })).toHaveCount(0);
+      await expect(other.getByRole('button', { name: 'Save version' })).toHaveCount(0);
       for (const locked of [path + '/new', page.url() + '/edit']) {
         await other.goto(locked);
         await expect(other.getByRole('heading', { name: 'Permission required' })).toBeVisible();

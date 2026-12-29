@@ -3,29 +3,24 @@ import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
 import { showMoment } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
-import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { useResources } from './resources';
-import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
+import SavedConfig from './SavedConfig.vue';
+import ModelEditor from './ModelEditor.vue';
+import HarnessEditor from './HarnessEditor.vue';
 import LibraryActions from './LibraryActions.vue';
 import SettingChanges from './SettingChanges.vue';
-import { harnessName } from '../ui/words';
-import { harnessValues, modelValues, pin, titles, type Version, type Library } from './library';
+import { pin, titles, type Version, type Library } from './library';
 
 const props = defineProps<{
   projectId: string;
   kind: Library;
   version: Version;
+  latest: Version;
   versions: Version[];
 }>();
-const { resourceName, failure, retry } = useResources(
-  props.projectId,
-  'harness' in props.version,
-  true,
-);
 const origin = computed(() =>
   props.versions.find((v) => v.versionId === props.version.startedFromId),
 );
@@ -39,6 +34,9 @@ const comparison = ref(
 );
 const compared = computed(() => props.versions.find((v) => v.versionId === comparison.value));
 const session = useSession();
+const editable = computed(
+  () => !props.version.archivedAt && holds(session.value, 'config.edit', props.projectId),
+);
 const project = '/projects/' + props.projectId;
 const root = project + '/' + props.kind;
 const path = root + '/' + props.version.configId + '/';
@@ -81,59 +79,20 @@ const selection = computed(() =>
           :to="{ path: project + '/playground', query: selection }"
           >Open in Playground</RouterLink
         >
-        <RouterLink
-          v-if="!version.archivedAt && holds(session, 'config.edit', projectId)"
-          class="button primary"
-          :to="path + version.versionId + '/edit'"
-          >New version</RouterLink
-        >
       </div></template
     >
   </PageHead>
-  <AppNote v-if="version.warning" tone="warn">{{ version.warning }}</AppNote>
-  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
-  <div class="columns">
-    <AppCard v-if="'model' in version" title="Model settings">
-      <dl class="values">
-        <dt>Model</dt>
-        <dd>{{ version.model }}</dd>
-        <dt>Model entry</dt>
-        <dd>Version {{ version.modelEntryNumber }}</dd>
-        <dt>Real model</dt>
-        <dd>{{ version.realModel ?? 'Unknown' }}</dd>
-        <template v-for="(value, label) in modelValues(version.settings)" :key="label"
-          ><dt>{{ label }}</dt>
-          <dd>{{ value }}</dd></template
-        >
-      </dl>
-    </AppCard>
-    <AppCard v-else title="Harness settings">
-      <dl class="values">
-        <dt>Harness</dt>
-        <dd>{{ harnessName(version.harness.name) }}</dd>
-        <dt>Harness version</dt>
-        <dd>{{ version.harness.version }}</dd>
-        <template
-          v-for="(value, label) in harnessValues(version.settings, resourceName)"
-          :key="label"
-          ><dt>{{ label }}</dt>
-          <dd>{{ value }}</dd></template
-        >
-      </dl>
-    </AppCard>
-    <AppCard title="This version">
-      <dl class="values">
-        <dt>Change note</dt>
-        <dd>{{ version.note }}</dd>
-        <template v-if="origin">
-          <dt>Based on</dt>
-          <dd>Version {{ origin.number }}</dd>
-        </template>
-        <dt>Saved</dt>
-        <dd>{{ showMoment(version.createdAt) }}</dd>
-      </dl>
-    </AppCard>
-  </div>
+  <template v-if="editable">
+    <ModelEditor v-if="'model' in version" :project-id :root :source="version" :latest />
+    <HarnessEditor v-else :project-id :root :source="version" :latest />
+  </template>
+  <details v-if="editable" class="snapshot">
+    <summary>
+      Saved settings · Version {{ version.number }} · {{ showMoment(version.createdAt) }}
+    </summary>
+    <SavedConfig :project-id :version :origin />
+  </details>
+  <SavedConfig v-else show-warning :project-id :version :origin />
   <AppCard title="Version history" flush>
     <template v-if="authors.size > 1" #aside>
       <FormField v-slot="{ field }" label="Author">
@@ -194,7 +153,12 @@ const selection = computed(() =>
   </AppCard>
 </template>
 <style scoped>
-.values {
-  --label-width: 134px;
+.snapshot summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 500;
+}
+.snapshot[open] summary {
+  margin-bottom: 10px;
 }
 </style>

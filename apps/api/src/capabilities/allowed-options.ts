@@ -23,6 +23,14 @@ export interface Option {
 }
 export type Options = Record<string, Option>;
 
+/** Start a new config at 64 Ki tokens, respecting a smaller declared capacity.
+ * Clearing the field still delegates to the provider. */
+export function defaultOutputTokens(options: Options) {
+  const setting = options.maxOutputTokens;
+  if (!setting?.allowed || setting.onlyWhen) return null;
+  return Math.min(setting.max ?? Infinity, Math.max(65_536, setting.min ?? 1));
+}
+
 function camel(name: string) {
   return name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
