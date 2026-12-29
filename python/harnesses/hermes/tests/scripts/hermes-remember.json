@@ -9,7 +9,7 @@
     }
   ],
   "by_model": {
-    "mistral-large-4": {
+    "mistral-5-nano": {
       "replies": [
         {
           "tool_calls": [
@@ -61,7 +61,7 @@
         }
       ]
     },
-    "deepseek-v4-pro": {
+    "gpt-6-luna": {
       "replies": [
         {
           "tool_calls": [

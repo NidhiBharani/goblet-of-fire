@@ -91,7 +91,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   ];
   await expect(rows).toHaveText(kinds.map((kind) => new RegExp(`^\\s*\\d+:\\d\\d\\s*${kind}`)));
 
-  await expect(rows.nth(0)).toContainText('deepseek-v4-pro');
+  await expect(rows.nth(0)).toContainText('gpt-6-luna');
   // The harness's own instructions are long: they start folded, and open to the last line.
   const instructions = rows.filter({ hasText: 'From the harness' });
   await expect(instructions).toContainText('You are a coding assistant');
@@ -131,7 +131,7 @@ test('a model call shows what was asked for, what answered, its settings and its
   await waitForEnd(page, 'Passed');
 
   const call = rowsOf(page).filter({ hasText: 'Model call' });
-  await expect(call).toContainText(/Asked for\s*deepseek-v4-pro/);
+  await expect(call).toContainText(/Asked for\s*gpt-6-luna/);
   await expect(call).toContainText(/Answered by\s*\S/);
   await expect(call).toContainText(/Temperature\s*Model default/);
   await expect(call).toContainText(/Thinking effort\s*Model default/);

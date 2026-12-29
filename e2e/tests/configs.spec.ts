@@ -61,7 +61,7 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await page.goto(root + '/model-configs');
     await link('New model config').click();
     await field('Model config name').fill('Quick reply');
-    await field('Model entry').selectOption({ label: 'deepseek-v4-pro' });
+    await field('Model entry').selectOption({ label: 'gpt-6-luna' });
     await expect(field('Model entry version').locator('option:checked')).toHaveText(/Version \d+/);
     await field('Max output tokens').fill('0');
     await expect(field('Max output tokens')).toHaveAccessibleDescription(/must be above zero/);
@@ -69,7 +69,7 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await field('Max output tokens').fill('512');
     await field('Proxy timeout (seconds)').fill('900');
     await save('Keep answers short');
-    await expect(valueOf(page, 'Model')).toHaveText('deepseek-v4-pro');
+    await expect(valueOf(page, 'Model')).toHaveText('gpt-6-luna');
     await expect(valueOf(page, 'Thinking effort')).toHaveText('Model default');
     await expect(valueOf(page, 'Temperature')).toHaveText('Model default');
     await expect(valueOf(page, 'Max output tokens')).toHaveText('512');

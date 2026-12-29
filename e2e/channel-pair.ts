@@ -40,7 +40,7 @@ export async function channels(page: Page, name: string) {
   const harness = async (title: string, stepBudget: number) =>
     save('harness', { name: title, harnessBuildId: id(build), settings: { stepBudget } });
   const pair = {
-    modelConfigVersionId: await model('deepseek-v4-pro', name),
+    modelConfigVersionId: await model('gpt-6-luna', name),
     harnessConfigVersionId: await harness(name, 30),
   };
   return {

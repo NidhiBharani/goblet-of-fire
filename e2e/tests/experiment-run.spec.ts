@@ -222,7 +222,7 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
   await expect(rows.nth(1)).toContainText('Completed');
   await expect(rows.last()).toContainText('Started');
   await expect(rows.filter({ hasText: 'Rate limited' }).getByRole('cell').last()).toHaveText(
-    /^\s*2 trials waited 2\d s for deepseek-v4-pro\s*$/,
+    /^\s*2 trials waited 2\d s for gpt-6-luna\s*$/,
   );
   const reason = 'The model could not be reached, for a reason that is not in the request.';
   const ofHouse = rows.filter({

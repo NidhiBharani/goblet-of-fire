@@ -63,8 +63,8 @@ export async function matrixChoices(page: Page, prefix: string) {
     });
   };
   return {
-    model: await model('model', 'deepseek-v4-pro'),
-    other: await model('other', 'qwen4-max'),
+    model: await model('model', 'gpt-6-luna'),
+    other: await model('other', 'mistral-5-nano'),
     harness: await harness('harness', 30, -1),
     fewer: await harness('fewer steps', 20, -1),
     older: await harness('older', 30, 0),

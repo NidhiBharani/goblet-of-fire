@@ -81,7 +81,7 @@ async function addConfigs(): Promise<void> {
       where: { name: { not: harnessBuild.name }, status: { installed: true } },
     });
     const otherModel = await database.modelEntry.findUniqueOrThrow({
-      where: { name: 'qwen4-max' },
+      where: { name: 'mistral-5-nano' },
     });
     const settings = {
       memoryMode: 'on' as const,
@@ -709,7 +709,7 @@ test('a setting of the wrong kind, or a change without a reason, is refused with
   const wrong: [object, string][] = [
     [{ temperature: 'warm' }, 'Temperature must be a number'],
     [{ temperature: -1 }, 'Temperature must be zero or more'],
-    [{ thinkingEffort: 'enormous' }, 'Choose none or low or high or max'],
+    [{ thinkingEffort: 'enormous' }, 'Choose none or low or medium or high or xhigh or max'],
     [{ maxOutputTokens: 0 }, 'Max output tokens must be above zero'],
     [{ stepBudget: null }, 'Step budget must be a whole number'],
     [{ stepBudget: 2.5 }, 'Step budget must be a whole number'],
@@ -768,10 +768,10 @@ test('the harness builds and model entries that exist can be read, and a change 
   const older = expected.find(
     (b) => b.name === harness.name && b.version !== harness.version,
   )?.version;
-  expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'qwen4-max']);
+  expect(before.entries.map(({ name }) => name)).toEqual(['gpt-6-luna', 'mistral-5-nano']);
 
   const newer = before.builds.find(({ version }) => version === older)?.id;
-  const other = before.entries.find(({ name }) => name === 'qwen4-max')?.id;
+  const other = before.entries.find(({ name }) => name === 'mistral-5-nano')?.id;
   const saved = await saveChanges([
     await changeTo(config('House config'), { harnessBuildId: newer }),
     await changeTo(config('Fewer steps'), {
@@ -786,7 +786,7 @@ test('the harness builds and model entries that exist can be read, and a change 
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
     harness: { name: harness.name, version: older },
-    model: 'qwen4-max',
+    model: 'mistral-5-nano',
   });
   expect(await readAll()).toEqual(before);
 });
@@ -1033,7 +1033,7 @@ test('a plan refuses every unsupported setting together, including temperature w
   ]);
   expect(message).toContain('Temperature');
   expect(message).toContain('thinkingEffort to none');
-  expect(message).toContain('Max output tokens — Above the maximum. Use at most 393,216.');
+  expect(message).toContain('Max output tokens — Above the maximum. Use at most 128,000.');
 });
 
 test('a new thinking effort in the capability map is usable when saving a config version', async () => {

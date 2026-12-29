@@ -125,7 +125,7 @@ function parsePart(text: string): ReplyPart | undefined {
 }
 
 /** Cuts a stream into events, each with the blank line that ends it. */
-async function* splitEvents(chunks: AsyncIterable<string>): AsyncGenerator<string> {
+export async function* splitEvents(chunks: AsyncIterable<string>): AsyncGenerator<string> {
   let pending = '';
   for await (const chunk of chunks) {
     const events = (pending + chunk).split(/(?<=\n\r?\n)/);
@@ -135,7 +135,7 @@ async function* splitEvents(chunks: AsyncIterable<string>): AsyncGenerator<strin
   if (pending.trim() !== '') yield pending;
 }
 
-function readData(event: string): string {
+export function readData(event: string): string {
   return event
     .split(/\r?\n/)
     .filter((line) => line.startsWith('data:'))

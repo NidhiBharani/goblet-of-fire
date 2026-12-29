@@ -17,7 +17,7 @@ import { applySettings } from './issued-settings.js';
 import { ProxyLink, whenClosed, type ChatCall } from './proxy-link.js';
 import { RateLimits } from './rate-limits.js';
 import type { Finished } from './reply.js';
-import { requestLimits, upstreamFor, SETTINGS, type Settings } from './settings.js';
+import { requestLimits, modelUpstream, SETTINGS, type Settings } from './settings.js';
 
 /** The part of a chat request the gateway reads. The rest goes on as it is. */
 export const chatRequest = z.looseObject({
@@ -55,7 +55,7 @@ export class ModelCalls {
     const end = (result: CallResult) => {
       attempt.endCall(call, result);
     };
-    const upstream = upstreamFor(this.settings, attempt.terms.link);
+    const upstream = modelUpstream(this.settings, attempt.terms.settings.model, attempt.terms.link);
     if (upstream.kind === 'not_set') {
       attempt.endCall(call, noReply('provider_fault'), 'proxy_link_not_set');
       sendError(response, proxyLinkNotSet);

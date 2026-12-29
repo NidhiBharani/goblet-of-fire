@@ -63,7 +63,12 @@ export async function configOptions(
   const pair =
     overrides.find((p) => p.entry.model === model.name) ??
     overrides.find((p) => p.entry.model === version.family);
-  const options = allowedOptions({ adapter, model: family, pair: pair?.entry ?? null });
+  const options = allowedOptions({
+    adapter,
+    model: family,
+    pair: pair?.entry ?? null,
+    responses: model.name === 'gpt-6-luna',
+  });
   for (const [setting, limit] of [
     ['maxOutputTokens', version.maxOutputTokens],
     ['contextWindow', version.contextWindow],

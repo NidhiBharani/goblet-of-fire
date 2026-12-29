@@ -113,7 +113,7 @@ test('names the models whose rate limit a call waits out, until the wait has pas
   const limited = await gateway.issue();
   const other = await gateway.issue({
     settings: {
-      model: 'qwen4-max',
+      model: 'other-chat',
       temperature: null,
       thinking_effort: null,
       max_output_tokens: null,
@@ -127,7 +127,7 @@ test('names the models whose rate limit a call waits out, until the wait has pas
 
   await expect
     .poll(() => gateway.control('GET', '/rate-limits'), { interval: 20 })
-    .toEqual({ status: 200, body: { models: ['deepseek-v4-pro'] } });
+    .toEqual({ status: 200, body: { models: ['mistral-5-nano'] } });
   expect(await call).toMatchObject(correct);
   expect(await gateway.control('GET', '/rate-limits')).toEqual(none);
 });
@@ -440,4 +440,101 @@ test('saved proxy limits replace environment limits, including zero retries', as
   expect(await first).toMatchObject(providerFault);
   expect(await second).toMatchObject(providerFault);
   expect(gateway.tries).toHaveLength(2);
+});
+
+test('credentials alone never authorize a trial or a platform model call', async () => {
+  gateway = await TestGateway.start({
+    OPENAI_API_KEY: 'local-test-only',
+    ALLOW_LIVE_MODEL_CALLS: '',
+  });
+  const attempt = await gateway.issue({
+    settings: {
+      model: 'gpt-6-luna',
+      temperature: null,
+      thinking_effort: null,
+      max_output_tokens: null,
+    },
+  });
+  expect((await attempt.ask('default')).status).toBe(503);
+  const answer = await gateway.control('POST', '/platform-calls', {
+    link: { address: gateway.cannedAddress, key: platformKey },
+    model: 'mistral-5-nano',
+    request: { messages: [{ role: 'user', content: 'Total?' }] },
+  });
+  expect(answer.body).toMatchObject({ response: null });
+  expect(gateway.tries).toHaveLength(0);
+});
+
+test('Luna uses Responses for tool calls and streaming without sending its key to Mistral', async () => {
+  gateway = await TestGateway.start({ OPENAI_API_KEY: 'local-test-only' });
+  const attempt = await gateway.issue({
+    settings: {
+      model: 'gpt-6-luna',
+      temperature: null,
+      thinking_effort: 'low',
+      max_output_tokens: 500,
+    },
+  });
+  const first = await attempt.ask('default', {
+    tools: [
+      {
+        type: 'function',
+        function: { name: 'total', parameters: { type: 'object', properties: {} } },
+      },
+    ],
+  });
+  expect(await first.json()).toMatchObject({
+    choices: [
+      {
+        finish_reason: 'tool_calls',
+        message: { tool_calls: [{ id: 'call_1', function: { name: 'total', arguments: '{}' } }] },
+      },
+    ],
+  });
+  expect(gateway.tries[0]).toMatchObject({
+    headers: { authorization: 'Bearer local-test-only' },
+    body: {
+      store: false,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 500,
+      tools: [{ type: 'function', name: 'total' }],
+    },
+  });
+  const reply = await attempt.ask('default', {
+    stream: true,
+    messages: [
+      { role: 'user', content: 'Total?' },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'call_1', type: 'function', function: { name: 'total', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'call_1', content: '42' },
+    ],
+  });
+  const stream = await reply.text();
+  expect(stream).toContain('"content":"42"');
+  expect(stream).toContain('[DONE]');
+  expect(stream).not.toContain('local-test-only');
+  expect(gateway.tries[1]?.body.input).toMatchObject([
+    { role: 'user' },
+    { type: 'function_call', call_id: 'call_1' },
+    { type: 'function_call_output', call_id: 'call_1', output: '42' },
+  ]);
+  expect((await attempt.record()).calls).toMatchObject([
+    { input_tokens: 10, output_tokens: 2 },
+    { input_tokens: 10, output_tokens: 2 },
+  ]);
+  const other = await gateway.issue({
+    settings: {
+      model: 'mistral-5-nano',
+      temperature: null,
+      thinking_effort: 'max',
+      max_output_tokens: null,
+    },
+  });
+  expect(await other.askAndRead('default')).toMatchObject(correct);
+  expect(gateway.tries[2]?.headers.authorization).toBe('Bearer ' + platformKey);
 });

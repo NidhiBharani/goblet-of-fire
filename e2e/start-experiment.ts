@@ -151,7 +151,7 @@ export async function startExperiment(
     const changed = harnesses.find((h) => h.versionId === selection.harnessConfigVersionId);
     const label = compareHarnesses
       ? changed?.name
-      : (comparedName ?? (changed === harness ? 'Qwen' : 'New build'));
+      : (comparedName ?? (changed === harness ? 'Mistral 5 Nano' : 'New build'));
     return [{ configVersionId, label }];
   });
   const comparedId = compared[0]?.configVersionId;

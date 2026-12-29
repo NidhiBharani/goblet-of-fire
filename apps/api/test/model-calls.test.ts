@@ -193,7 +193,7 @@ test('trial calls after a gateway restart use the saved link and versioned effor
   const read = async () => modelSchema.parse((await admin.call('GET', path)).body);
   const current = (await read()).currentVersion;
   const content = current.content;
-  content.realModel = 'deepseek-v4-pro';
+  content.realModel = 'gpt-6-luna';
   const effort = content.capabilities.settings.thinking_effort;
   if (!effort) throw new Error('No thinking setting');
   effort.param = 'effort_level';
@@ -264,7 +264,7 @@ test('trial calls after a gateway restart use the saved link and versioned effor
   await platform.compose('up', '--no-deps', '--wait', 'gateway');
   const trial = await platform.runTrial('Priced calls', 'Fewer steps');
   expect(trial.result).toBe('passed');
-  expect(trial.modelEntryVersion?.realModel).toBe('deepseek-v4-pro');
+  expect(trial.modelEntryVersion?.realModel).toBe('gpt-6-luna');
   const updated = await read();
   expect(updated.warning).toContain('canned-1201');
   expect(updated.currentVersion.savedById).toBeNull();
@@ -296,7 +296,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
    let body;
    if(method==='POST'){
      const terms=JSON.parse(Buffer.concat(chunks));
-     if(terms.settings.model==='deepseek-v4-pro')terms.settings.max_output_tokens=333;
+     if(terms.settings.model==='gpt-6-luna')terms.settings.max_output_tokens=333;
      body=JSON.stringify(terms);
    }
    const answer=await fetch('http://gateway-control:3001'+req.url,{method,body,headers:{'content-type':'application/json'}});
@@ -369,7 +369,7 @@ test('a served model that nothing can be compared with is counted, never taken f
   expect(settings?.modelUnchecked).toBe(unchecked?.length);
   expect(settings?.configs[0]?.settings).toContainEqual({
     setting: 'model',
-    requested: 'qwen4-max',
+    requested: 'mistral-5-nano',
     applied: [{ value: 'canned-1201', trials: 1, matches: null }],
   });
 });

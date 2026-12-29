@@ -11,8 +11,8 @@ Exported from Agent-Evals-PRD.xlsx. The workbook is the source; do not edit here
 | Adapter | Skills | The harness's own plus the profile's, the profile's only, or off | The harness's own plus the profile's | SKILL.md folders. | Hermes comes with its own skills, so Off has to remove those too. | PRJ-05 | Yes, for each config |
 | Adapter | Tools | Files, terminal, web search, code execution | The harness's own, without web | Hermes through toolsets, OpenCode through permissions. | Grouped by purpose, because tool names differ between harnesses. | CFG-01 | Yes, for each config |
 | Adapter | Step budget | Whole number | 30 | Hermes through --max-turns, OpenCode through steps. | Counted by the model gateway. | CFG-01 | Yes, for each config |
-| Model | LiteLLM proxy | One address and key | Read from .env | Through the one link. | If a name on the proxy is pointed at another model, old and new results no longer compare. | MOD-01 | No |
-| Model | Model | Any model discovered on the proxy | DeepSeek | Through the one link. | The real model behind the name is recorded. | MOD-03 | Yes, for each config |
+| Model | LiteLLM proxy | One address and key | Read from .env | Through the model gateway. | If a name on the proxy is pointed at another model, old and new results no longer compare. | MOD-01 | No |
+| Model | Model | Any registered model | OpenAI Luna | Through the model gateway. | The real model behind the name is recorded. | MOD-03 | Yes, for each config |
 | Model | Temperature | Whatever the model allows | Model default | Applied by the model gateway. | Many current models fix it, reject it or ignore it. See the Model families sheet. | CFG-07 | Yes, where the model allows it |
 | Model | Thinking effort | Whatever the model allows, such as low, medium or high | Model default | Applied by the model gateway. | High on one model is not the same as high on another. | CFG-07 | Yes, where the model allows it |
 | Model | Max output tokens | Whole number, up to the model's own maximum | Model default | Applied by the model gateway. | Too short cuts answers off, which then count as failures. | CFG-07 | Yes, for each config |

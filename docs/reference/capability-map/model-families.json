@@ -10,7 +10,8 @@
     "match": [
       "mistral-large-*",
       "mistral-medium-*",
-      "mistral-small-*"
+      "mistral-small-*",
+      "mistral-5-nano"
     ],
     "settings": {
       "tool_calls": {
@@ -110,88 +111,42 @@
             "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
           }
         }
+      },
+      {
+        "match": [
+          "mistral-5-nano"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "low",
+              "max"
+            ],
+            "default": null,
+            "param": "reasoning_effort",
+            "source": "https://docs.mistral.ai/models/model-cards/mistral-5-nano",
+            "reason": "Low and max were accepted by the tested proxy."
+          },
+          "context_window": {
+            "support": "yes",
+            "type": "integer",
+            "max": 1048576,
+            "source": "https://docs.mistral.ai/models/model-cards/mistral-5-nano"
+          },
+          "max_output_tokens": {
+            "support": "yes",
+            "type": "integer",
+            "min": 1,
+            "max": 131072,
+            "source": "https://docs.mistral.ai/models/model-cards/mistral-5-nano"
+          }
+        }
       }
     ],
     "retired": [],
     "note": "Temperature can be set on every model here, so Mistral suits temperature experiments."
-  },
-  {
-    "kind": "model_family",
-    "name": "deepseek",
-    "label": "DeepSeek",
-    "version": 1,
-    "origin": "prebuilt",
-    "status": "draft",
-    "checked_on": "2026-12-25",
-    "match": [
-      "deepseek-flash*",
-      "deepseek-v4-pro*"
-    ],
-    "settings": {
-      "tool_calls": {
-        "support": "yes",
-        "type": "boolean",
-        "source": "https://api-docs.deepseek.com/api/create-chat-completion/",
-        "reason": "While thinking, the model decides when to call a tool. Forcing a tool call returns an error."
-      },
-      "temperature": {
-        "support": "conditional",
-        "type": "number",
-        "min": 0,
-        "max": 2,
-        "default": 1,
-        "only_when": {
-          "thinking_effort": [
-            "none"
-          ]
-        },
-        "if_broken": "ignored",
-        "source": "https://api-docs.deepseek.com/guides/thinking_mode/",
-        "reason": "Has no effect while thinking is on, and no error is returned. Thinking is on by default."
-      },
-      "thinking_effort": {
-        "support": "yes",
-        "type": "enum",
-        "values": [
-          "none",
-          "low",
-          "high",
-          "max"
-        ],
-        "default": "high",
-        "param": "reasoning_effort",
-        "source": "https://api-docs.deepseek.com/api/create-chat-completion/"
-      },
-      "context_window": {
-        "support": "yes",
-        "type": "integer",
-        "max": 1000000,
-        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
-      },
-      "max_output_tokens": {
-        "support": "yes",
-        "type": "integer",
-        "min": 1,
-        "max": 393216,
-        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
-      }
-    },
-    "models": [],
-    "retired": [
-      {
-        "match": "deepseek-chat",
-        "date": "2026-07-24"
-      },
-      {
-        "match": "deepseek-reasoner",
-        "date": "2026-07-24"
-      },
-      {
-        "match": "deepseek-v4-flash",
-        "date": "2026-09-10"
-      }
-    ],
-    "note": "The biggest trap for an experiment: temperature is ignored without warning unless thinking is off."
   },
   {
     "kind": "model_family",
@@ -506,7 +461,7 @@
       }
     ],
     "retired": [],
-    "note": "Both adapters must be able to use the Responses API through the proxy before these models can run agent tasks."
+    "note": "The gateway translates tool calls to the Responses API for gpt-6-luna."
   },
   {
     "kind": "model_family",

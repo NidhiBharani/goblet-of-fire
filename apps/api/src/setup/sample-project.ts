@@ -7,7 +7,8 @@ import { createTask } from '../tasks/task-content.js';
 import { readFirstHarness } from './harness-folder.js';
 
 /** The default model on the Settings sheet, by its name on the proxy link. */
-const MODEL = 'deepseek-v4-pro';
+const MODEL = 'gpt-6-luna';
+export const COMPARISON_MODEL = 'mistral-5-nano';
 
 /** Makes the sample project on the first start, and only finds it on every later one. */
 export async function prepareSampleProject(
@@ -56,7 +57,17 @@ export async function createProjectToRun(
     settings: { memoryMode: 'on' },
   });
   await addStarters(database, project.id, adminId);
-  if (!singleTask) return project;
+  if (!singleTask) {
+    const comparison = await modelEntryNamed(database, COMPARISON_MODEL);
+    await prepareModels(database);
+    const version = await lockedModel(database, comparison.id);
+    await createModelConfig(database, project.id, adminId, {
+      name: 'Mistral 5 Nano',
+      reason,
+      modelEntryVersionId: version.currentVersion.id,
+    });
+    return project;
+  }
   // Combined fixtures exist only for older HTTP and runner tests.
 
   const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };

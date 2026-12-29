@@ -12,7 +12,7 @@ const seconds = z.coerce.number().positive().max(2_000_000);
 
 /** Where calls go: the proxy link, the canned model in its place, or nowhere yet. */
 export type Upstream =
-  | { kind: 'set'; url: string; key: string }
+  | { kind: 'set'; url: string; key: string; responses?: boolean }
   | { kind: 'canned_model'; url: string }
   | { kind: 'not_set' };
 
@@ -29,6 +29,13 @@ function chooseUpstream(env: {
 
 const environment = z
   .object({
+    ALLOW_LIVE_MODEL_CALLS: optional(z.enum(['0', '1']).default('0')),
+    OPENAI_API_KEY: optional(
+      z
+        .string()
+        .regex(/^[\x21-\x7e]+$/)
+        .optional(),
+    ),
     CONTROL_HOST: z.string().min(1),
     PROXY_LINK_URL: optional(address.optional()),
     // A key with a space or a line break in it cannot go in a header.
@@ -50,6 +57,11 @@ const environment = z
     /** This service's own name or address on the control network. */
     controlHost: env.CONTROL_HOST,
     upstream: chooseUpstream(env),
+    allowLive: env.ALLOW_LIVE_MODEL_CALLS === '1' && env.CANNED_MODEL !== '1',
+    openAI:
+      env.OPENAI_API_KEY && env.CANNED_MODEL !== '1'
+        ? { url: 'https://api.openai.com/v1', key: env.OPENAI_API_KEY }
+        : undefined,
     concurrency: env.PROXY_CONCURRENCY,
     providerRetries: env.PROVIDER_RETRIES,
     /** The wait before the first retry. Each one after it is twice as long. */
@@ -116,6 +128,30 @@ export function requestLimits(
       ? limits.rateLimitWaitSeconds * 1000
       : settings.rateLimitWaitMs,
   };
+}
+
+/** Model calls require explicit opt-in. Discovery and health checks do not run inference. */
+export function modelUpstream(
+  settings: Settings,
+  model: string,
+  link?: z.infer<typeof linkSchema>,
+): Upstream {
+  const target = upstreamFor(settings, link);
+  if (settings.upstream.kind === 'canned_model') {
+    // Even a saved external address cannot escape the scripted test network.
+    if (
+      target.kind === 'set' &&
+      new URL(target.url).hostname === new URL(settings.upstream.url).hostname
+    )
+      return target;
+    return settings.upstream;
+  }
+  if (!settings.allowLive) return { kind: 'not_set' };
+  if (model === 'gpt-6-luna')
+    return settings.openAI
+      ? { kind: 'set', responses: true, ...settings.openAI }
+      : { kind: 'not_set' };
+  return target;
 }
 
 export function upstreamFor(settings: Settings, link?: z.infer<typeof linkSchema>): Upstream {

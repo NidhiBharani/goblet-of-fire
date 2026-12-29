@@ -202,9 +202,9 @@ input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:v
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 720}}'>
 class Component extends DCLogic {
-state = { h: 'Hermes Agent', v: '22 Dec build', m: 'deepseek-v4-pro', mem: 'Off', t: 'own' };
+state = { h: 'Hermes Agent', v: '22 Dec build', m: 'gpt-6-luna', mem: 'Off', t: 'own' };
 renderVals() {
-  const s = this.state, base = { h: 'Hermes Agent', v: '22 Dec build', m: 'deepseek-v4-pro', mem: 'On', t: 'own' };
+  const s = this.state, base = { h: 'Hermes Agent', v: '22 Dec build', m: 'gpt-6-luna', mem: 'On', t: 'own' };
   const o = (key, val, name, why, lock) => ({
     name, why: why || '', on: String(s[key] === val && !lock),
     pick: () => { if (!lock) this.setState({ [key]: val }); },
@@ -215,7 +215,7 @@ renderVals() {
   const a = o('h', 'Hermes Agent', 'Hermes Agent', 'Built-in memory'), b = o('h', 'OpenCode', 'OpenCode', 'No built-in memory');
   a.pick = pickH('Hermes Agent', '22 Dec build', 'On'); b.pick = pickH('OpenCode', '18 Dec build', 'Off');
   const noMem = 'Locked: OpenCode has no built-in memory';
-  const ds = s.m === 'deepseek-v4-pro';
+  const ds = s.m === 'gpt-6-luna';
   const cur = { h: s.h, v: s.v, m: s.m, mem: s.mem };
   const label = { h: 'Harness', v: 'Version', m: 'Model', mem: 'Memory' };
   const diffs = Object.keys(label).filter((k) => cur[k] !== base[k] && !(k === 'v' && s.h !== base.h) && !(k === 'mem' && oc)).map((k) => ({ k: label[k], a: base[k], b: cur[k] }));
@@ -224,9 +224,9 @@ renderVals() {
   return {
     harness: [a, b],
     versions: oc ? [o('v', '18 Dec build', '18 Dec build', 'Passed the test kit'), o('v', 'x', '23 Dec build', 'Locked: 2 of 31 checks failed', true)] : [o('v', '22 Dec build', '22 Dec build', 'Latest'), o('v', '2 Dec build', '2 Dec build', 'Previous')],
-    models: [o('m', 'deepseek-v4-pro', 'deepseek-v4-pro', 'Approved'), o('m', 'mistral-large-4', 'mistral-large-4', 'Approved'), o('m', 'x', 'acme-large-2', 'Locked: not approved', true)],
+    models: [o('m', 'gpt-6-luna', 'gpt-6-luna', 'Approved'), o('m', 'mistral-5-nano', 'mistral-5-nano', 'Approved'), o('m', 'x', 'acme-large-2', 'Locked: not approved', true)],
     memory: [o('mem', 'On', 'On', oc ? noMem : 'Default. Kept within one trial', oc), o('mem', 'From seed', 'On, from seed', oc ? noMem : 'Starts with the profile’s seed memory', oc), o('mem', 'Shared', 'Shared', oc ? noMem : 'Carries over between trials', oc), o('mem', 'Off', 'Off', oc ? 'Only option for this harness' : 'Nothing is stored')],
-    temp: [o('t', 'own', 'Model default', 'Supported by all models'), o('t', 'x', 'Custom value', ds ? 'Locked: ignored by DeepSeek while thinking is on' : 'From 0 to 1.5 on Mistral', ds)],
+    temp: [o('t', 'own', 'Model default', 'Supported by all models'), o('t', 'x', 'Custom value', ds ? 'Locked: ignored by OpenAI Luna while thinking is on' : 'From 0 to 1.5 on Mistral 5 Nano', ds)],
     hname: s.h + ', ' + s.v, mname: s.m, diffs, zero: causes === 0, one: causes === 1, many: causes > 1, shared: s.mem === 'Shared'
   };
 }
