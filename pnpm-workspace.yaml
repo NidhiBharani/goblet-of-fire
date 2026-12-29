@@ -3,6 +3,11 @@ packages:
   - packages/*
   - e2e
 
+# Prisma 7 pins vulnerable releases. These overrides expire when its pins move past the advisories.
+overrides:
+  'prisma>mysql2@<=3.24.6': 3.27.0 # GHSA-f763-mv98-7rv9
+  '@prisma/config>effect@<=3.22.0': 3.22.6 # GHSA-7589-6fvf-x4pw
+
 # Prisma fetches its migration engine when it installs. vue-demi, which TanStack Query needs, points
 # itself at Vue 3; it is allowed because pnpm 11.0.4 fails the install when it is refused.
 # Nothing else may run a script.
