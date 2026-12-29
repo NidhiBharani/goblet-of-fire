@@ -159,6 +159,8 @@ export function reusablePlatform(
     INBOX_PORT: '0',
     TEST_TASKS: settings['TEST_TASKS'] ?? '1',
     CANNED_MODEL: '1',
+    OPENAI_API_KEY: '',
+    ALLOW_LIVE_MODEL_CALLS: '0',
     PROXY_LINK_KEY: '',
     PROXY_LINK_URL: '',
   };

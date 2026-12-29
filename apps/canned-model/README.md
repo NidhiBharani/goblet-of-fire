@@ -80,7 +80,7 @@ An `error` is for a test that points a harness straight at the canned model in p
     { "text": "The total is 41.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
   ],
   "by_model": {
-    "qwen4-max": {
+    "mistral-5-nano": {
       "replies": [
         { "text": "The total is 42.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
       ]
@@ -102,13 +102,13 @@ The scripts here fit any harness:
 | `default` | Answers "The total is 42.", the correct answer |
 | `reasoning` | Shows its reasoning, then answers correctly |
 | `wrong-answer` | Answers "The total is 41." |
-| `first-model-only` | Answers "The total is 41." to `qwen4-max`, and correctly to any other model |
-| `second-model-only` | Answers correctly to `qwen4-max`, and "The total is 41." to any other model |
+| `first-model-only` | Answers "The total is 41." to `mistral-5-nano`, and correctly to any other model |
+| `second-model-only` | Answers correctly to `mistral-5-nano`, and "The total is 41." to any other model |
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
 | `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |
 | `long-rate-limit` | The same for 20 seconds, to outlast a short time limit |
-| `second-model-rate-limit` | The same for `qwen4-max` only. Any other model answers correctly at once |
-| `second-model-unreachable` | Only qwen4-max fails to answer. Every other model answers correctly |
+| `second-model-rate-limit` | The same for `mistral-5-nano` only. Any other model answers correctly at once |
+| `second-model-unreachable` | Only mistral-5-nano fails to answer. Every other model answers correctly |
 | `priced` | Calls a tool that does not exist, then answers correctly. Reports a cost of 0.1 USD and then 0.2 USD |
 | `price-missing` | The same, but reports no cost for the answer |
 | `unreachable` | Is down |

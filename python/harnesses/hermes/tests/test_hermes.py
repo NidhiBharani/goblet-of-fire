@@ -22,7 +22,7 @@ RELEASES = [Harness(build) for build in builds(read_manifests()["hermes"])]
 
 
 @pytest.mark.parametrize("release", RELEASES, ids=lambda h: h.manifest.version)
-@pytest.mark.parametrize("model", ["mistral-large-4", "deepseek-v4-pro"])
+@pytest.mark.parametrize("model", ["mistral-5-nano", "gpt-6-luna"])
 def test_remembers_each_change(release: Harness, model: str, trials: Trials) -> None:
     spec = trials.spec(release.script("remember"))
     spec.settings.model = model

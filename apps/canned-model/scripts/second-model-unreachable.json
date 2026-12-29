@@ -6,6 +6,6 @@
     }
   ],
   "by_model": {
-    "qwen4-max": { "replies": [{ "fault": "unreachable" }] }
+    "mistral-5-nano": { "replies": [{ "fault": "unreachable" }] }
   }
 }

@@ -127,6 +127,8 @@ services:
       # Set on the control network only. The issuing and recording interface listens there alone,
       # on port 3001. Trials reach the chat interface, on port 3000 (ADR-0007).
       CONTROL_HOST: gateway-control
+      ALLOW_LIVE_MODEL_CALLS: ${ALLOW_LIVE_MODEL_CALLS:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PROXY_LINK_URL: ${PROXY_LINK_URL:-}
       PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
       CANNED_MODEL: ${CANNED_MODEL:-0}

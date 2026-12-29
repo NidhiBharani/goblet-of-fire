@@ -45,7 +45,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   };
   await preset('Model comparison').click();
   await expect(preset('Model comparison')).toHaveAttribute('aria-pressed', 'true');
-  await planned('deepseek-v4-pro', 'qwen4-max');
+  await planned('gpt-6-luna', 'mistral-5-nano');
   await expect(card).toContainText('56 main tasks decide the verdict. No other tasks.');
   // 2 configs x 56 tasks x 5 trials.
   await expect(region(page, 'Tasks')).toContainText('= 560 trials');
@@ -56,7 +56,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await expect(card).toContainText('Choose harness configs that differ only in memory.');
   await expect(card).toContainText('12 main tasks would decide the verdict. 44 other tasks.');
   await expect(preset('Memory impact')).toHaveAttribute('aria-pressed', 'false');
-  await planned('deepseek-v4-pro', 'qwen4-max');
+  await planned('gpt-6-luna', 'mistral-5-nano');
   await expect(region(page, 'Tasks')).toContainText('= 560 trials');
   await preset('Memory impact').click();
   await expect(card).not.toContainText('Not filled in');
@@ -67,7 +67,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await expect(card).toContainText('Memory is part of what differs between two harnesses');
   await expect(configs).toContainText(/OpenCode|Pi/);
   await expect(configs).toContainText('3 distinct runs');
-  await expect(configs).toContainText('qwen4-max');
+  await expect(configs).toContainText('mistral-5-nano');
   // An upgrade cannot be combined, so it takes the place of the model comparison.
   await preset('Harness upgrade').click();
   await planned('Hermes Agent 1.1.0', primaryBuild);

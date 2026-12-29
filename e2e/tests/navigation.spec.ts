@@ -170,7 +170,7 @@ test('the trail shows the effect and use of versions and clears an empty filter'
     .filter({ hasText: 'Model config, version 1' })
     .first();
   await model.getByText('First version').click();
-  await expect(model).toContainText('deepseek-v4-pro v1');
+  await expect(model).toContainText('gpt-6-luna v1');
   await expect(model.getByRole('link', { name: 'House model', exact: true })).toHaveAttribute(
     'href',
     /\/model-configs\/[^/]+\/[^/]+$/,

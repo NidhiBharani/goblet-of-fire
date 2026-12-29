@@ -1,5 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { Agent, fetch } from 'undici';
+import { z } from 'zod';
+import { responseRequest, responseStream, responseBody } from './responses.js';
 import type { ReadableStream } from 'node:stream/web';
 import type { ProxyQueue } from './proxy-queue.js';
 import { classifyError, fault, type Failure } from './failure.js';
@@ -32,17 +34,41 @@ export class ProxyLink {
    * It throws only when the call's signal aborts.
    */
   async *try(call: ChatCall): AsyncGenerator<string, Finished | Failure> {
+    const direct = this.upstream.kind === 'set' && this.upstream.responses;
+    let bodyToSend = call.body;
+    if (direct) {
+      try {
+        bodyToSend = responseRequest(call.body);
+      } catch (error) {
+        if (!(error instanceof z.ZodError)) throw error;
+        return {
+          kind: 'rejected',
+          ending: 'invalid_request',
+          status: 400,
+          body: JSON.stringify({
+            error: { message: 'Unsupported message or tool format for Luna.' },
+          }),
+        };
+      }
+    }
     const release = await this.queue.acquire(call.signal);
     const silence = new SilenceLimit(this.silenceMs);
     try {
-      const response = await silence.during(this.send(call, silence.signal));
+      const response = await silence.during(
+        this.send({ ...call, body: bodyToSend }, silence.signal),
+      );
       const { status, headers, body } = response;
       const isStream = headers.get('content-type')?.startsWith('text/event-stream') ?? false;
       if (status === 200 && isStream && body) {
-        return yield* readStream(headers, this.readText(body, silence), call.wantsUsage);
+        const chunks = this.readText(body, silence);
+        return yield* readStream(
+          headers,
+          direct ? responseStream(chunks) : chunks,
+          call.wantsUsage,
+        );
       }
       const text = this.hideKey(await silence.during(response.text()));
-      if (status === 200) return readWhole(headers, text);
+      if (status === 200) return readWhole(headers, direct ? responseBody(text) : text);
       return classifyError(status, text, headers.get('retry-after'));
     } catch (error) {
       call.signal.throwIfAborted();
@@ -58,7 +84,9 @@ export class ProxyLink {
 
   private async send(call: ChatCall, silence: AbortSignal) {
     const { upstream } = this;
-    return fetch(`${upstream.url}/chat/completions`, {
+    const endpoint =
+      upstream.kind === 'set' && upstream.responses ? 'responses' : 'chat/completions';
+    return fetch(`${upstream.url}/${endpoint}`, {
       dispatcher,
       method: 'POST',
       headers: {

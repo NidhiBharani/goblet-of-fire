@@ -4,6 +4,7 @@ interface Entry {
   settings: Record<string, Setting>;
 }
 interface Match {
+  responses?: boolean;
   adapter?: Entry;
   model?: Entry;
   pair?: Entry | null;
@@ -30,7 +31,7 @@ function camel(name: string) {
 const unasked: Record<string, string> = { memoryMode: 'off', skills: 'own_and_profile' };
 
 /** Only the model knows its context and tool API. Only the adapter knows its harness settings. */
-export function allowedOptions({ adapter, model, pair }: Match): Options {
+export function allowedOptions({ adapter, model, pair, responses }: Match): Options {
   const names = new Set([
     ...Object.keys(adapter?.settings ?? {}),
     ...Object.keys(model?.settings ?? {}),
@@ -54,7 +55,7 @@ export function allowedOptions({ adapter, model, pair }: Match): Options {
         'Support is unknown. Ask an admin to complete the ' +
         (override ? 'pair' : unsupported === a ? 'adapter' : 'model') +
         ' entry.';
-    if (name === 'tool_calls' && setting?.api === 'responses')
+    if (name === 'tool_calls' && setting?.api === 'responses' && !responses)
       reason = 'This model requires the Responses API for tool calls.';
     const minimums = entries.flatMap((s) => s.fixed ?? s.min ?? []);
     const maximums = entries.flatMap((s) => s.fixed ?? s.max ?? []);

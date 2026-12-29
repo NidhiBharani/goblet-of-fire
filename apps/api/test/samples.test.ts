@@ -15,7 +15,7 @@ beforeAll(async () => {
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
     .parse((await platform.admin.call('GET', '/api/judges')).body);
-  const modelEntryId = judges.find((m) => m.name === 'deepseek-v4-pro')?.modelEntryId;
+  const modelEntryId = judges.find((m) => m.name === 'gpt-6-luna')?.modelEntryId;
   expect(
     (
       await platform.admin.call('PUT', '/api/model-assignments/judge', {

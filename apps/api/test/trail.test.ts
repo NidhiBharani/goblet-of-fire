@@ -381,7 +381,7 @@ test('a pin change names both catalog versions and lists only the config version
   ).toMatchObject({
     oneThingChanged: true,
     differences: [
-      { part: 'model', name: 'Model entry', before: 'deepseek-v4-pro v1', after: 'qwen4-max v1' },
+      { part: 'model', name: 'Model entry', before: 'gpt-6-luna v1', after: 'mistral-5-nano v1' },
     ],
   });
   expect(await get('trail?kind=model_entry&itemId=' + base.modelEntryId)).toMatchObject({

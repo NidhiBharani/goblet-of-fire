@@ -15,7 +15,7 @@ import { noReply, OpenCall } from './attempts.js';
 import { applySettings } from './issued-settings.js';
 import type { ServerResponse } from 'node:http';
 import { ProxyLink, whenClosed } from './proxy-link.js';
-import { requestLimits, linkSchema, SETTINGS, upstreamFor, type Settings } from './settings.js';
+import { requestLimits, linkSchema, SETTINGS, modelUpstream, type Settings } from './settings.js';
 
 const platformCall = z.object({
   link: linkSchema.optional(),
@@ -98,7 +98,7 @@ export class PlatformCallsController {
     const parsed = platformCall.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Invalid platform call.');
     const { link, model, request } = parsed.data;
-    const upstream = upstreamFor(this.settings, link);
+    const upstream = modelUpstream(this.settings, model, link);
     const settings = {
       model,
       temperature: request.temperature ?? null,

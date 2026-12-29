@@ -12,6 +12,8 @@ export default function globalSetup(): (() => Promise<void>) | undefined {
     POSTGRES_PASSWORD: randomBytes(16).toString('hex'),
     // No test calls a real model.
     CANNED_MODEL: '1',
+    OPENAI_API_KEY: '',
+    ALLOW_LIVE_MODEL_CALLS: '0',
     PROXY_LINK_KEY: '',
     PROXY_LINK_URL: '',
     // The Run tab test scripts eight provider faults while the proxy link still answers.

@@ -27,7 +27,7 @@ async function setup(admin: Page) {
   const api = '/api' + base;
   const request = admin.request;
   const modelEntryId = field(
-    named(await body(await request.get('/api/judges')), 'qwen4-max'),
+    named(await body(await request.get('/api/judges')), 'mistral-5-nano'),
     'modelEntryId',
   );
   for (const job of ['ai_reviewer', 'judge']) {
@@ -381,7 +381,7 @@ test('an admin saves the starting review mode and incomplete review policy', asy
   const card = page.getByRole('region', { name: 'Review', exact: true });
   const mode = card.getByRole('combobox', { name: 'Starting mode', exact: true });
   const policy = card.getByRole('combobox', { name: 'Incomplete review' });
-  await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
+  await expect(card.getByRole('link', { name: 'mistral-5-nano' })).toHaveAttribute(
     'href',
     '/models#assignments',
   );
@@ -430,7 +430,7 @@ test('an Author applies an AI suggestion to a private draft and submits version 
   await page.getByRole('link', { name: 'Change review mode' }).click();
   await expect(page.getByRole('button', { name: 'AI only', exact: true })).toBeFocused();
   await page.goBack();
-  await expect(page.getByText(/qwen4-max, .+, \$0\.01$/)).toBeVisible();
+  await expect(page.getByText(/mistral-5-nano, .+, \$0\.01$/)).toBeVisible();
   await expect(page.getByText('Specify units')).toHaveCount(1);
   await page
     .getByRole('group', { name: 'Specify units' })

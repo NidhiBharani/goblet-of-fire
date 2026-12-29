@@ -40,7 +40,7 @@ async function assign() {
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
     .parse((await admin.call('GET', '/api/judges')).body);
-  const id = judges.find((m) => m.name === 'qwen4-max')?.modelEntryId ?? '';
+  const id = judges.find((m) => m.name === 'mistral-5-nano')?.modelEntryId ?? '';
   const path = '/api/judges/' + id;
   const choose = async (modelEntryId: string, reason?: string) =>
     (await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId, reason })).status;
@@ -163,7 +163,7 @@ test('only people label the calibration set and all thirty replies are needed fo
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
     .parse((await admin.call('GET', '/api/judges')).body);
-  const id = judges.find((m) => m.name === 'qwen4-max')?.modelEntryId ?? '';
+  const id = judges.find((m) => m.name === 'mistral-5-nano')?.modelEntryId ?? '';
   const path = '/api/judges/' + id;
   const choose = async (modelEntryId: string, reason?: string) =>
     (await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId, reason })).status;
@@ -323,7 +323,7 @@ test('judge spend, warnings and retry evidence keep reference answers private', 
   const trial = await platform.runTrial(name, 'House config');
   expect(trial).toMatchObject({
     result: 'passed',
-    realModel: 'qwen4-max',
+    realModel: 'mistral-5-nano',
     judgeModelEntryId: id,
     grade: {
       assessments: [{ step: 1, status: 'completed', grade: { rubric_result: { score: 100 } } }],
@@ -340,7 +340,11 @@ test('judge spend, warnings and retry evidence keep reference answers private', 
   expect(worked).toMatchObject({ limitations: warnings });
   expect((await engineer.call('GET', address + '/validity')).body).toMatchObject({
     // The canned judge agrees with all 150 marks.
-    judge: { name: 'qwen4-max', realModel: 'qwen4-max', agreement: { percent: 100, total: 150 } },
+    judge: {
+      name: 'mistral-5-nano',
+      realModel: 'mistral-5-nano',
+      agreement: { percent: 100, total: 150 },
+    },
     tasks: { reviewed: 0, total: 2 },
   });
   expect(trial.grading.answer?.finalAnswer).toBe('42');

@@ -365,7 +365,7 @@ async function assignModel() {
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
     .parse((await admin.call('GET', '/api/judges')).body);
-  const modelEntryId = judges.find((j) => j.name === 'qwen4-max')?.modelEntryId;
+  const modelEntryId = judges.find((j) => j.name === 'mistral-5-nano')?.modelEntryId;
   expect(
     (
       await admin.call('PUT', '/api/model-assignments/judge', {
@@ -419,7 +419,7 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
   expect(await wait(await send(clean.version), 'finished')).toMatchObject({
     outcome: 'accepted',
     review: { label: 'checked by AI' },
-    ai: { model: 'qwen4-max', costUsd: 0.01, judgeCalibrated: false },
+    ai: { model: 'mistral-5-nano', costUsd: 0.01, judgeCalibrated: false },
   });
   const budget = projectBudgetSchema.parse((await admin.call('GET', base + '/budget')).body);
   expect(budget.byPurpose.find((p) => p.purpose === 'ai_review')?.spentUsd).toBeGreaterThanOrEqual(

@@ -544,8 +544,14 @@ test('before a copy is made, its components are listed, with the tasks that have
     name: 'Memory pilot',
     variable: 'Model',
     configs: [
-      { label: null, name: 'House config', number: 1, model: 'deepseek-v4-pro', misfits: [] },
-      { label: 'Second model', name: 'Second model', number: 1, model: 'qwen4-max', misfits: [] },
+      { label: null, name: 'House config', number: 1, model: 'gpt-6-luna', misfits: [] },
+      {
+        label: 'Second model',
+        name: 'Second model',
+        number: 1,
+        model: 'mistral-5-nano',
+        misfits: [],
+      },
     ],
     trialsPerTask: { main: 3, other: 2 },
   });

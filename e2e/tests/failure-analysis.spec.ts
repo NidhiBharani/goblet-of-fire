@@ -78,7 +78,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   ).toHaveCount(0);
   const failedTrial = page.url();
   const others = region(page, 'Task trials').getByRole('listitem');
-  await expect(others).toHaveText([/Baseline\s*0 of 1 passed/, /Qwen\s*1 of 1 passed/]);
+  await expect(others).toHaveText([/Baseline\s*0 of 1 passed/, /Mistral 5 Nano\s*1 of 1 passed/]);
   await expect(others.first().getByRole('link')).toHaveAttribute('aria-current', 'page');
   await expect(others.last().getByRole('link', { name: 'Trial 1, Passed' })).toBeVisible();
   await page.getByRole('link', { name: 'Compare with passing trial' }).click();
@@ -164,7 +164,7 @@ test('a suggestion remains separate from the failure category until accepted', a
   if (!Array.isArray(models)) throw new Error('Expected models');
   const model: unknown = models.find(
     (entry: unknown) =>
-      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max',
+      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'mistral-5-nano',
   );
   if (!model || typeof model !== 'object' || !('modelEntryId' in model))
     throw new Error('Missing canned model');

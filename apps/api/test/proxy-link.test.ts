@@ -20,7 +20,7 @@ let canned: NestExpressApplication;
 let address: string;
 const key = newPassword();
 const catalogue = { ...sampleCatalogue(), key };
-const gatewaySettings = readSettingsOrExit({ CONTROL_HOST: '127.0.0.1' });
+const gatewaySettings = readSettingsOrExit({ CONTROL_HOST: '127.0.0.1', CANNED_MODEL: '1' });
 const secretsKey = newPassword();
 beforeAll(async () => {
   canned = await createApp(
@@ -32,6 +32,7 @@ beforeAll(async () => {
   );
   await canned.listen(0, '127.0.0.1');
   address = (await canned.getUrl()) + '/v1';
+  gatewaySettings.upstream = { kind: 'canned_model', url: address };
   gateway = await startGateway(gatewaySettings, { chat: 0, control: 0 });
   platform = await Platform.start({
     GATEWAY_CONTROL_URL: 'http://127.0.0.1:' + String(gateway.controlPort),
@@ -140,9 +141,22 @@ const sync = () => admin.call('POST', '/api/model-entries/sync', {});
 
 test('sync matches families, applies reported prices, retires missing names and preserves the dated list on failure', async () => {
   await admin.call('PUT', '/api/proxy-link', { address, key });
+  const familyPath = '/api/capability-entries/model_family/qwen/versions';
+  const [family] = z
+    .array(z.object({ entry: z.record(z.string(), z.json()) }))
+    .parse((await admin.call('GET', familyPath)).body);
+  expect(
+    (
+      await admin.call('POST', familyPath, {
+        baseNumber: 1,
+        reason: 'Exercise retirement of a test alias',
+        entry: { ...family?.entry, retired: [{ match: 'retired-demo', date: '2026-07-24' }] },
+      })
+    ).status,
+  ).toBe(201);
   catalogue.models.push({
-    model_name: 'deepseek-chat',
-    litellm_params: { model: 'deepseek-chat' },
+    model_name: 'retired-demo',
+    litellm_params: { model: 'retired-demo' },
     model_info: {},
   });
   expect((await sync()).status).toBe(201);
@@ -162,7 +176,7 @@ test('sync matches families, applies reported prices, retires missing names and 
     },
     lastSyncedAt: anyText,
   });
-  expect(list.find((m) => m.name === 'deepseek-chat')).toMatchObject({
+  expect(list.find((m) => m.name === 'retired-demo')).toMatchObject({
     state: 'retired',
     match: 'retired',
   });
@@ -170,9 +184,9 @@ test('sync matches families, applies reported prices, retires missing names and 
   const house = modelConfigVersionSchema
     .array()
     .parse((await admin.call('GET', project + 'model-configs')).body)
-    .find((config) => config.model === 'deepseek-v4-pro');
+    .find((config) => config.model === 'gpt-6-luna');
   if (!house) throw new Error('Missing saved model config');
-  const position = catalogue.models.findIndex((m) => m.model_name === 'deepseek-v4-pro');
+  const position = catalogue.models.findIndex((m) => m.model_name === 'gpt-6-luna');
   expect(position).toBeGreaterThanOrEqual(0);
   const removed = catalogue.models.splice(position, 1);
   try {
@@ -181,7 +195,7 @@ test('sync matches families, applies reported prices, retires missing names and 
       kind: 'model_config',
       fromVersionId: house.versionId,
     });
-    const warning: unknown = expect.stringMatching(/deepseek-v4-pro is retired.*approved model/i);
+    const warning: unknown = expect.stringMatching(/gpt-6-luna is retired.*approved model/i);
     expect(draft).toMatchObject({
       status: 201,
       body: {
@@ -330,7 +344,7 @@ test('the assigned default drafts from public pages only, keeps verified sources
   await sync();
   const list = await models();
   const model = list.find((m) => m.name === 'new-model');
-  const writer = list.find((m) => m.name === 'deepseek-v4-pro');
+  const writer = list.find((m) => m.name === 'gpt-6-luna');
   if (!model || !writer) throw new Error('Missing model');
   const assign = (id: string) =>
     admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId: id });
@@ -420,14 +434,14 @@ test('capability probes charge the selected project and change only the settings
   await admin.call('PUT', '/api/proxy-link', { address, key });
   await sync();
   const projectId = await sampleProject(admin);
-  const entry = (await models()).find((m) => m.name === 'deepseek-v4-pro');
+  const entry = (await models()).find((m) => m.name === 'gpt-6-luna');
   if (!entry) throw new Error('No sample model');
   expect((await admin.call('POST', '/api/model-entries/' + entry.id + '/approve', {})).status).toBe(
     201,
   );
   const url = '/api/model-entries/' + entry.id + '/capability-tests';
   const current = async () => (await models()).find((m) => m.id === entry.id)?.currentVersion;
-  expect((await admin.call('GET', url + '/estimate')).body).toEqual({ calls: 5, costUsd: null });
+  expect((await admin.call('GET', url + '/estimate')).body).toEqual({ calls: 7, costUsd: null });
   expect((await admin.call('GET', url)).body).toEqual([]);
   const run = async () =>
     capabilityTestSchema.parse((await admin.call('POST', url, { projectId })).body);
@@ -437,7 +451,7 @@ test('capability probes charge the selected project and change only the settings
     correction: { support: 'no' },
   });
   expect(result.results.filter((r) => r.setting === 'thinking_effort').map((r) => r.value)).toEqual(
-    ['none', 'low', 'high', 'max'],
+    ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
   );
   expect((await admin.call('GET', url)).body).toEqual([result]);
   expect(await current()).toEqual(entry.currentVersion);
@@ -445,7 +459,7 @@ test('capability probes charge the selected project and change only the settings
     (await admin.call('GET', '/api/projects/' + projectId + '/budget')).body,
   );
   expect(budget.byPurpose.find((p) => p.purpose === 'model_test')).toMatchObject({
-    unknownPriceCalls: 5,
+    unknownPriceCalls: 7,
   });
   const approve = () =>
     admin.call('POST', '/api/capability-tests/' + result.id + '/approve', {

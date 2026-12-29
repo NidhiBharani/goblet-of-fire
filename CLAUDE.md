@@ -14,7 +14,7 @@ An agent evals platform: it compares configs (harness x model x settings) over a
 ## Rules
 
 - Work on the integration branch `build/v1` or a branch cut from it. Never commit to or merge into `main`.
-- Never put a secret in a commit, issue or log. Never call a real model from a test.
+- Never put a secret in a commit, issue or log. Never call a real model from an automated test. Get explicit user permission for each chargeable live run, even when credentials are configured.
 - If a requirement is unclear or two documents disagree, stop and ask; do not guess.
 
 ## Agent skills

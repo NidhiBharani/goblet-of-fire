@@ -6,7 +6,7 @@ import { signIn } from '../sign-in.js';
 async function assignJudge(page: Page) {
   const models: unknown = await (await page.request.get('/api/judges')).json();
   if (!Array.isArray(models)) throw new Error('Expected models');
-  const model: unknown = models.find((j: { name: string }) => j.name === 'qwen4-max');
+  const model: unknown = models.find((j: { name: string }) => j.name === 'mistral-5-nano');
   if (
     !model ||
     typeof model !== 'object' ||
@@ -109,7 +109,7 @@ test('An admin labels 30 replies and calibrates the canned judge', async ({ page
   await expect(labels).toContainText('Its marks are final');
   await expect(labels.getByRole('cell', { name: 'Human mark 1' })).toBeVisible();
   await button('Close').click();
-  await button('qwen4-max').click();
+  await button('mistral-5-nano').click();
   await button('Estimate calibration cost').click();
   await expect(page.getByText(/30 calls/)).toBeVisible();
   await button('Start calibration').click();
@@ -139,8 +139,8 @@ test('Judge settings warn of model overlap and keep the pass mark', async ({ pag
   const passMark = page.getByRole('spinbutton', { name: 'Rubric pass mark (%)' });
   const judge = page.getByRole('combobox', { name: 'Judge', exact: true });
   await passMark.fill('85');
-  await judge.selectOption({ label: 'qwen4-max' });
-  await expect(judge.locator('option')).not.toContainText(['deepseek-v4-pro']);
+  await judge.selectOption({ label: 'mistral-5-nano' });
+  await expect(judge.locator('option')).not.toContainText(['gpt-6-luna']);
   await expect(page.getByText(/The judge is a model under comparison/).first()).toBeVisible();
   await button('Save draft').click();
   // A part of the page that is loading is a status too.
@@ -232,7 +232,7 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await button('Start trial').click();
   await expect(page.getByText('Checked total')).toBeVisible({ timeout: 90000 });
   await expect(page.getByText('“42”')).toBeVisible();
-  await expect(page.getByText(/Judge qwen4-max\./)).toBeVisible();
+  await expect(page.getByText(/Judge mistral-5-nano\./)).toBeVisible();
   await expect(page.getByText(/Gives 42 Weight 5/)).toBeVisible();
   await page.route('**/api/judges', async (route) => {
     const response = await route.fetch();
@@ -241,7 +241,7 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
     await route.fulfill({
       response,
       json: entries.map((entry: unknown) =>
-        entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max'
+        entry && typeof entry === 'object' && 'name' in entry && entry.name === 'mistral-5-nano'
           ? { ...entry, eligible: false, realModel: 'changed-model' }
           : entry,
       ),

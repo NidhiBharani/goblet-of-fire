@@ -140,7 +140,7 @@ test('an admin tests the proxy link and registers a model for a config', async (
     }
     await expect(select.locator('option:checked')).toHaveText('acme-large-2');
   }
-  await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
+  await page.getByRole('link', { name: 'gpt-6-luna', exact: true }).click();
   await button('Disable').click();
   await expect(page.getByRole('dialog')).toContainText('House model');
   await button('Cancel').click();
@@ -215,7 +215,7 @@ test('an engineer can inspect models and adapters without editing them', async (
   await expect(page.getByRole('button', { name: /Proxy link|Add model|Sync models/ })).toHaveCount(
     0,
   );
-  await page.getByRole('link', { name: 'deepseek-v4-pro' }).click();
+  await page.getByRole('link', { name: 'gpt-6-luna' }).click();
   await expect(page.getByRole('textbox', { name: 'Capability JSON' })).not.toBeEditable();
   await expect(page.getByRole('button', { name: /Approve|Disable|Save version/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Harness adapters' }).click();
@@ -229,7 +229,7 @@ test('an unavailable model entry keeps the title and Models link', async ({ page
   await signIn(page, 'admin');
   await page.getByRole('link', { name: 'Models', exact: true }).click();
   await page.route('**/api/model-entries/*', (route) => route.fulfill({ status: 500, json: {} }));
-  await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
+  await page.getByRole('link', { name: 'gpt-6-luna', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Model entry' })).toBeVisible();
   await expect(
