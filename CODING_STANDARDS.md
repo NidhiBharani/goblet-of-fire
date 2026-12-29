@@ -38,8 +38,8 @@ Tooling enforces formatting, lint and types. These are the rules it cannot.
 
 ## UI
 
-- Follow the storyboard in `docs/design/storyboard/`: light working area, white cards with a 1px border, dark sidebar, Geist and Geist Mono, indigo accent `#5146E5`.
-- Flat colour only. No gradients, no shadows, no hero or landing elements, no theme selector.
+- For light mode follow the storyboard in `docs/design/storyboard/`: light working area, white cards with a 1px border, dark sidebar, Geist and Geist Mono, indigo accent `#5146E5`.
+- Flat colour only. No gradients, no shadows, no hero or landing elements. The theme follows the system by default. Account offers light and dark overrides for this browser.
 - Titles are professional nouns: no sentences, no questions, no "you".
 - State is never shown by colour alone.
 - Build screens from the parts, tokens and rules in `apps/web/README.md`. A screen writes no colour of its own and copies no part. A missing part is added there first.

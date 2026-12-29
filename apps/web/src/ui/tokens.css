@@ -2,59 +2,79 @@
  * The storyboard's colours, by what they mean. Screens name these and never write a colour.
  * A state has four: text on its tint, a solid for marks in a chart, and a line and surface for notes.
  */
+/* The browser tracks system changes and gives native controls the same scheme. */
+@media screen {
+  :root {
+    color-scheme: light dark;
+  }
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+}
+
 :root {
   /* Surfaces, lines and text */
-  --bg: #f4f5f8;
-  --surface: #ffffff;
-  --quiet: #fafbfc;
-  --track: #eceef3;
-  --border: #e2e5eb;
-  --border-strong: #cbd0da;
-  --border-hover: #9aa2b1;
-  --rule: #7c8496;
-  --text: #14161f;
-  --muted: #596073;
-  --disabled: #626a7d;
+  --bg: light-dark(#f4f5f8, #10121b);
+  --surface: light-dark(#ffffff, #191c28);
+  --quiet: light-dark(#fafbfc, #151824);
+  --track: light-dark(#eceef3, #272c3c);
+  --border: light-dark(#e2e5eb, #323849);
+  --border-strong: light-dark(#cbd0da, #4b536b);
+  --border-hover: light-dark(#9aa2b1, #79839f);
+  --rule: light-dark(#7c8496, #929db9);
+  --text: light-dark(#14161f, #f0f2fa);
+  --muted: light-dark(#596073, #b0b8cd);
+  --disabled: light-dark(#626a7d, #999fb6);
   --on-solid: #ffffff;
-  --backdrop: rgb(20 22 31 / 45%);
+  --on-accent: light-dark(#ffffff, #151329);
+  --backdrop: light-dark(rgb(20 22 31 / 45%), rgb(3 4 10 / 72%));
 
   /* What can be acted on, and what is chosen */
-  --accent: #5146e5;
-  --accent-hover: #4338ca;
-  --accent-bg: #eeedfd;
+  --accent: light-dark(#5146e5, #aca6ff);
+  --accent-hover: light-dark(#4338ca, #c8c4ff);
+  --accent-bg: light-dark(#eeedfd, #302d58);
 
   /* States */
-  --good: #0b6e36;
-  --good-bg: #d9f6e3;
-  --good-solid: #12a150;
-  --good-line: #bce3ca;
-  --good-surface: #f2fbf5;
-  --bad: #b3093c;
-  --bad-bg: #ffe4ea;
-  --bad-solid: #e5294f;
-  --bad-line: #f3c3ce;
-  --bad-surface: #fff4f6;
-  --warn: #8a5300;
-  --warn-bg: #fdefc8;
-  --warn-solid: #e69b0c;
-  --warn-line: #efd9a7;
-  --warn-surface: #fff8e6;
-  --neutral-solid: #a3acb9;
+  --good: light-dark(#0b6e36, #82e6ae);
+  --good-bg: light-dark(#d9f6e3, #153d30);
+  --good-solid: light-dark(#12a150, #44ce88);
+  --good-line: light-dark(#bce3ca, #29624a);
+  --good-surface: light-dark(#f2fbf5, #142e27);
+  --bad: light-dark(#b3093c, #ff9fb4);
+  --bad-bg: light-dark(#ffe4ea, #4c2332);
+  --bad-solid: light-dark(#e5294f, #ff6386);
+  --bad-line: light-dark(#f3c3ce, #79364a);
+  --bad-surface: light-dark(#fff4f6, #321e29);
+  --warn: light-dark(#8a5300, #ffd184);
+  --warn-bg: light-dark(#fdefc8, #473517);
+  --warn-solid: light-dark(#e69b0c, #f6b648);
+  --warn-line: light-dark(#efd9a7, #785626);
+  --warn-surface: light-dark(#fff8e6, #302719);
+  --neutral-solid: light-dark(#a3acb9, #97a3bc);
 
   /* Configs in one experiment, in the order of the plan. The baseline is always the first. */
-  --config-0: #635bff;
-  --config-1: #ff7a2f;
-  --config-2: #0ea5e9;
-  --config-3: #ec4899;
+  --config-0: light-dark(#635bff, #938cff);
+  --config-1: light-dark(#ff7a2f, #ff965c);
+  --config-2: light-dark(#0ea5e9, #48bdfa);
+  --config-3: light-dark(#ec4899, #ff77b4);
   --config-rest: #a3acb9;
 
   /* Kinds of step in a trace */
-  --model: #93400a;
-  --model-bg: #ffebdb;
-  --tool: #0369a1;
-  --tool-bg: #e0f2fe;
-  --memory: #6d28d9;
-  --memory-bg: #f0ebfe;
+  --model: light-dark(#93400a, #ffc399);
+  --model-bg: light-dark(#ffebdb, #472c21);
+  --tool: light-dark(#0369a1, #85d7ff);
+  --tool-bg: light-dark(#e0f2fe, #17354c);
+  --memory: light-dark(#6d28d9, #ccb4ff);
+  --memory-bg: light-dark(#f0ebfe, #36294f);
 
   /* People */
   --avatar: #0b6e78;
@@ -66,12 +86,12 @@
 
   /* The sidebar */
   --brand: #e93b0c;
-  --side: #17162e;
+  --side: light-dark(#17162e, #101021);
   --side-text: #bdbbd8;
   --side-muted: #8b89ad;
   --side-group: #a9a7c8;
-  --side-hover: #24223f;
-  --side-current: #302d55;
+  --side-hover: light-dark(#24223f, #252442);
+  --side-current: light-dark(#302d55, #343160);
   --side-current-icon: #ff9a62;
 
   --font-mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;

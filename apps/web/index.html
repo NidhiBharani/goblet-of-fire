@@ -4,6 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply an override before the app or its styles load.
+      try {
+        const theme = localStorage.getItem('goblet.theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme;
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+        }
+      } catch {
+        // Private browsing may block storage. The system preference still works.
+      }
+    </script>
     <title>Goblet of Fire</title>
     <style>
       /* Said only when the app has not replaced it by then: a file it starts with was lost on the way. */

@@ -15,6 +15,19 @@ import EmailChoices from './EmailChoices.vue';
 import { account, roles, signup } from './answers';
 import { readSession, useSession } from './session';
 
+const theme = ref(document.documentElement.dataset['theme'] ?? 'system');
+const temporary = ref(false);
+watch(theme, (value) => {
+  document.documentElement.dataset['theme'] = value;
+  try {
+    if (value === 'system') localStorage.removeItem('goblet.theme');
+    else localStorage.setItem('goblet.theme', value);
+    temporary.value = false;
+  } catch {
+    temporary.value = true;
+  }
+});
+
 const session = useSession();
 const role = computed(() =>
   session.value?.roles
@@ -82,6 +95,23 @@ function changePassword() {
   <div v-if="profile" class="columns even">
     <EmailChoices />
     <div class="column">
+      <AppCard title="Appearance">
+        <FormField
+          v-slot="{ field }"
+          label="Theme"
+          :hint="
+            temporary
+              ? 'Browser storage is unavailable. This choice lasts until reload.'
+              : 'Applies to this browser. System follows your device settings.'
+          "
+        >
+          <select v-bind="field" v-model="theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </FormField>
+      </AppCard>
       <AppCard title="Personal details">
         <form class="stack" @submit.prevent="saveName">
           <FormField v-slot="{ field }" label="Name">

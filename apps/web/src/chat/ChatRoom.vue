@@ -477,7 +477,7 @@ function fresh() {
   align-self: flex-end;
   max-width: 80%;
   border-color: var(--accent);
-  color: var(--on-solid);
+  color: var(--on-accent);
   background: var(--accent);
 }
 .answer {

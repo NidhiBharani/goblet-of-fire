@@ -374,3 +374,26 @@ test('expired setup and reset links give different next steps', async ({ page })
   await expect(page.getByRole('alert')).toContainText('new reset link');
   await expect(page.getByRole('alert')).not.toContainText('setup log');
 });
+
+test('theme follows the system until a browser preference is saved', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await signIn(page, 'admin');
+  await account(page).click();
+  const picker = page.getByRole('combobox', { name: 'Theme', exact: true });
+  const background = () =>
+    page.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
+  await expect(picker).toHaveValue('system');
+  const dark = await background();
+  await page.emulateMedia({ colorScheme: 'light' });
+  const light = await background();
+  expect(light).not.toBe(dark);
+  await picker.selectOption('dark');
+  await page.reload();
+  await expect(picker).toHaveValue('dark');
+  expect(await background()).toBe(dark);
+  await picker.selectOption('light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await background()).toBe(light);
+  await picker.selectOption('system');
+  expect(await background()).toBe(dark);
+});

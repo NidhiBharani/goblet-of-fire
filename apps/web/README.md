@@ -4,7 +4,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 
 ## Rules
 
-1. **Colour, font and state come from `src/ui/tokens.css`.** A screen never writes a colour. Flat colour only: no gradient, no shadow, no theme selector.
+1. **Colour, font and state come from `src/ui/tokens.css`.** A screen never writes a colour. Flat colour only: no gradient, no shadow. The theme follows the system by default. Account offers light and dark overrides for this browser.
 2. **A screen owns its data and navigation; a part owns its look.** Parts take values and links and emit actions. They never call the API.
 3. **Scoped CSS in a screen is for the layout of that screen alone.** If it draws a border, a badge, a bar, a chart or a control, there is a part for it, or one is missing.
 4. **Server data is read with `useAnswer` and changed with `useAction`** (`src/api/`), so it stays in the TanStack Query cache. Pinia holds only the session and what is not saved yet.

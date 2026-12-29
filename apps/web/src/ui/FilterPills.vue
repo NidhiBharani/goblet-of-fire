@@ -79,7 +79,7 @@ button:hover {
 }
 
 button[aria-pressed='true'] {
-  color: var(--on-solid);
+  color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
 }
