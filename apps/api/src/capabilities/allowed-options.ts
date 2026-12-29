@@ -105,6 +105,7 @@ export function allowedOptions({ adapter, model, pair }: Match): Options {
     appliedBy: 'gateway',
     maxCharacters: null,
   };
+  if (model) options.timeoutSeconds = { ...options.tokenBudget, max: 2_000_000 };
   return options;
 }
 

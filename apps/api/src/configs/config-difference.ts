@@ -70,6 +70,7 @@ export function findingFor(parts: ConfigPart[]) {
 }
 
 function value(config: Compared, part: ConfigPart) {
+  if (part === 'timeoutSeconds') return config.settings.timeoutSeconds ?? null;
   if (part === 'harness') return config.harness.name;
   if (part === 'harnessVersion') return config.harness.version;
   if (part === 'model') return config.model;

@@ -1,3 +1,4 @@
+import type { Headers } from 'undici';
 import { z } from 'zod';
 import type { CallResult } from './attempts.js';
 import { classifyError, fault, type Failure } from './failure.js';

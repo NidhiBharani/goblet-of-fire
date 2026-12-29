@@ -65,7 +65,11 @@ export async function resolveConfig(
     contentHash: contentHash({
       modelEntryVersionId,
       harnessBuildId,
-      modelSettings,
+      // Explicit inheritance and an older config with no timeout are the same execution.
+      modelSettings: {
+        ...modelSettings,
+        timeoutSeconds: modelSettings.timeoutSeconds ?? undefined,
+      },
       harnessSettings,
     }),
     ...(model.warning && { modelWarning: model.warning }),

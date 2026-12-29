@@ -79,7 +79,7 @@ The upload limit is 10 MiB, including expanded files. Workbooks allow 20,000 row
 
 ## Build and compare configs
 
-1. In **Build** → **Model Configs**, select **New model config**. Choose a model entry version and set temperature, thinking effort and the output limit per call. Save with a name and change note. The pin keeps the recorded limits. If the proxy changes the real model behind an alias, check the warning before comparing results.
+1. In **Build** → **Model Configs**, select **New model config**. Choose a model entry version and set temperature, thinking effort and the output limit per call. Set **Proxy timeout (seconds)** to override the proxy for this model config or leave it empty to inherit. Save with a name and change note. The pin keeps the recorded limits. If the proxy changes the real model behind an alias, check the warning before comparing results.
 2. In **Harness Configs**, choose an installed build, enter instructions and select tools, skills, memory and the step and token budgets for a trial. Create or reuse specific skill and seed memory versions here. New projects start with four harness configs and need their first model config. Use **New version** to upgrade a build. Copies to another project have independent resource histories.
 3. Under **Evaluate** → **Experiments**, create a draft. Choose a published task set version, mark the main tasks and set repetitions. **Save draft**, then **Choose combinations**. Select model and harness versions and optional variations. For example, compare no selected skills, A, B and A+B. The variations stay with this experiment. Sharing a saved setup requires explicitly including its matrix settings.
 4. **Preview matrix** shows incompatible cells, equivalent selections, trial counts and estimated cost. Filter the matrix, select cells, rows or columns and choose a baseline. Each distinct setup runs once per task and repetition. For example, three models × two harnesses × ten tasks × five repetitions produce 300 trials if all six setups are distinct and valid.
@@ -125,6 +125,20 @@ Use Docker and uv. Work entirely in a new folder under [python/harnesses](python
 
    The kit builds images and drives the harness against the canned model. Read the failing test name and release for problems with events, files, settings, limits, cancellation or faults. A complete run writes `kit-results.json` in the folder. Each release needs `passed` equal to a positive `total` and an empty `failures` list. Fix failures and rerun the whole kit for that folder. Include its generated results with the adapter.
 4. Run `docker compose up --build -d`. Check **Harness adapters** for each release and its kit status. Only installed builds with a pass are offered for new configs. Installing again requires a release already present in the folder.
+
+## Proxy request limits
+
+Admins can change **Models → Proxy link → Request limits**. Leave a field empty to use the deployment default. The values apply to new attempts, chat replies and platform requests. Saving a new key requires `SECRETS_KEY`. Editing limits alone keeps environment credentials in the environment.
+
+| Setting | Environment variable | Default |
+|---|---|---|
+| Maximum silence per request | `PROVIDER_SILENCE_SECONDS` | 1,800 seconds (30 minutes) |
+| Concurrent model requests across a gateway | `PROXY_CONCURRENCY` | 4 |
+| Retries for harness requests | `PROVIDER_RETRIES` | 3 |
+| First retry delay | `RETRY_WAIT_SECONDS` | 1 second |
+| Total wait on rate limits | `RATE_LIMIT_WAIT_SECONDS` | 240 seconds |
+
+An experiment or Playground override takes precedence over the model config, then the saved proxy link, then the environment. Use `default` for timeout in the experiment matrix to inherit the proxy directly. The timeout starts when the request leaves the queue. Each streamed chunk restarts it. Trial and TaskStep deadlines can stop work earlier, including time in the queue. Increase the trial limit (10 minutes by default) separately for longer tasks. Harnesses can impose their own deadlines.
 
 ## Add a model
 

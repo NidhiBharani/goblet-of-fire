@@ -375,3 +375,69 @@ test('a configured but unreachable proxy link does not answer', async () => {
     body: { reachable: false },
   });
 });
+
+test('a model timeout replaces the proxy timeout without changing another attempt', async () => {
+  gateway = await TestGateway.start({ PROVIDER_SILENCE_SECONDS: '0.1' });
+  const long = await gateway.issue({ timeout_seconds: 5 });
+  const normal = await gateway.issue();
+  const pending = long.ask('silent');
+  await vi.waitFor(() => {
+    expect(gateway.tries).toHaveLength(1);
+  });
+  expect(await normal.askAndRead('silent')).toMatchObject(providerFault);
+  expect((await long.record()).provider_fault).toBeNull();
+  await long.revoke();
+  await pending;
+  expect(gateway.tries[0]?.body).not.toHaveProperty('timeout_seconds');
+});
+
+test('four active requests share the default limit with platform calls, and revocation releases capacity', async () => {
+  gateway = await TestGateway.start();
+  const attempts = await Promise.all(Array.from({ length: 5 }, () => gateway.issue()));
+  const pending = attempts.map((a) => a.ask('silent'));
+  try {
+    await vi.waitFor(() => {
+      expect(gateway.tries.length).toBeGreaterThanOrEqual(4);
+    });
+    await vi.waitFor(async () => {
+      expect((await Promise.all(attempts.map((a) => a.record()))).map((r) => r.steps)).toEqual([
+        1, 1, 1, 1, 1,
+      ]);
+    });
+    const reply = gateway.control('POST', '/platform-calls', {
+      model: 'test',
+      request: { messages: [{ role: 'user', content: 'Total?' }] },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(gateway.tries).toHaveLength(4);
+    await Promise.all(attempts.map((a) => a.revoke()));
+    expect(await reply).toMatchObject({
+      status: 201,
+      body: { response: correct.body },
+    });
+  } finally {
+    await Promise.all(attempts.map((a) => a.revoke()));
+    await Promise.all(pending);
+  }
+});
+
+test('saved proxy limits replace environment limits, including zero retries', async () => {
+  gateway = await TestGateway.start({ PROXY_CONCURRENCY: '3', PROVIDER_SILENCE_SECONDS: '5' });
+  const link = {
+    address: gateway.cannedAddress,
+    revision: 1,
+    limits: { concurrency: 1, timeoutSeconds: 0.4, retries: 0 },
+  };
+  const long = await gateway.issue({ link });
+  const next = await gateway.issue({ link });
+  const first = long.askAndRead('silent');
+  await vi.waitFor(() => {
+    expect(gateway.tries).toHaveLength(1);
+  });
+  const second = next.askAndRead('unreachable');
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(gateway.tries).toHaveLength(1);
+  expect(await first).toMatchObject(providerFault);
+  expect(await second).toMatchObject(providerFault);
+  expect(gateway.tries).toHaveLength(2);
+});

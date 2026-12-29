@@ -321,6 +321,7 @@ async function describeAttempt(
     id,
     trialId: trial.id,
     image: configVersion.harnessBuild.image,
+    timeoutSeconds: settings.timeoutSeconds ?? null,
     thinkingParam:
       pair?.settings.thinking_effort?.param ??
       family?.settings.thinking_effort?.param ??

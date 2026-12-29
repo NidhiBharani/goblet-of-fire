@@ -8,6 +8,21 @@ test('an admin tests the proxy link and registers a model for a config', async (
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Proxy link').click();
   await expect(page.getByLabel('Proxy key')).toHaveValue('');
+  await expect(page.getByLabel('Concurrent requests')).toHaveAttribute('placeholder', '4');
+  await expect(page.getByLabel('Proxy timeout (seconds)')).toHaveAttribute('placeholder', '1800');
+  await page.getByLabel('Concurrent requests').fill('2');
+  await page.getByLabel('Proxy timeout (seconds)').fill('600');
+  await button('Save link').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button('Proxy link').click();
+  await expect(page.getByLabel('Concurrent requests')).toHaveValue('2');
+  await expect(page.getByLabel('Proxy timeout (seconds)')).toHaveValue('600');
+  await page.getByLabel('Concurrent requests').clear();
+  await page.getByLabel('Proxy timeout (seconds)').clear();
+  await button('Save link').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button('Proxy link').click();
+  await expect(page.getByLabel('Concurrent requests')).toHaveValue('');
   await button('Test link').click();
   await expect(page.getByRole('dialog')).toContainText('Connected to the proxy link.');
   for (const [result, message] of [

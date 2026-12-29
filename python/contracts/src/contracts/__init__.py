@@ -1479,6 +1479,7 @@ class JudgeRequest(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
+    timeout_seconds: Annotated[int, Field(ge=1, le=2100000)] = 3605
     scope: Literal["step", "task"] = "step"
     trajectory: Annotated[list[JudgeTurn], Field(validate_default=True)] = []
     question: Annotated[str, Field(min_length=1)]

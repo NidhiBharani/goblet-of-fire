@@ -1,3 +1,4 @@
+import { ProxyQueue } from './proxy-queue.js';
 import { once } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -13,10 +14,10 @@ import {
 } from './chat-error.js';
 import type { Failure } from './failure.js';
 import { applySettings } from './issued-settings.js';
-import { ProxyLink, type ChatCall } from './proxy-link.js';
+import { ProxyLink, whenClosed, type ChatCall } from './proxy-link.js';
 import { RateLimits } from './rate-limits.js';
 import type { Finished } from './reply.js';
-import { upstreamFor, SETTINGS, type Settings } from './settings.js';
+import { requestLimits, upstreamFor, SETTINGS, type Settings } from './settings.js';
 
 /** The part of a chat request the gateway reads. The rest goes on as it is. */
 export const chatRequest = z.looseObject({
@@ -39,6 +40,7 @@ export class ModelCalls {
   private readonly logger = new Logger(ModelCalls.name);
 
   constructor(
+    @Inject(ProxyQueue) private readonly queue: ProxyQueue,
     @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(RateLimits) private readonly rateLimits: RateLimits,
   ) {}
@@ -67,10 +69,13 @@ export class ModelCalls {
       wantsUsage: request.stream_options?.include_usage ?? false,
       signal,
     };
+    const limits = requestLimits(this.settings, attempt.terms.link, attempt.terms.timeout_seconds);
+    this.queue.configure(limits.concurrency, limits.revision);
     let outcome: Outcome;
     try {
       outcome = await this.tryUntilDone(
-        new ProxyLink(upstream, this.settings.providerSilenceMs),
+        new ProxyLink(this.queue, upstream, limits.silenceMs),
+        limits,
         chatCall,
         call,
         response,
@@ -93,50 +98,53 @@ export class ModelCalls {
   /** Tries until there is a reply or no more use in trying. Streamed parts go straight on. */
   private async tryUntilDone(
     proxyLink: ProxyLink,
+    limits: ReturnType<typeof requestLimits>,
     chatCall: ChatCall,
     call: OpenCall,
     response: ServerResponse,
   ): Promise<Outcome> {
-    const { providerRetries, rateLimitWaitMs } = this.settings;
+    const { retries, rateLimitWaitMs, retryWaitMs } = limits;
+    const backoff = (earlier: number) => Math.min(retryWaitMs * 2 ** earlier, LONGEST_BACKOFF_MS);
     let faults = 0;
     let rateLimits = 0;
     for (;;) {
       const reply = proxyLink.try(chatCall);
-      let part = await reply.next();
-      if (!part.done) {
-        response.writeHead(200, {
-          'content-type': 'text/event-stream',
-          'cache-control': 'no-cache',
-        });
-      }
-      while (!part.done) {
-        if (!response.write(part.value)) await once(response, 'drain', { signal: chatCall.signal });
-        part = await reply.next();
-      }
-
-      const outcome = part.value;
-      // The caller has part of this reply, so another try could not be joined to it.
-      const canRetry = !response.headersSent;
-      if (outcome.kind === 'rate_limited') {
-        const wait = Math.max(outcome.retryAfterMs, this.backoff(rateLimits));
-        if (!canRetry || call.rateLimitWaitMs + wait > rateLimitWaitMs) {
-          return { kind: 'fault', reason: 'its rate limit did not clear', worthRetrying: false };
+      try {
+        let part = await reply.next();
+        if (!part.done) {
+          response.writeHead(200, {
+            'content-type': 'text/event-stream',
+            'cache-control': 'no-cache',
+          });
         }
-        rateLimits += 1;
-        this.rateLimits.waits(call.settings.model, wait);
-        await call.waitOnRateLimit(wait, chatCall.signal);
-      } else if (outcome.kind === 'fault' && outcome.worthRetrying && canRetry) {
-        if (faults === providerRetries) return outcome;
-        await call.waitToRetry(this.backoff(faults), chatCall.signal);
-        faults += 1;
-      } else {
-        return outcome;
+        while (!part.done) {
+          if (!response.write(part.value))
+            await once(response, 'drain', { signal: chatCall.signal });
+          part = await reply.next();
+        }
+
+        const outcome = part.value;
+        // The caller has part of this reply, so another try could not be joined to it.
+        const canRetry = !response.headersSent;
+        if (outcome.kind === 'rate_limited') {
+          const wait = Math.max(outcome.retryAfterMs, backoff(rateLimits));
+          if (!canRetry || call.rateLimitWaitMs + wait > rateLimitWaitMs) {
+            return { kind: 'fault', reason: 'its rate limit did not clear', worthRetrying: false };
+          }
+          rateLimits += 1;
+          this.rateLimits.waits(call.settings.model, wait);
+          await call.waitOnRateLimit(wait, chatCall.signal);
+        } else if (outcome.kind === 'fault' && outcome.worthRetrying && canRetry) {
+          if (faults === retries) return outcome;
+          await call.waitToRetry(backoff(faults), chatCall.signal);
+          faults += 1;
+        } else {
+          return outcome;
+        }
+      } finally {
+        await reply.return({ kind: 'fault', reason: 'caller disconnected', worthRetrying: false });
       }
     }
-  }
-
-  private backoff(earlierRetries: number): number {
-    return Math.min(this.settings.retryWaitMs * 2 ** earlierRetries, LONGEST_BACKOFF_MS);
   }
 }
 
@@ -178,13 +186,4 @@ function finish(response: ServerResponse, outcome: Outcome): void {
   const [status, body] =
     outcome.kind === 'finished' ? [200, outcome.rest] : [outcome.status, outcome.body];
   response.writeHead(status, { 'content-type': 'application/json' }).end(body);
-}
-
-/** Aborts when the connection closes before the answer is complete. */
-function whenClosed(response: ServerResponse): AbortSignal {
-  const controller = new AbortController();
-  response.once('close', () => {
-    if (!response.writableFinished) controller.abort();
-  });
-  return controller.signal;
 }

@@ -19,6 +19,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import {
   limit,
   proxyChange,
+  proxyLimits,
   testResult,
   type ProxyAnswer,
   type ProxyTestAnswer,
@@ -58,10 +59,24 @@ export async function controlLink(
     change.key ??
     (address !== current
       ? undefined
-      : saved
+      : saved?.encryptedKey
         ? unseal(saved.encryptedKey, settings.secretsKey, 'proxy:' + address)
         : settings.proxyKey);
-  return { address, key };
+  return {
+    address,
+    key,
+    limits: change.limits ?? proxyLimits.partial().parse(saved?.limits ?? {}),
+    revision: saved?.savedAt.getTime() ?? 0,
+  };
+}
+
+/** Allow a queued platform call time to reach the proxy, plus its own response window. */
+export function platformTimeoutSeconds(
+  settings: Settings,
+  link: Awaited<ReturnType<typeof controlLink>>,
+) {
+  const seconds = link?.limits.timeoutSeconds ?? settings.proxyDefaults.timeoutSeconds;
+  return Math.min(2_100_000, Math.ceil(seconds * 2) + 5);
 }
 
 export async function discover(
@@ -95,19 +110,14 @@ export class ProxyLinkController {
   @Needs('proxy.configure')
   async read(): Promise<ProxyAnswer> {
     const saved = await this.database.proxyLink.findUnique({ where: { id: 1 } });
-    return saved
-      ? {
-          address: saved.address,
-          keySet: true,
-          source: 'saved',
-          savedAt: saved.savedAt.toISOString(),
-        }
-      : {
-          address: this.settings.proxyAddress ?? null,
-          keySet: !!this.settings.proxyKey,
-          source: 'env',
-          savedAt: null,
-        };
+    return {
+      defaults: this.settings.proxyDefaults,
+      limits: proxyLimits.partial().parse(saved?.limits ?? {}),
+      address: saved?.address ?? this.settings.proxyAddress ?? null,
+      keySet: !!(saved?.encryptedKey ?? this.settings.proxyKey),
+      source: saved?.address ? 'saved' : 'env',
+      savedAt: saved?.savedAt.toISOString() ?? null,
+    };
   }
 
   @Put()
@@ -116,13 +126,19 @@ export class ProxyLinkController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: proxyChange }) change: z.infer<typeof proxyChange>,
   ) {
-    const link = await controlLink(this.database, this.settings, change);
-    if (!link?.key) throw new BadRequestException('Give the key for this proxy address.');
+    if (!change.key) {
+      const current = await this.read();
+      if (current.address !== change.address || (!current.keySet && !change.limits))
+        throw new BadRequestException('Give the key for this proxy address.');
+    }
     if (!change.confirmed && (await this.database.trial.count({ where: { state: 'running' } })))
       throw new ConflictException('Trials are running. Confirm the proxy link change.');
     const data = {
-      address: link.address,
-      encryptedKey: seal(link.key, this.settings.secretsKey, 'proxy:' + link.address),
+      ...(change.limits && { limits: change.limits }),
+      ...(change.key && {
+        address: change.address,
+        encryptedKey: seal(change.key, this.settings.secretsKey, 'proxy:' + change.address),
+      }),
     };
     await this.database.$transaction(async (tx) => {
       await tx.proxyLink.upsert({ where: { id: 1 }, create: data, update: data });

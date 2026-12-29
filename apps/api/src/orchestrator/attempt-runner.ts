@@ -45,6 +45,7 @@ export interface AttemptToRun {
   spec: CommonSpec;
   steps: { input: TaskStepInput; stopOnFailure: boolean; seconds: number | null }[];
   thinkingParam: string;
+  timeoutSeconds: number | null;
 }
 
 type StepDecision = (output: TrialOutput) => Promise<boolean>;
@@ -120,6 +121,7 @@ export class AttemptRunner {
     limits,
     spec,
     thinkingParam,
+    timeoutSeconds,
   }: AttemptToRun): Promise<void> {
     const egress = goesOut(reach);
     // An orchestrator that stopped half way through this may have left some of it.
@@ -130,6 +132,7 @@ export class AttemptRunner {
     const trialToken = await this.gateway.issue({
       attempt: id,
       thinking_param: thinkingParam,
+      timeout_seconds: timeoutSeconds,
       network,
       settings,
       step_budget,

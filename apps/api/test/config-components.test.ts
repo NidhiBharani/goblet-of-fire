@@ -488,3 +488,31 @@ test('version 3 can start at version 1 only within the same config and with vers
     expect((await admin.call('POST', versions, fork)).status).toBe(409);
   }
 });
+
+test('a saved timeout follows the model and an experiment can restore the proxy default', async () => {
+  const { modelEntryVersionId, harnessBuildId } = await parts();
+  const path = sample + '/model-configs';
+  const input = { name: 'Long replies', modelEntryVersionId, reason };
+  for (const timeoutSeconds of [0, -1, 1.2, 2_000_001]) {
+    expect(
+      (await admin.call('POST', path, { ...input, settings: { timeoutSeconds } })).status,
+    ).toBe(400);
+  }
+  const model = saved.parse(await make(path, { ...input, settings: { timeoutSeconds: 3600 } }));
+  const harness = saved.parse(
+    await make(sample + '/harness-configs', {
+      name: 'Patient',
+      harnessBuildId,
+      reason,
+      settings: {},
+    }),
+  );
+  const pair = { modelConfigVersionId: model.versionId, harnessConfigVersionId: harness.versionId };
+  const resolve = (overrides = {}) => make(sample + '/resolve-config', { ...pair, overrides });
+  expect(await resolve()).toMatchObject({ settings: { timeoutSeconds: 3600 } });
+  expect(await resolve({ timeoutSeconds: 60 })).toMatchObject({ settings: { timeoutSeconds: 60 } });
+  expect(await resolve({ timeoutSeconds: null })).toMatchObject({
+    settings: { timeoutSeconds: null },
+  });
+  expect(await resolve()).toMatchObject({ settings: { timeoutSeconds: 3600 } });
+});
