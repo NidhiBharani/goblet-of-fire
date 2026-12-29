@@ -150,6 +150,7 @@ export const [isJudgeAgreementResult, parseJudgeAgreementResult] = definition('J
 export const [isRunTask, parseRunTask] = definition('RunTask');
 export const [isRunFiguresRequest, parseRunFiguresRequest] = definition('RunFiguresRequest');
 export const [isRunMeasures, parseRunMeasures] = definition('RunMeasures');
+export const [isRunReliability, parseRunReliability] = definition('RunReliability');
 export const [isRunFiguresResult, parseRunFiguresResult] = definition('RunFiguresResult');
 export const [isTaskStepInput, parseTaskStepInput] = definition('TaskStepInput');
 export const [isStepDecision, parseStepDecision] = definition('StepDecision');

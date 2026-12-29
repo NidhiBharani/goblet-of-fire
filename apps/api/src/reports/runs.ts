@@ -186,6 +186,7 @@ export async function listRuns(
   );
   const tasksById = new Map(versions.map((v) => [v.taskId, v.task]));
   const trials = new Map<string, ComparedTrial>();
+  const gradedFirstTry = new Set<string>();
   const prepared = [];
   const loaded = new Set<string>();
   for (const r of rows) {
@@ -200,7 +201,10 @@ export async function listRuns(
     const results = scoring?.recorded ?? e.results;
     const ended = endedStates.includes(e.state);
     if (ended && !loaded.has(e.id)) {
-      await readTrials(db, e.id, number, scoring?.cutoff ?? true, undefined, trials);
+      await readTrials(db, e.id, number, scoring?.cutoff ?? true, undefined, {
+        byId: trials,
+        gradedFirstTry,
+      });
       loaded.add(e.id);
     }
     const pair =
@@ -402,9 +406,18 @@ export async function listRuns(
     revised,
     outcome,
   } of prepared) {
+    // Reliability includes tasks lost to a fault on either side of the comparison.
+    const clean = new Map<string, boolean>();
+    if (e.state === 'completed') {
+      for (const trial of r.trials) {
+        const key = trial.taskVersionId;
+        clean.set(key, (clean.get(key) ?? true) && gradedFirstTry.has(trial.id));
+      }
+    }
     const result =
-      ended && sharedTasks.length
+      ended && (sharedTasks.length || clean.size)
         ? await figures(url, {
+            clean_tasks: [...clean.values()],
             level: plan.analysis.confidenceLevel / 100,
             seed: e.seed ?? 0,
             awaiting_diagnosis:
@@ -432,6 +445,9 @@ export async function listRuns(
       endedAt: e.runEvents[0]?.at.toISOString() ?? null,
       verdict,
       ...measures(result?.overall),
+      reliability: result?.reliability ?? null,
+      totalTrials: r.trials.length,
+      scoredTrials: result?.overall.figures.trials ?? 0,
       byAgent: !plan.agentIds
         ? []
         : (result?.by_agent

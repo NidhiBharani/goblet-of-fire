@@ -930,7 +930,7 @@ class ChangesFromBaseline(Contract):
 
 class PassRateInterval(Contract):
     """
-    The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
+    A bounded rate interval. Reliability uses Wilson limits. A config's pass rate uses resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
     """
 
     model_config = ConfigDict(
@@ -1603,6 +1603,10 @@ class RunFiguresRequest(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
+    clean_tasks: list[bool] = []
+    """
+    One flag per task in the run, including those excluded from scoring. True when every trial reached a grade on its first attempt.
+    """
     tasks: list[RunTask]
     level: Annotated[float, Field(gt=0.0, lt=1.0)]
     """
@@ -1616,6 +1620,20 @@ class RunFiguresRequest(Contract):
     """
     What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.
     """
+
+
+class RunReliability(Contract):
+    """
+    Share of tasks completed cleanly, with a Wilson score interval over tasks.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    clean: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=1)]
+    value: Annotated[float, Field(ge=0.0, le=1.0)]
+    interval: PassRateInterval
 
 
 class TaskStepInput(Contract):
@@ -2397,6 +2415,7 @@ class RunFiguresResult(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
+    reliability: RunReliability | None = None
     overall: RunMeasures
     by_agent: list[RunMeasures]
     by_task: list[RunMeasures]

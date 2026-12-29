@@ -192,7 +192,7 @@ export async function download(
   const cost = await trialCosts(db, id);
   const compared = new Map<string, ComparedTrial>();
   const effective = new Map<string, TrialResult>();
-  await readTrials(db, id, scoreVersion, cutoff, undefined, compared, effective);
+  await readTrials(db, id, scoreVersion, cutoff, undefined, { byId: compared, effective });
   const trials = rows.map(({ scores, attempts, profileVersion, ...t }) => {
     const figures = compared.get(t.id);
     const excluded = !included.has(t.taskVersionId);

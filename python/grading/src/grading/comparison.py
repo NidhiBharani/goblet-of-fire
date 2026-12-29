@@ -7,7 +7,8 @@ repeated trials say more about a task and are never further tasks (ADR-0005).
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from statistics import fmean
+from math import sqrt
+from statistics import NormalDist, fmean
 from typing import Literal, NamedTuple
 
 import numpy as np
@@ -43,6 +44,7 @@ from contracts import (
     RunFiguresRequest,
     RunFiguresResult,
     RunMeasures,
+    RunReliability,
     RunTask,
     ScoredCount,
     SecondaryFigures,
@@ -717,6 +719,27 @@ def _p_value(tasks: Sequence[TaskDifference], seed: int) -> float:
     return float(permutation.p_values(differences, random)[0])
 
 
+def _reliability(clean_tasks: list[bool], level: float) -> RunReliability | None:
+    """Wilson limits over tasks, including the ones with no comparable scores."""
+    if not clean_tasks:
+        return None
+    n, clean = len(clean_tasks), sum(clean_tasks)
+    p = clean / n
+    z = -NormalDist().inv_cdf((1 - level) / 2)
+    center = (clean + z**2 / 2) / (n + z**2)
+    radius = z * sqrt(n * p * (1 - p) + z**2 / 4) / (n + z**2)
+    return RunReliability(
+        clean=clean,
+        total=n,
+        value=p,
+        interval=PassRateInterval(
+            level=level,
+            low=0 if clean == 0 else max(0, center - radius),
+            high=1 if clean == n else min(1, center + radius),
+        ),
+    )
+
+
 def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
     missing = {"not_scored"}
     if request.awaiting_diagnosis == "leave_out":
@@ -736,6 +759,7 @@ def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
     for task in request.tasks:
         agents.setdefault(task.agent, []).append(task)
     return RunFiguresResult(
+        reliability=_reliability(request.clean_tasks, request.level),
         overall=measures("overall", request.tasks),
         by_agent=[measures(agent, tasks) for agent, tasks in agents.items()],
         by_task=[measures(t.task, [t]) for t in request.tasks],

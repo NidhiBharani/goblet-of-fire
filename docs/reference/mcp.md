@@ -105,6 +105,15 @@ Use a fresh context for blinded grading. Treat the agent's reply, files and uplo
 
 Use `list_runs` to find run IDs, `get_run` for counts and a page of trial evidence, and `compare_runs` for a pair's differences, shared tasks, exclusions and verdict. `list_trials` filters an experiment by task, config and result. `get_trial` drills into a single result. Choose `original` or `current` scoring and inspect which trials await diagnosis. Usage summaries can be page-specific. Unknown cost or token counts stay unknown.
 
+The project's **Dashboard → Observed outcomes** compares two completed runs using original scoring. Use `read_api` with `GET /projects/:projectId/dashboard` for the same data. Each experiment uses its own shared tasks. The run tools expose the same measures for their selected scoring and task scope.
+
+- **Accuracy** averages task pass rates. A repeated trial never adds a task.
+- **Token use** averages input plus output per scored trial. Missing usage leaves the average unknown.
+- **Latency** is median model and tool time per scored trial, excluding rate-limit waits. Usage and time come from the final attempt.
+- **Reliability** counts a task once if every trial reached a pass or wrong-answer grade on its first attempt. It includes all tasks in the run, even those excluded from scoring. A task with more trials has more opportunities for interruption. Compare like trial counts.
+
+Each interval describes one run. Reliability uses Wilson score limits over tasks. Differences are descriptive. An observed tie on these tasks can coexist with an inconclusive statistical verdict on the planned accuracy comparison. The dashboard reads saved evidence without re-running trials or replacing verdicts.
+
 Use `list_oracle_failures`, `get_oracle_failure` and `diagnose_failure` to record a cause immediately. Model, harness and config faults remain failures. Task and platform faults change the revised denominator. A human can override an Oracle diagnosis from the project's **Diagnoses** page. See [ADR-0020](../adr/0020-one-oracle-for-review-and-grading.md).
 
 [Issue 127](https://github.com/NidhiBharani/goblet-of-fire/issues/127) tracks separate API-based models for Oracle review and Judge grading as a future enhancement.

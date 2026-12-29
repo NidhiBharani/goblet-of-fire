@@ -26,6 +26,7 @@ import IntervalPlot from '../ui/charts/IntervalPlot.vue';
 import { counted, madeOfVersion } from '../ui/words';
 import RateGrid from './RateGrid.vue';
 import ConfigName from '../ui/ConfigName.vue';
+import ObservedOutcomes from './ObservedOutcomes.vue';
 import RunBars from './RunBars.vue';
 
 const props = defineProps<{ projectId: string }>();
@@ -227,13 +228,14 @@ const trialsOf = (config: string, agent: string | undefined) => ({
       >
     </EmptyState>
     <FigureStrip :figures />
+    <ObservedOutcomes :key="projectId" :runs="shown.runs" :project-id />
     <AppCard v-if="shown.runs.length" title="Pass rate by run">
       <template #aside
         >Original scoring
         <RouterLink
           class="link"
           :to="{ path: root + '/runs', query: { ...query, scoring: 'original' } }"
-          >Compare runs</RouterLink
+          >All runs</RouterLink
         ></template
       >
       <div class="toolbar" role="group" aria-label="Run colours">

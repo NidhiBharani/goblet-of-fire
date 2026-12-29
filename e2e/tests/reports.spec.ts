@@ -240,6 +240,19 @@ test('a Decision maker records and revises a decision and reads the earlier evid
     'Pending actions',
   ])
     await expect(region(page, title)).toBeVisible();
+  const observations = region(page, 'Observed outcomes');
+  await expect(observations.getByLabel('Experiment', { exact: true })).toContainText(name);
+  await expect(observations.getByRole('row', { name: /Accuracy/ })).toContainText('+100 points');
+  await expect(observations.getByRole('row', { name: /Token use/ })).toContainText('per trial');
+  await expect(observations.getByRole('row', { name: /Latency/ })).toContainText('Median');
+  await expect(observations.getByRole('row', { name: /Reliability/ })).toContainText('10 of 10');
+  await expect(observations.getByRole('row', { name: /Reliability/ })).toContainText(
+    'Observed tie',
+  );
+  await expect(observations.getByRole('link', { name: 'Compare runs' })).toHaveAttribute(
+    'href',
+    /scoring=original/,
+  );
   await expect(region(page, 'Pass rate by run')).toContainText(name);
   await expect(region(page, 'Pass rate by config')).toContainText(
     new RegExp('House model v1 / House harness v1\\s*' + build + ' × \\S+ × memory on'),

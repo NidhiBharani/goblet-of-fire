@@ -2122,7 +2122,7 @@
       }
     },
     "PassRateInterval": {
-      "description": "The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.",
+      "description": "A bounded rate interval. Reliability uses Wilson limits. A config's pass rate uses resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.",
       "type": "object",
       "additionalProperties": false,
       "required": ["level", "low", "high"],
@@ -3584,6 +3584,12 @@
       "additionalProperties": false,
       "required": ["tasks", "level", "seed", "awaiting_diagnosis"],
       "properties": {
+        "clean_tasks": {
+          "default": [],
+          "description": "One flag per task in the run, including those excluded from scoring. True when every trial reached a grade on its first attempt.",
+          "type": "array",
+          "items": { "type": "boolean" }
+        },
         "tasks": {
           "type": "array",
           "items": {
@@ -3625,11 +3631,27 @@
         }
       }
     },
+    "RunReliability": {
+      "description": "Share of tasks completed cleanly, with a Wilson score interval over tasks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clean", "total", "value", "interval"],
+      "properties": {
+        "clean": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 1 },
+        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+        "interval": { "$ref": "#/$defs/PassRateInterval" }
+      }
+    },
     "RunFiguresResult": {
       "type": "object",
       "additionalProperties": false,
       "required": ["overall", "by_agent", "by_task"],
       "properties": {
+        "reliability": {
+          "default": null,
+          "anyOf": [{ "$ref": "#/$defs/RunReliability" }, { "type": "null" }]
+        },
         "overall": {
           "$ref": "#/$defs/RunMeasures"
         },

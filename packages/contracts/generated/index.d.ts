@@ -89,6 +89,10 @@ export type StoppingRule =
   TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned | SharedMemory;
 
 export interface RunFiguresRequest {
+  /**
+   * One flag per task in the run, including those excluded from scoring. True when every trial reached a grade on its first attempt.
+   */
+  clean_tasks?: boolean[];
   tasks: RunTask[];
   /**
    * The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
@@ -130,9 +134,36 @@ export interface ComparedTrial {
   tokens: number | null;
 }
 export interface RunFiguresResult {
+  reliability?: RunReliability | null;
   overall: RunMeasures;
   by_agent: RunMeasures[];
   by_task: RunMeasures[];
+}
+/**
+ * Share of tasks completed cleanly, with a Wilson score interval over tasks.
+ */
+export interface RunReliability {
+  clean: number;
+  total: number;
+  value: number;
+  interval: PassRateInterval;
+}
+/**
+ * A bounded rate interval. Reliability uses Wilson limits. A config's pass rate uses resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
+ */
+export interface PassRateInterval {
+  /**
+   * The confidence level asked for. No correction applies, because this pass rate decides nothing.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit.
+   */
+  high: number;
 }
 export interface RunMeasures {
   id: string;
@@ -149,23 +180,6 @@ export interface KnownPassRate {
    */
   value: number;
   interval: PassRateInterval;
-}
-/**
- * The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
- */
-export interface PassRateInterval {
-  /**
-   * The confidence level asked for. No correction applies, because this pass rate decides nothing.
-   */
-  level: number;
-  /**
-   * The lower limit.
-   */
-  low: number;
-  /**
-   * The upper limit.
-   */
-  high: number;
 }
 /**
  * A pass rate that cannot be given. It is not zero.
@@ -2243,6 +2257,9 @@ export declare function parseRunFiguresRequest(value: unknown): RunFiguresReques
 export declare function isRunMeasures(value: unknown): value is RunMeasures;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseRunMeasures(value: unknown): RunMeasures;
+export declare function isRunReliability(value: unknown): value is RunReliability;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseRunReliability(value: unknown): RunReliability;
 export declare function isRunFiguresResult(value: unknown): value is RunFiguresResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseRunFiguresResult(value: unknown): RunFiguresResult;

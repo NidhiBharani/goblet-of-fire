@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { configSummarySchema } from '../configs/config.schema.js';
 import { experimentTrialsSchema } from '../experiments/experiment.schema.js';
-import { dashboardSchema } from '../reports/dashboard.schema.js';
+import { dashboardSchema, runEvidence } from '../reports/dashboard.schema.js';
 import { filters } from '../reports/runs.schema.js';
 import { filtersSchema, diagnosisSchema } from '../trials/failures.schema.js';
 import { evidenceText } from '../trials/oracle-failures.js';
@@ -59,9 +59,8 @@ const run = z.object({
   scoreVersion: z.int().positive(),
   endedAt: z.string().nullable(),
   passRate: figure,
-  tokensPerTrial: figure,
+  ...runEvidence.shape,
   costPerTrial: figure,
-  medianTime: figure,
   verdict,
   revised: z.object({ verdict }).nullish(),
 });

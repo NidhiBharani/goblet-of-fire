@@ -1,3 +1,4 @@
+import { runEvidence } from '@goblet/api/dashboard';
 import { configVersionSchema } from '@goblet/api/config';
 import { experimentStateSchema } from '@goblet/api/experiment';
 import { modelVersionSchema } from '@goblet/api/models';
@@ -56,6 +57,7 @@ const task = z.object({
   main: z.boolean(),
 });
 const row = measures.extend({
+  ...runEvidence.shape,
   demo: z.boolean().optional(),
   id,
   number: z.number(),

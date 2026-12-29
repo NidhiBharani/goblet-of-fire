@@ -293,3 +293,26 @@ def test_run_figures_over_shared_tasks() -> None:
     assert data["by_agent"][0]["pass_rate"] == data["overall"]["pass_rate"]
     assert [t["pass_rate"]["value"] for t in data["by_task"]] == [1, 0]
     assert data["overall"]["figures"]["cost_per_trial_usd"]["state"] == "missing"
+
+
+def test_reliability_includes_tasks_without_a_shared_score() -> None:
+    response = TestClient(app).post(
+        "/run-figures",
+        json={
+            "tasks": [],
+            "clean_tasks": [True, False, True, True],
+            "seed": 32,
+            "level": 0.95,
+            "awaiting_diagnosis": "leave_out",
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["overall"]["pass_rate"]["state"] == "missing"
+    reliability = result["reliability"]
+    assert reliability["clean"] == 3
+    assert reliability["total"] == 4
+    assert reliability["value"] == 0.75
+    # Wilson score limits for three successes in four independent tasks.
+    assert reliability["interval"]["low"] == pytest.approx(0.300642, abs=1e-6)
+    assert reliability["interval"]["high"] == pytest.approx(0.954413, abs=1e-6)

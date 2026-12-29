@@ -32,6 +32,9 @@ const run = {
   costPerTrial: null,
   tokensPerTrial: null,
   medianTime: null,
+  totalTrials: 3,
+  scoredTrials: 1,
+  reliability: { clean: 0, total: 1, value: 0, interval: { level: 0.95, low: 0, high: 0.79345 } },
   passRate: { value: 0, interval: { level: 0.95, low: 0, high: 1 } },
   leftOutTasks: [],
   taskVersions: [{ answer: 'PRIVATE' }],
@@ -170,7 +173,13 @@ test('a run counts each result once, distinguishes page usage and reads only the
   });
   expect(await invoke('get_run', { runId, limit: 2, awaitingDiagnosis: 'left-out' })).toMatchObject(
     {
-      run: { passRate: { value: 0 }, tokensPerTrial: null },
+      run: {
+        passRate: { value: 0 },
+        tokensPerTrial: null,
+        reliability: run.reliability,
+        scoredTrials: 1,
+        totalTrials: 3,
+      },
       counts: { total: 3, scored: 1, passed: 0, failed: 1, notScored: 2, awaitingDiagnosis: 1 },
       evidence: {
         total: 3,

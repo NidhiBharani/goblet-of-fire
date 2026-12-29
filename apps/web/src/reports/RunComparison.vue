@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { z } from 'zod';
+import RunOutcomes from './RunOutcomes.vue';
 import PlanFromRuns from './PlanFromRuns.vue';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
@@ -50,6 +51,11 @@ const rates = computed(() => {
     >
     <p v-if="rates">{{ rates }}</p>
     <p v-else-if="pair.leftOutTasks.length">No pass rate is available on shared tasks.</p>
+    <RunOutcomes
+      v-if="pair.a.reliability && pair.b.reliability"
+      :reference="pair.a"
+      :compared="pair.b"
+    />
     <p v-if="pair.planned">
       A planned comparison. The verdict and its evidence are in the
       <RouterLink

@@ -361,6 +361,20 @@ const scored = computed(() => {
           :left-out="leftOut"
           ><ComparisonAxis v-if="axis" :comparison="axis"
         /></VerdictCard>
+        <RouterLink
+          v-if="experiment.state === 'completed' && !experiment.demo"
+          class="link"
+          :to="{
+            path: '/projects/' + projectId + '/dashboard',
+            query: {
+              ...query,
+              outcomes: experimentId,
+              reference: outcome.reference,
+              config: outcome.config,
+            },
+          }"
+          >Compare original outcomes on the dashboard</RouterLink
+        >
         <PlanFollowUp
           v-if="
             observed &&

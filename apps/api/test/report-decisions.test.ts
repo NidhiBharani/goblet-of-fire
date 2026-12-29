@@ -63,6 +63,11 @@ test('the dashboard follows decisions, the budget and the archived experiment', 
   );
   expect(view.runs[0]).toMatchObject({
     role: 'baseline',
+    tokensPerTrial: { interval: { level: 0.95 } },
+    medianTime: { interval: { level: 0.95 } },
+    reliability: { clean: 1, total: 1, value: 1, interval: { high: 1 } },
+    scoredTrials: 1,
+    totalTrials: 1,
     verdict: 'no_verdict',
     openAt: address.slice(4) + '/results',
     whatWasTried: plan.hypothesis,

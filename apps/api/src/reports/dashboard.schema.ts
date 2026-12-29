@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { configVersionSchema } from '../configs/config.schema.js';
-import { isInterval, type Interval } from '@goblet/contracts';
+import {
+  isInterval,
+  isRunReliability,
+  type Interval,
+  type RunReliability,
+} from '@goblet/contracts';
 export { runQuery as dashboardQuery } from '../trail/trail.schema.js';
 
 const figure = z.object({ value: z.number().nullable(), period: z.string() });
@@ -24,6 +29,14 @@ const rate = z
     interval: z.object({ level: z.number(), low: z.number(), high: z.number().nullable() }),
   })
   .nullable();
+export const runEvidence = z.object({
+  // Older demo recordings predate the per-run breakdown.
+  tokensPerTrial: rate.default(null),
+  medianTime: rate.default(null),
+  reliability: z.custom<RunReliability>(isRunReliability).nullable().default(null),
+  totalTrials: z.int().nonnegative().optional(),
+  scoredTrials: z.int().nonnegative().optional(),
+});
 const run = z.object({
   id: z.guid(),
   number: z.number(),
@@ -35,6 +48,7 @@ const run = z.object({
   verdict,
   passRate: rate,
   costPerTrial: rate,
+  ...runEvidence.shape,
   openAt: z.string(),
   whatWasTried: z.string(),
 });

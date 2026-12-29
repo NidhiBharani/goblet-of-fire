@@ -1,3 +1,4 @@
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { channelPair } from './channel-pair.js';
 import { scriptHarness } from './platform.js';
 import { modelSchema } from '../src/models/models.schema.js';
@@ -39,6 +40,12 @@ test('without the grading service an experiment still completes, and gets its ve
 
   await platform.compose('start', 'grading');
   const { countedAsFailures } = await waitForResults(address);
+  const dashboard = dashboardSchema.parse(
+    (await platform.admin.call('GET', '/api/projects/' + platform.project + '/dashboard')).body,
+  );
+  const runs = dashboard.runs.filter((r) => address.endsWith(r.experiment.id));
+  expect(runs).toHaveLength(2);
+  for (const run of runs) expect(run.reliability).toMatchObject({ clean: 0, total: 2, value: 0 });
   expect(nth(countedAsFailures.comparisons, 0)).toMatchObject({
     verdict: 'no_verdict',
     stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],

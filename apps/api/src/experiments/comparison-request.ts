@@ -114,8 +114,15 @@ export async function readTrials(
   number: number,
   recorded: boolean | Date,
   pair?: ExploratoryPair,
-  byId?: Map<string, ComparedTrial>,
-  effective?: Map<string, TrialResult>,
+  {
+    byId,
+    effective,
+    gradedFirstTry,
+  }: {
+    byId?: Map<string, ComparedTrial>;
+    effective?: Map<string, TrialResult>;
+    gradedFirstTry?: Set<string>;
+  } = {},
 ): Promise<Map<string, ComparedTrial[]>> {
   const where = {
     run: { experimentId },
@@ -135,7 +142,7 @@ export async function readTrials(
   });
   const attempts = await database.attempt.findMany({
     where: ofExperiment,
-    select: { id: true, trialId: true, ending: true },
+    select: { id: true, trialId: true, ending: true, number: true },
     orderBy: { number: 'asc' },
   });
   // The last attempt of a trial replaces the ones before it.
@@ -151,6 +158,9 @@ export async function readTrials(
     if (cancelled(trial.state)) continue;
     const last = lastOf.get(trial.id);
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
+    // Use the original execution even if a later diagnosis changes the score.
+    if (last.number === 1 && (last.ending === 'passed' || last.ending === 'failed_wrong_result'))
+      gradedFirstTry?.add(trial.id);
     const key = keyOf(trial);
     const result = effectiveResult(last.ending, trial.scores[0], trial.diagnoses[0]) ?? last.ending;
     effective?.set(trial.id, result);
