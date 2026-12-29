@@ -8,11 +8,14 @@ RUN npm install --prefix /opt/pi --ignore-scripts --before 2026-12-24 \
 
 FROM runner
 USER root
-# What Node.js links to and the Python image lacks.
-RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 libstdc++6 \
+# Node runtime libraries and the search tool Pi recommends to the model.
+RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 libstdc++6 ripgrep \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=install /usr/local/bin/node /usr/local/bin/node
 COPY --from=install /opt/pi /opt/pi
 RUN ln -s /opt/pi/node_modules/.bin/pi /usr/local/bin/pi
 COPY manifest.json adapter.py /app/harnesses/pi/
 USER agent
+COPY --chmod=755 check-runner /usr/local/bin/check-pi-runner
+RUN check-pi-runner
+ENTRYPOINT ["check-pi-runner", "/app/.venv/bin/python", "-P", "-m", "runner"]

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Pi recommends ls, rg and find in its system prompt. Check before any model call.
+set -eu
+for tool in node pi bash ls find rg; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "Pi runner missing required executable: $tool" >&2
+    exit 127
+  fi
+done
+
+# Exercise search as the trial user. A trailing head could hide a failed search.
+if ! printf '%s\n' 'goblet' | rg -qx goblet; then
+  echo 'Pi runner could not execute a ripgrep search' >&2
+  exit 1
+fi
+
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
