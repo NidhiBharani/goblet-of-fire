@@ -1,8 +1,8 @@
-import { parseTraceEvent, parseTrialOutput, type TraceEvent } from '@goblet/contracts';
+import type { TraceEvent } from '@goblet/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { Database } from '../database/database.js';
-import { toJson } from '../database/to-json.js';
+import { retainEvidence } from '../trials/retention.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { emptyPlan, planSchema } from '../experiments/plan.js';
 import { assignment } from '../models/assignments.controller.js';
@@ -88,43 +88,7 @@ export class Inspection {
         await tx.failureLabel.create({ data: { trialId, category, source: 'rule', evidence: [] } });
       if (proposed)
         await tx.failureLabel.create({ data: { trialId, source: 'suggestion', ...proposed } });
-      const leftOut = [];
-      if (settings.traceDetail === 'without_tool_output') {
-        const trace = await tx.traceEvent.findMany({ where: { attempt: { trialId } } });
-        for (const { attemptId, position, event: stored } of trace) {
-          const event = parseTraceEvent(stored);
-          if (event.type === 'tool_result')
-            await tx.traceEvent.update({
-              where: { attemptId_position: { attemptId, position } },
-              data: { event: toJson({ ...event, output: '' }) },
-            });
-        }
-        leftOut.push({ what: 'tool_output', setting: 'traceDetail', value: settings.traceDetail });
-      }
-      if (
-        settings.retainedFiles === 'none' ||
-        (settings.retainedFiles === 'failed_trials' && !failed)
-      ) {
-        for (const a of await tx.attempt.findMany({ where: { trialId } })) {
-          if (a.output)
-            await tx.attempt.update({
-              where: { id: a.id },
-              data: {
-                output: toJson({
-                  ...parseTrialOutput(a.output),
-                  changed_files: [],
-                  removed_files: [],
-                }),
-              },
-            });
-        }
-        leftOut.push({
-          what: 'changed_files',
-          setting: 'retainedFiles',
-          value: settings.retainedFiles,
-        });
-      }
-      if (leftOut.length) await tx.trial.update({ where: { id: trialId }, data: { leftOut } });
+      await retainEvidence(tx, { id: trialId }, settings, failed);
     };
   }
 }

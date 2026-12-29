@@ -153,9 +153,13 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
   );
   const path = root + '/tasks/' + taskId;
   await platform.admin.call('PUT', path + '/draft', {
-    sessions: [{ prompt }],
-    answer: { finalAnswer: 'Blue.' },
-    checks: [{ name: 'Updated limit', type: 'final_answer_equals', expected: 'Blue.' }],
+    steps: [
+      {
+        prompt,
+        answer: { finalAnswer: 'Blue.' },
+        checks: [{ name: 'Updated limit', type: 'final_answer_equals', expected: 'Blue.' }],
+      },
+    ],
   });
   const { versionId } = z.object({ versionId: z.guid() }).parse(
     (

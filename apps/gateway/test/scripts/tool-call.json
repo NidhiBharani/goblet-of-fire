@@ -1,7 +1,7 @@
 {
   "replies": [
     {
-      "real_model": "deepseek/deepseek-v4-pro-1201",
+      "real_model": "mistral/mistral-5-nano",
       "cost_usd": 0.0004,
       "tool_calls": [
         {

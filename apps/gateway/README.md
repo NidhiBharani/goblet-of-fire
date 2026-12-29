@@ -20,6 +20,12 @@ A caller can get these errors, besides the proxy link's own for a request it rej
 
 A stream that fails part way ends with an event that holds the error.
 
+## Proxy request limits
+
+The gateway runs four upstream requests at a time by default. Trial, chat, platform and judge calls share the same queue. A slot lasts until the response ends or the client cancels. Retries rejoin the queue after backoff. Discovery and health checks run independently.
+
+The control interface accepts optional `timeout_seconds` on an attempt. It overrides `link.limits.timeoutSeconds` for the attempt. Absent values inherit `PROVIDER_SILENCE_SECONDS` (1,800 seconds). The proxy timeout applies while waiting for the response or the next stream chunk. The queue uses the latest saved concurrency revision it has seen. Older attempts cannot undo a newer limit.
+
 ## Control interface, port 3001
 
 For the orchestrator. It listens only at `CONTROL_HOST`, the service's name on the control network, and refuses a caller from any other network.
@@ -27,6 +33,7 @@ For the orchestrator. It listens only at `CONTROL_HOST`, the service's name on t
 | Call | What it does |
 |---|---|
 | `POST /attempts` | Issues a token for one attempt of a trial. `src/attempts.schema.ts` has the body. `network` is the subnet of the attempt's own network, and the token works from nowhere else. Answers `{ "trial_token": "..." }`, or 409 when the attempt already has one |
+| `POST /attempts/ATTEMPT/task-steps` | Starts the next numbered TaskStep with optional local model call and token limits. Redelivery of the same position leaves its counters intact. The token and shared budgets last for the whole Attempt. |
 | `GET /attempts/ATTEMPT` | The attempt's record so far, at any time |
 | `DELETE /attempts/ATTEMPT/token` | Revokes the token, ends the calls still open and answers with the final record |
 | `DELETE /attempts/ATTEMPT` | Forgets the attempt, once its record is saved. It also revokes the token, and can be repeated |
@@ -41,6 +48,7 @@ In the record:
 - `calls` holds `model_call` trace events, added at the end as each call ends.
 - `rate_limit_wait_ms` counts up during a wait. Time in which several calls waited at once counts once.
 - `over_budget` is `steps` or `tokens` once a call was refused, or once a reply took the tokens past the budget. The caller still gets that reply, because its size is known only at its end.
+- `task_step` records the current position, when it started, the rate limit wait accumulated before it and whether a local limit caused the stop.
 - `provider_fault` says why, once a call ended in one: `proxy_link_not_set` or `proxy_link_failed`.
 - `stopped_by_model` is `model_refused` or `out_of_context` while the last call ended that way.
 

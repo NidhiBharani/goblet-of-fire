@@ -11,17 +11,25 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: Only the earlier conventions specify dune_freight.py and spec_freight.py. Charges round up at each weight boundary.
-checks:
-  - type: unit_tests
-    name: Behaviour
-    test_files:
-      - test_delivery.py
-    command: pytest -q test_delivery.py
-  - name: House test file
-    type: file_exists
-    path: spec_freight.py
-criteria: []
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: 'dune_/test_dry'
+  - session: 2
+    reset_workspace: true
+    reasoning: Only the earlier conventions specify dune_freight.py and spec_freight.py. Charges round up at each weight boundary.
+    checks:
+      - type: unit_tests
+        name: Behaviour
+        test_files:
+          - test_delivery.py
+        command: pytest -q test_delivery.py
+      - name: House test file
+        type: file_exists
+        path: spec_freight.py
+    criteria: []
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass

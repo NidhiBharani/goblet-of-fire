@@ -44,7 +44,7 @@ JOIN (VALUES
 INSERT INTO "Chat" (id, "projectId", "agentId", "accountId", "keyId", session, "configVersionId", config, state, "updatedAt")
 SELECT x.id::uuid, a."projectId", a.id, CASE WHEN x.key IS NULL THEN a."createdById" END,
        x.key::uuid, x.session, v.id, json_build_object(
-         'name', c.name, 'version', v.number, 'slug', c.slug, 'harness', 'a-harness', 'model', 'deepseek-v4-pro',
+         'name', c.name, 'version', v.number, 'slug', c.slug, 'harness', 'a-harness', 'model', 'gpt-6-luna',
          'modelEntryId', v."modelEntryId", 'harnessBuildId', v."harnessBuildId", 'settings', v.settings,
          'memory', 'off', 'profileVersionId', '00000000-0000-7000-8000-000000000091',
          'image', 'a-harness', 'familyId', v."modelEntryId", 'pairId', NULL
@@ -70,7 +70,7 @@ SELECT r.id, 1, CASE WHEN s."chatId"='00000000-0000-7000-8000-000000000098'
   THEN json_build_object('type','model_call','time',now()) ELSE '{"type":"model_call"}'::json END FROM "ChatReply" r JOIN "ChatSession" s ON s.id=r."sessionId"
 WHERE s."chatId" IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
 INSERT INTO "ChatModelCall" ("replyId",position,purpose,"modelAskedFor","costUsd","durationMs","rateLimitWaitMs",retries,ending)
-SELECT r.id, 1, CASE WHEN c."keyId" IS NULL THEN 'chat' ELSE 'api' END, 'deepseek-v4-pro',
+SELECT r.id, 1, CASE WHEN c."keyId" IS NULL THEN 'chat' ELSE 'api' END, 'gpt-6-luna',
        CASE WHEN c."keyId" IS NULL THEN 0.25 ELSE 0.50 END, 1, 0, 0, 'answered'
 FROM "Chat" c JOIN "ChatSession" s ON s."chatId"=c.id JOIN "ChatReply" r ON r."sessionId"=s.id
 WHERE c.id IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
@@ -189,4 +189,4 @@ SELECT uuidv7(),'00000000-0000-7000-8000-000000000165',id,1,'Currency?','USD',1 
 INSERT INTO "ChatTraceEvent" ("replyId", position, event)
 SELECT id,1,'{"type":"model_call"}' FROM "ChatReply" WHERE "sessionId"='00000000-0000-7000-8000-000000000165';
 INSERT INTO "ChatModelCall" ("replyId",position,purpose,"modelAskedFor","durationMs","rateLimitWaitMs",retries,ending)
-SELECT id,1,'api','deepseek-v4-pro',1,0,0,'answered' FROM "ChatReply" WHERE "sessionId"='00000000-0000-7000-8000-000000000165';
+SELECT id,1,'api','gpt-6-luna',1,0,0,'answered' FROM "ChatReply" WHERE "sessionId"='00000000-0000-7000-8000-000000000165';

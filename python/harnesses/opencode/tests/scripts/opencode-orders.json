@@ -3,26 +3,26 @@
     { "text": "Wrong model.", "usage": { "prompt_tokens": 10, "completion_tokens": 2 } }
   ],
   "by_model": {
-    "mistral-large-4": {
+    "mistral-5-nano": {
       "replies": [
         {
           "tool_calls": [{ "name": "read", "arguments": { "filePath": "orders.csv" } }],
           "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
         },
         {
-          "text": "mistral-large-4 answered 42.",
+          "text": "mistral-5-nano answered 42.",
           "usage": { "prompt_tokens": 1100, "completion_tokens": 10 }
         }
       ]
     },
-    "deepseek-v4-pro": {
+    "gpt-6-luna": {
       "replies": [
         {
           "tool_calls": [{ "name": "read", "arguments": { "filePath": "orders.csv" } }],
           "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
         },
         {
-          "text": "deepseek-v4-pro answered 42.",
+          "text": "gpt-6-luna answered 42.",
           "usage": { "prompt_tokens": 1100, "completion_tokens": 10 }
         }
       ]

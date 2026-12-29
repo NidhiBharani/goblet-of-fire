@@ -42,7 +42,7 @@ export class DiscoveryController {
       if ([401, 403].includes(response.status)) return { result: 'key_refused', models: [] };
       if (!response.ok) return { result: 'wrong_address', models: [] };
       const { data } = list.parse(await response.json());
-      if (!data.length) return { result: 'no_models', models: [] };
+      if (!data.length && !this.settings.openAI) return { result: 'no_models', models: [] };
       const details = await modelInfo(upstream);
       const models = data.map((item) => {
         const detail = details.find((row) => row.model_name === item.id);
@@ -57,6 +57,19 @@ export class DiscoveryController {
           toolCalls: values.supports_function_calling ?? null,
         };
       });
+      // Direct Luna credentials are independent of the LiteLLM catalogue.
+      if (this.settings.openAI) {
+        const luna = {
+          name: 'gpt-6-luna',
+          realModel: 'gpt-6-luna',
+          contextWindow: 922000,
+          maxOutputTokens: 128000,
+          inputPricePerMillion: null,
+          outputPricePerMillion: null,
+          toolCalls: true,
+        };
+        return { result: 'ok', models: [luna, ...models.filter((m) => m.name !== luna.name)] };
+      }
       return { result: 'ok', models };
     } catch {
       return { result: 'wrong_address', models: [] };

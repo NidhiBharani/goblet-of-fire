@@ -107,7 +107,7 @@ test('the settings of a run are read back from what its trials recorded', async 
   expect(judge).toBeNull();
   expect(settings).toMatchObject({ scored: 4, matching: 4, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs.map(({ settings }) => settings)).toEqual(
-    ['deepseek-v4-pro', 'qwen4-max'].map((model) => {
+    ['gpt-6-luna', 'mistral-5-nano'].map((model) => {
       const all = (value: string | null) => [{ value, trials: 2, matches: true }];
       return [
         { setting: 'memory', requested: 'on', applied: all('empty') },

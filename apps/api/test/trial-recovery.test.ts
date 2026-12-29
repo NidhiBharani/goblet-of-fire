@@ -1,6 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import { docker } from './whole-platform.js';
+import { scriptHarness } from './platform.js';
 import { platform } from './orchestrator-fixture.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import {
@@ -111,12 +112,14 @@ describe('with small limits', () => {
       content: null,
       size: 10000000,
       omitted: 'too_large',
+      sha256: 'f5e02aa71e67f41d79023a128ca35bad86cf7b6656967bfe0884b3a3c4325eaf',
     });
     expect(output?.changedFiles).toContainEqual({
       path: 'part-2',
       content: null,
       size: 10000000,
       omitted: 'too_large',
+      sha256: 'f5e02aa71e67f41d79023a128ca35bad86cf7b6656967bfe0884b3a3c4325eaf',
     });
     await platform.waitUntilClean();
   });
@@ -128,7 +131,10 @@ describe('with small limits', () => {
     // Killed, so it could not say that its session ended.
     expect(typesIn(lastAttempt(trial)).at(-1)).toBe('limit_reached');
     // Nor could it save its output, so the orchestrator reads what it left behind.
-    expect(lastAttempt(trial).output).toEqual({
+    expect(lastAttempt(trial).output).toMatchObject({
+      steps: [
+        { position: 1, status: 'budget_reached', finalAnswer: 'I will change the files first.' },
+      ],
       finalAnswer: 'I will change the files first.',
       changedFiles: [
         { path: 'binary.dat', content: null, size: 1, omitted: 'not_text' },
@@ -182,6 +188,57 @@ describe('with small limits', () => {
       { name: 'File changed', outcome: 'passed', found: 'after\n' },
       { name: 'File kept', outcome: 'passed', found: 'kept\n' },
       { name: 'File removed', outcome: 'failed', found: null },
+    ]);
+    await platform.waitUntilClean();
+  });
+
+  test('a killed TaskStep compares against retained work and this instruction’s incoming files', async () => {
+    const harness = scriptHarness().manifest.name;
+    const { question, startingFiles } = await platform.readTask('Frozen harness');
+    const task = await platform.addTask({
+      startingFiles,
+      steps: [
+        {
+          prompt: 'Write both files. [canned-model: ' + harness + '-binary-output]',
+          checks: [{ name: 'Binary', type: 'file_exists', path: 'binary.dat' }],
+        },
+        {
+          session: 2,
+          prompt: 'Write the large file. [canned-model: ' + harness + '-large-text]',
+          checks: [{ name: 'Large only', type: 'only_changed', paths: ['large.txt'] }],
+        },
+        {
+          session: 3,
+          prompt: question,
+          files: [
+            { path: 'incoming.txt', content: 'new input' },
+            { path: 'result.txt', content: 'conflict' },
+          ],
+          checks: [
+            {
+              name: 'Last changes',
+              type: 'only_changed',
+              paths: ['changed.txt', 'removed.txt', 'folder/new.txt', 'hard-link.txt', 'link.txt'],
+            },
+          ],
+        },
+      ],
+    });
+    const trial = await platform.runTrial(task);
+    const steps = lastAttempt(trial).output?.steps;
+    expect(steps?.[1]?.changes?.files).toMatchObject([{ path: 'large.txt', change: 'created' }]);
+    expect(steps?.[2]?.status).toBe('budget_reached');
+    expect(steps?.[2]?.changes?.files.map((file) => file.path).sort()).toEqual([
+      'changed.txt',
+      'folder/new.txt',
+      'hard-link.txt',
+      'link.txt',
+      'removed.txt',
+    ]);
+    expect(trial.checkResults).toMatchObject([
+      { outcome: 'passed' },
+      { outcome: 'passed' },
+      { outcome: 'passed' },
     ]);
     await platform.waitUntilClean();
   });
@@ -264,6 +321,95 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     await platform.waitUntilClean();
   });
 
+  /** Stop the worker with the first reply persisted and the runner waiting for a decision. */
+  async function interruptedAtBoundary() {
+    const instruction = (prompt: string, expected: string) => ({
+      prompt,
+      answer: { finalAnswer: expected },
+      checks: [{ name: 'Reply', type: 'final_answer_equals' as const, expected }],
+    });
+    const task = await platform.addTask({
+      steps: [
+        {
+          ...instruction('[canned-model: chat-turns]', 'First reply.'),
+          files: [{ path: 'note.txt', content: 'before reset' }],
+          stopOnFailure: true,
+        },
+        {
+          ...instruction('Continue.', 'Second reply.'),
+          resetWorkspace: true,
+          files: [{ path: 'note.txt', content: 'after reset' }],
+        },
+      ],
+    });
+    await platform.compose('pause', 'grading');
+    try {
+      const id = await platform.startTrial(task);
+      await platform.waitForTrial(
+        id,
+        (trial) => trial.attempts[0]?.output?.finalAnswer === 'First reply.',
+      );
+      const [container] = await platform.trialContainers();
+      if (!container) throw new Error('Missing trial container.');
+      await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+      onTestFinished(async () => {
+        await platform.compose('start', 'orchestrator');
+      });
+      return { id, container };
+    } finally {
+      await platform.compose('unpause', 'grading');
+    }
+  }
+
+  test('a workspace reset interrupted before the next TaskStep starts preserves the saved reply and files', async () => {
+    const { id, container } = await interruptedAtBoundary();
+    // Reproduce the state between consuming the decision and printing task_step_started.
+    await docker([
+      'exec',
+      container,
+      'bash',
+      '-c',
+      'rm /home/agent/trial-output.json && printf "after reset" > /workspace/note.txt',
+    ]);
+    await docker(['kill', container]);
+    await platform.compose('start', 'orchestrator');
+
+    const trial = await platform.waitForEnd(id);
+    expect(trial.attempts[0]).toMatchObject({
+      ending: 'not_scored_container_fault',
+      output: {
+        finalAnswer: 'First reply.',
+        changedFiles: [{ path: 'note.txt', content: 'before reset' }],
+      },
+    });
+    expect(trial.result).toBe('passed');
+  });
+
+  test('a TaskStep admitted before the worker stops gets its time after the decision is delivered', async () => {
+    const { id, container } = await interruptedAtBoundary();
+    const attempt = container.replace(platform.name + '-trial-', '');
+    // Leave the real gateway one instruction ahead of the runner, as after the
+    // first control request succeeded but the worker died before copying the decision.
+    const admitted = await platform.runIn(
+      'api',
+      `
+      fetch(process.env.GATEWAY_CONTROL_URL + '/attempts/${attempt}/task-steps', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({position: 2, step_budget: null, token_budget: null}),
+      }).then(({ status }) => console.log(status))`,
+    );
+    expect(admitted).toBe('204');
+    await setTimeout(13000);
+    await platform.compose('start', 'orchestrator');
+
+    const trial = await platform.waitForEnd(id);
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
+    expect(lastAttempt(trial).output?.finalAnswer).toBe('Second reply.');
+    expect(typesIn(lastAttempt(trial)).filter((type) => type === 'model_call')).toHaveLength(2);
+    await platform.waitUntilClean();
+  });
+
   test('a trial that ends while the orchestrator is away loses nothing', async () => {
     const id = await platform.startTrial('Rate limit');
     await platform.waitForTrial(id, ({ attempts }) => (attempts[0]?.trace.length ?? 0) > 0);
@@ -281,11 +427,13 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     expect(lastAttempt(trial).output).toMatchObject({ finalAnswer: 'The total is 42.' });
     expect(typesIn(lastAttempt(trial))).toEqual([
       'session_started',
+      'task_step_started',
       'message',
       'skill_offered',
       'message',
       'model_call',
       'message',
+      'task_step_ended',
       'session_ended',
     ]);
     await platform.waitUntilClean();

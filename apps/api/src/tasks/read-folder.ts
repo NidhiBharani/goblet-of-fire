@@ -48,51 +48,34 @@ export async function readTaskFolder(
     [...files]
       .filter(([path]) => path.startsWith(prefix))
       .map(([path, content]) => ({ path: path.slice(prefix.length), content }));
-  const names = [...files.keys()].filter((n) => /^session_\d+\.md$/.test(n));
-  if (names.length && files.has('prompt.md'))
-    issue('prompt.md', 'sessions', 'Choose one prompt or numbered sessions.');
-  const prompts = names.length
-    ? names.map((_, i) => 'session_' + String(i + 1) + '.md')
-    : ['prompt.md'];
-  const sessions = prompts.map((file) => {
-    const prompt = files.get(file)?.trim();
-    if (!prompt) issue(file, 'prompt', 'Give a prompt.');
-    return { prompt: prompt || 'Missing' };
-  });
   function mapping(field: string) {
     const value = fields.optional().safeParse(data[field]);
     if (!value.success) issue('task.yaml', field, 'Supply a mapping.');
     return value.data ?? {};
   }
-  const limits = mapping('limits');
-  const network = mapping('network');
-  if (data.checks !== undefined && !Array.isArray(data.checks))
-    issue('task.yaml', 'checks', 'Supply a list of checks.');
-  const scoring = record(data.scoring);
-  const checks = list(data.checks).map((raw, i) => {
-    const x = record(raw);
-    if (x.type !== 'unit_tests') return x;
+  function assessment(source: Record<string, unknown>, prefix: string, field: string) {
+    if (source.checks !== undefined && !Array.isArray(source.checks))
+      issue('task.yaml', field + 'checks', 'Supply a list of checks.');
+    const scoring = record(source.scoring);
+    const checks = list(source.checks).map((raw, i) => {
+      const x = record(raw);
+      if (x.type !== 'unit_tests') return x;
+      return {
+        ...x,
+        test_files: list(x.test_files).map((item) => {
+          const path = z.string().safeParse(item).data ?? '';
+          const file = prefix + 'graders/' + path;
+          if (!files.has(file))
+            issue(file, field + `checks.${String(i)}.test_files`, 'Missing test file.');
+          return { path, content: files.get(file) ?? '' };
+        }),
+      };
+    });
     return {
-      ...x,
-      test_files: list(x.test_files).map((item) => {
-        const path = z.string().safeParse(item).data ?? '';
-        const file = 'graders/' + path;
-        if (!files.has(file)) issue(file, `checks.${String(i)}.test_files`, 'Missing test file.');
-        return { path, content: files.get(file) ?? '' };
-      }),
-    };
-  });
-  const content = await inspect(
-    {
-      sessions,
-      startingFiles: under('files/'),
-      networkPolicy: network.policy,
-      allowedDomains: network.allowed_domains,
-      limits: { steps: limits.steps, minutes: limits.minutes, memoryGb: limits.memory_gb },
-      reasoning: data.reasoning,
+      reasoning: source.reasoning,
       checks,
-      criteria: data.criteria,
-      passMark: data.pass_mark,
+      criteria: source.criteria,
+      passMark: source.pass_mark,
       scoring:
         scoring.rule === 'weighted'
           ? {
@@ -100,19 +83,62 @@ export async function readTaskFolder(
               passMark: scoring.pass_mark ?? scoring.passMark,
               rubricWeight: scoring.rubric_weight ?? scoring.rubricWeight,
             }
-          : data.scoring,
+          : source.scoring,
       answer: {
-        finalAnswer: files.get('solution/answer.md')?.trimEnd() ?? null,
-        files: under('solution/files/'),
-        removedFiles: files.get('solution/removed.txt')?.split(/\r?\n/).filter(Boolean) ?? [],
-        goodReplies: under('replies/good/').map((x) => x.content),
-        badReplies: under('replies/bad/').map((x) => x.content),
+        finalAnswer: files.get(prefix + 'solution/answer.md')?.trimEnd() ?? null,
+        files: under(prefix + 'solution/files/'),
+        removedFiles:
+          files
+            .get(prefix + 'solution/removed.txt')
+            ?.split(/\r?\n/)
+            .filter(Boolean) ?? [],
+        goodReplies: under(prefix + 'replies/good/').map((x) => x.content),
+        badReplies: under(prefix + 'replies/bad/').map((x) => x.content),
       },
+    };
+  }
+  const limits = mapping('limits');
+  const network = mapping('network');
+  const single = data.steps === undefined;
+  if (!single && files.has('prompt.md')) issue('prompt.md', 'steps', 'Use steps or one prompt.md.');
+  const steps = (single ? [data] : list(data.steps)).map((raw, index) => {
+    const source = record(raw);
+    const prefix = single ? '' : 'steps/' + String(index + 1) + '/';
+    const field = single ? '' : 'steps.' + String(index) + '.';
+    const file = prefix + 'prompt.md';
+    const prompt = source.prompt ?? files.get(file)?.trim();
+    if (!prompt) issue(file, field + 'prompt', 'Give a prompt.');
+    if (source.prompt !== undefined && files.has(file))
+      issue(file, field + 'prompt', 'Give the prompt only once.');
+    return {
+      prompt: prompt ?? 'Missing',
+      session: source.session,
+      resetWorkspace: source.reset_workspace,
+      files: single ? [] : under(prefix + 'files/'),
+      limits: single ? undefined : source.limits,
+      weight: source.weight,
+      required: source.required,
+      stopOnFailure: source.stop_on_failure,
+      ...assessment(source, prefix, field),
+    };
+  });
+  const content = await inspect(
+    {
+      steps,
+      startingFiles: under('files/'),
+      networkPolicy: network.policy,
+      allowedDomains: network.allowed_domains,
+      limits: { steps: limits.steps, minutes: limits.minutes, memoryGb: limits.memory_gb },
+      taskWeight: data.task_weight,
+      overallPassMark: data.overall_pass_mark,
+      ...(single ? {} : assessment(data, '', '')),
     },
     gradingUrl,
     problems,
+    meta.data?.tags.measures,
   );
   for (const problem of problems) {
+    if (single) problem.field = problem.field.replace(/^steps\.0\./, '');
     if (['limits.steps', 'limits.minutes'].includes(problem.field)) {
       const value = limits[problem.field.slice(7)];
       problem.message = 'Must be a whole number above zero. Found “' + String(value) + '”.';

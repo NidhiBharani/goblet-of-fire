@@ -45,12 +45,15 @@ export class TestGateway {
     const wire = await listenIn(await model.getUrl(), tries);
     const settings = readSettingsOrExit({
       CONTROL_HOST: '127.0.0.1',
+      ALLOW_LIVE_MODEL_CALLS: '1', // Only the local wire server. No process environment.
       PROXY_LINK_URL: `${wire.url}/v1`,
       PROXY_LINK_KEY: platformKey,
       CANNED_MODEL_URL: `${wire.url}/v1`,
       RETRY_WAIT_SECONDS: '0.01',
       ...env,
     });
+    // Never let a test key reach an external host, even if a guard regresses.
+    if (settings.openAI) settings.openAI.url = wire.url + '/v1';
     const gateway = await startReachable(settings);
     return new TestGateway(gateway, tries, wire.url + '/v1', async () => {
       await wire.close();
@@ -90,7 +93,7 @@ export class TestGateway {
       attempt: id,
       network: '127.0.0.0/8',
       settings: {
-        model: 'deepseek-v4-pro',
+        model: 'mistral-5-nano',
         temperature: null,
         thinking_effort: null,
         max_output_tokens: null,
@@ -218,6 +221,32 @@ async function listenIn(
         headers,
         body: body.length === 0 ? {} : Object.fromEntries(Object.entries(parseObject(body))),
       });
+      if (url === '/v1/responses') {
+        const { stream } = z.object({ stream: z.boolean() }).parse(parseObject(body));
+        const response = {
+          id: 'resp_1',
+          model: 'gpt-6-luna',
+          status: 'completed',
+          created_at: 1800000000,
+          usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+          output: stream
+            ? [{ type: 'message', content: [{ type: 'output_text', text: '42' }] }]
+            : [{ type: 'function_call', call_id: 'call_1', name: 'total', arguments: '{}' }],
+        };
+        if (stream) {
+          outgoing.writeHead(200, { 'content-type': 'text/event-stream' });
+          outgoing.write(
+            'data: ' + JSON.stringify({ type: 'response.output_text.delta', delta: '42' }) + '\n\n',
+          );
+          outgoing.end(
+            'data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n',
+          );
+        } else
+          outgoing
+            .writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify(response));
+        return;
+      }
       const onward = request(`${model}${url}`, { method, headers }, (reply) => {
         outgoing.writeHead(reply.statusCode ?? 500, reply.headers);
         reply.on('error', () => outgoing.destroy());

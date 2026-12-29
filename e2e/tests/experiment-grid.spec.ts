@@ -124,7 +124,7 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Follow-up');
   await expect(button('Choose combinations')).toHaveCount(0);
   await expect(region(page, 'Configs').getByRole('row').nth(1)).toContainText(
-    `${primaryBuild}, deepseek-v4-pro, memory on`,
+    `${primaryBuild}, gpt-6-luna, memory on`,
   );
   await expect(region(page, 'Configs').getByRole('row').last()).toContainText('Step budget');
   await tabs.getByRole('link', { name: 'Settings' }).click();

@@ -1,0 +1,14 @@
+{
+  "when_user_contains": ["Step 1 / Invoice total"],
+  "replies": [
+    {
+      "text": "{\"prompt\": \"Clear\", \"scoring\": \"Exact\", \"alignment\": \"Matches\", \"links\": [{\"kind\": \"check\", \"id\": \"Step 1 / Invoice total\", \"words\": \"Give the total\"}, {\"kind\": \"check\", \"id\": \"Step 2 / Invoice total\", \"words\": \"Repeat the total\"}, {\"kind\": \"check\", \"id\": \"Task / Invoice total\", \"words\": \"Repeat the total\"}], \"requests\": [{\"words\": \"Give the total\"}, {\"words\": \"Repeat the total\"}], \"findings\": []}",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 100
+      },
+      "cost_usd": 0.01,
+      "real_model": "mistral-5-nano"
+    }
+  ]
+}

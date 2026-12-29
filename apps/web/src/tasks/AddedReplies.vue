@@ -140,15 +140,25 @@ function save(finish: boolean) {
       </select>
     </FormField>
     <template v-if="shown">
-      <p v-for="(s, i) in shown.sessions" :key="i" class="text">
-        <span v-if="shown.sessions.length > 1" class="muted">Session {{ i + 1 }}</span>
-        {{ s.prompt }}
+      <p class="muted">
+        {{ shown.scope === 'task' ? 'Mark the whole task.' : 'Mark only the last step.' }}
       </p>
-      <p v-if="shown.reply" class="quoted">{{ shown.reply }}</p>
-      <div v-for="file in shown.files" :key="file.path">
-        <span class="mono">{{ file.path }}</span>
-        <CodeBlock :text="file.content" :label="file.path" wrap />
-      </div>
+      <template v-for="(turn, i) in shown.trajectory" :key="i">
+        <p class="text">
+          <span v-if="shown.trajectory.length > 1" class="muted"
+            >Step {{ i + 1 }}, session {{ turn.session }}</span
+          >
+          {{ turn.prompt }}
+        </p>
+        <p v-if="turn.reply" class="quoted">{{ turn.reply }}</p>
+        <div v-for="file in turn.files" :key="file.path">
+          <span class="mono">{{ file.path }}</span>
+          <CodeBlock :text="file.content" :label="file.path" wrap />
+        </div>
+        <p v-for="removed in turn.removed_files" :key="removed">
+          Removed <span class="mono">{{ removed }}</span>
+        </p>
+      </template>
     </template>
     <CheckField
       v-if="open === 'choose' && candidate"

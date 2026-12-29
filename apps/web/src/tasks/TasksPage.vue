@@ -247,7 +247,7 @@ async function imported() {
       rubrics
         ? 'A task has a rubric once a judge marks its replies.'
         : mayEdit
-          ? 'Write a task, or import a folder of them.'
+          ? 'Write a task or import tasks from Excel, a folder or a ZIP.'
           : 'Tasks appear here once an Author saves them.'
     }}</EmptyState>
     <div v-else-if="shown" class="column">
@@ -328,7 +328,13 @@ async function imported() {
       </AppCard>
     </div>
     <div v-if="!rubrics && tasks" class="column aside">
-      <ImportTasks v-if="mayEdit" :key="base" :base @imported="imported" />
+      <ImportTasks
+        v-if="mayEdit"
+        :key="base"
+        :base
+        :may-view-answers="holds(session, 'answer.view', projectId)"
+        @imported="imported"
+      />
       <LowSignalTasks v-if="holds(session, 'experiment.view', projectId)" :project-id />
     </div>
   </div>

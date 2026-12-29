@@ -85,14 +85,14 @@ test('an engineer changes a setting of one config, sees what differs, and keeps 
     const entries: unknown = await response.json();
     if (!Array.isArray(entries)) throw new Error('Expected model entries');
     const json = entries.map((entry: unknown) =>
-      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'deepseek-v4-pro'
+      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'gpt-6-luna'
         ? { ...entry, state: 'retired' }
         : entry,
     );
     await route.fulfill({ response, json });
   });
   await page.reload();
-  await expect(region(page, 'Readiness checks')).toContainText('deepseek-v4-pro is retired');
+  await expect(region(page, 'Readiness checks')).toContainText('gpt-6-luna is retired');
   await expect(configs.getByRole('row').last()).toContainText('Tune model v1 / Tune harness v1');
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 });

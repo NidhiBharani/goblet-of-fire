@@ -125,12 +125,12 @@ test('Validity shows all 24 scored trials, the applied settings and task review 
     'Within budget',
   ]);
   await expect(setting('Model served').getByRole('cell')).toHaveText([
-    'qwen4-max',
-    'qwen4-max',
+    'mistral-5-nano',
+    'mistral-5-nano',
     'Match',
   ]);
   await applied.getByLabel('Config').selectOption('Baseline');
-  await expect(setting('Model served')).toContainText('deepseek-v4-pro');
+  await expect(setting('Model served')).toContainText('gpt-6-luna');
   await expect(judge).toContainText('None used');
   await expect(judge).toContainText(/Tasks reviewed\s*\d+ of 12/);
 });
@@ -184,8 +184,8 @@ test('Validity explains differing and missing settings and links the judge calib
           ],
         },
         judge: {
-          name: 'qwen4-max',
-          realModel: 'qwen4-max',
+          name: 'mistral-5-nano',
+          realModel: 'mistral-5-nano',
           agreement: { percent: 87, total: 150 },
         },
         tasks: { reviewed: 11, total: 12 },

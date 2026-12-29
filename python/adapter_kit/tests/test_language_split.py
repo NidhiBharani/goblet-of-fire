@@ -106,8 +106,10 @@ def language_of(file: str, text: str) -> str | None:
 
 def problems(file: str, text: str) -> list[str]:
     """What breaks the split in one file, or nothing."""
-    # Only task workspaces and solutions are input files for the grader.
-    if re.fullmatch(r"tasks/[^/]+/(?:files|solution/files|graders)/.+", file):
+    # Only task and numbered TaskStep inputs, reference files and graders are task data.
+    if re.fullmatch(
+        r"tasks/[^/]+/(?:steps/[1-9][0-9]*/)?(?:files|solution/files|graders)/.+", file
+    ):
         return []
     if file.startswith("apps/canned-model/scripts/") and file.endswith(".json"):
         return []
@@ -233,6 +235,11 @@ def test_the_two_languages_keep_to_their_sides() -> None:
         ("packages/contracts/models.pyi", ""),
         ("e2e/conftest.py", ""),
         ("tools/report.py", ""),
+        ("tasks/SUM-1/steps/zero/files/add.py", ""),
+        ("tasks/SUM-1/steps/0/graders/test_add.py", ""),
+        ("tasks/SUM-1/steps/1/solution/add.py", ""),
+        ("tasks/SUM-1/steps/1/worker.py", ""),
+        ("apps/tasks/SUM-1/steps/1/files/add.py", ""),
         ("python/runner/src/runner/queue.ts", ""),
         ("python/grading/src/grading/page.vue", ""),
         ("python/harnesses/new/adapter.mjs", ""),
@@ -300,6 +307,9 @@ def test_finds_python_at_the_queue_or_the_database(file: str, text: str) -> None
         ("python/harnesses/new/Dockerfile", "RUN npm install --prefix /opt/new new-harness"),
         ("README.md", "`uv run pytest`"),
         ("tasks/SUM-1/files/add.py", "print(42)"),
+        ("tasks/SUM-1/steps/1/files/add.py", "print(42)"),
+        ("tasks/SUM-1/steps/2/graders/test_add.py", "assert 40 + 2 == 42"),
+        ("tasks/SUM-1/steps/12/solution/files/src/add.py", "print(42)"),
         ("apps/web/src/tasks/draft.ts", "{ command: 'pytest' }"),
         ("python/harnesses/new/adapter.py", "provider = {'npm': 'sdk'}"),
         (GENERATOR, "execFileSync('uv', ['run', 'datamodel-codegen'])"),

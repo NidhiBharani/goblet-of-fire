@@ -6,6 +6,7 @@ export const settingNames = {
   temperature: 'Temperature',
   thinkingEffort: 'Thinking effort',
   maxOutputTokens: 'Max output tokens',
+  timeoutSeconds: 'Proxy timeout (seconds)',
   stepBudget: 'Step budget',
   tokenBudget: 'Token budget',
   memoryMode: 'Memory',
@@ -38,6 +39,8 @@ export const configSettingsSchema = z.strictObject({
     .nullable(),
   thinkingEffort: z.string().min(1).nullable(),
   maxOutputTokens: countOf('maxOutputTokens').nullable(),
+  /** Maximum silence per request. Omitted or null inherits the proxy link. */
+  timeoutSeconds: countOf('timeoutSeconds').max(2_000_000).nullish(),
   /** The most model calls one trial may make. */
   stepBudget: countOf('stepBudget'),
   /** The most tokens one trial may use. */
@@ -59,6 +62,7 @@ export const modelSettingsSchema = configSettingsSchema.pick({
   temperature: true,
   thinkingEffort: true,
   maxOutputTokens: true,
+  timeoutSeconds: true,
 });
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 export const harnessSettingsSchema = z.strictObject({

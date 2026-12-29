@@ -7,7 +7,8 @@ import { createTask } from '../tasks/task-content.js';
 import { readFirstHarness } from './harness-folder.js';
 
 /** The default model on the Settings sheet, by its name on the proxy link. */
-const MODEL = 'deepseek-v4-pro';
+const MODEL = 'gpt-6-luna';
+export const COMPARISON_MODEL = 'mistral-5-nano';
 
 /** Makes the sample project on the first start, and only finds it on every later one. */
 export async function prepareSampleProject(
@@ -56,7 +57,17 @@ export async function createProjectToRun(
     settings: { memoryMode: 'on' },
   });
   await addStarters(database, project.id, adminId);
-  if (!singleTask) return project;
+  if (!singleTask) {
+    const comparison = await modelEntryNamed(database, COMPARISON_MODEL);
+    await prepareModels(database);
+    const version = await lockedModel(database, comparison.id);
+    await createModelConfig(database, project.id, adminId, {
+      name: 'Mistral 5 Nano',
+      reason,
+      modelEntryVersionId: version.currentVersion.id,
+    });
+    return project;
+  }
   // Combined fixtures exist only for older HTTP and runner tests.
 
   const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };
@@ -81,10 +92,17 @@ export async function createProjectToRun(
     tags: { focus: 'File analysis', measures: 'control' },
     name: 'Order total',
     content: {
-      question:
-        'orders.csv lists the orders of one day. Reply with the total of its amount column.',
       startingFiles: [{ path: 'orders.csv', content: 'order,amount\n2201,12\n2202,9\n2203,21\n' }],
-      checks: [{ type: 'final_answer_matches', name: 'Total stated', pattern: String.raw`\b42\b` }],
+      steps: [
+        {
+          prompt:
+            'orders.csv lists the orders of one day. Reply with the total of its amount column.',
+          checks: [
+            { type: 'final_answer_matches', name: 'Total stated', pattern: String.raw`\b42\b` },
+          ],
+          answer: { finalAnswer: 'The total is 42.' },
+        },
+      ],
     },
   });
   return project;

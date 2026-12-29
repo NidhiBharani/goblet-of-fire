@@ -21,6 +21,7 @@ import type { TrialResult } from '../trials/trial.schema.js';
 import { latestRevisions, officialScore, storedResults } from '../judge/score-versions.js';
 import { changesSchema, excludedSchema } from '../judge/judge.schema.js';
 import { z } from 'zod';
+import type { VersionContent } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import type { Db } from '../trail/sources.js';
 import type { ExperimentExport, ExportQuery } from './export.schema.js';
@@ -48,6 +49,36 @@ function marks(value: unknown) {
           })),
         }
       : null,
+  };
+}
+
+function trialMarks(value: unknown) {
+  if (!isGradeResult(value)) return null;
+  return {
+    ...marks(value),
+    stoppedAt: value.stopped_at,
+    assessments: value.assessments?.map((row) => ({
+      step: row.step,
+      status: row.status,
+      weight: row.weight,
+      required: row.required,
+      stopOnFailure: row.stop_on_failure,
+      grade: marks(row.grade),
+    })),
+  };
+}
+
+function rules({
+  passMark,
+  scoring,
+  criteria,
+  checks,
+}: Pick<VersionContent, 'passMark' | 'scoring' | 'criteria' | 'checks'>) {
+  return {
+    passMark,
+    scoring,
+    criteria: criteria.map(({ id, text, weight, required }) => ({ id, text, weight, required })),
+    checks: checks.map(({ name, type, weight, required }) => ({ name, type, weight, required })),
   };
 }
 
@@ -127,7 +158,7 @@ export async function download(
     include: { task: { select: { agentId: true, name: true } } },
   });
   const tasks = versions.map((v) => {
-    const { checks, criteria, passMark, scoring } = readContent(v);
+    const content = readContent(v);
     return {
       id: v.id,
       taskId: v.taskId,
@@ -136,10 +167,19 @@ export async function download(
       agentId: v.task.agentId,
       question: v.question,
       contentHash: v.contentHash,
-      passMark,
-      scoring,
-      criteria: criteria.map(({ id, text, weight, required }) => ({ id, text, weight, required })),
-      checks: checks.map(({ name, type, weight, required }) => ({ name, type, weight, required })),
+      ...rules(content),
+      taskWeight: content.taskWeight,
+      overallPassMark: content.overallPassMark,
+      steps: content.steps.map((step, i) => ({
+        position: i + 1,
+        prompt: step.prompt,
+        session: step.session,
+        resetWorkspace: step.resetWorkspace,
+        weight: step.weight,
+        required: step.required,
+        stopOnFailure: step.stopOnFailure,
+        ...rules(step),
+      })),
     };
   });
   const request = results.request
@@ -163,7 +203,7 @@ export async function download(
       ending,
       excluded,
       result: excluded ? null : (effective.get(t.id) ?? null),
-      scores: scores.map(({ grade, ...fields }) => ({ ...fields, grade: marks(grade) })),
+      scores: scores.map(({ grade, ...fields }) => ({ ...fields, grade: trialMarks(grade) })),
       agentCostUsd: cost(t.id, 'agent'),
       judgeCostUsd: cost(t.id, 'judge'),
       durationMs: figures?.duration_ms ?? null,

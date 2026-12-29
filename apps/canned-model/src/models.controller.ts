@@ -15,11 +15,11 @@ export function sampleCatalogue(): Catalogue {
   return {
     models: [
       {
-        model_name: 'deepseek-v4-pro',
-        litellm_params: { model: 'deepseek-v4-pro' },
+        model_name: 'gpt-6-luna',
+        litellm_params: { model: 'gpt-6-luna' },
         model_info: {},
       },
-      { model_name: 'qwen4-max', litellm_params: { model: 'qwen4-max' }, model_info: {} },
+      { model_name: 'mistral-5-nano', litellm_params: { model: 'mistral-5-nano' }, model_info: {} },
       {
         model_name: 'mistral-large-4',
         litellm_params: { model: 'mistral/mistral-large-4' },

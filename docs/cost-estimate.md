@@ -15,7 +15,7 @@ For each distinct selected config, [estimatePlan](../apps/api/src/experiments/es
 
 ## Worked estimate, before running
 
-Use one Hermes harness config and one DeepSeek model config. Vary only memory. Keep the [sample set](prd/sample-tasks.md) of 12 main memory tasks and 20 other tasks, with five trials each and concurrency four. Assume no earlier trials.
+Use one Hermes harness config and one OpenAI Luna model config. Vary only memory. Keep the [sample set](prd/sample-tasks.md) of 12 main memory tasks and 20 other tasks, with five trials each and concurrency four. Assume no earlier trials.
 
 | Quantity | Calculation | Estimate |
 | --- | --- | --- |

@@ -1,19 +1,29 @@
 import { Inspection } from './inspection.js';
 import { Database } from '../database/database.js';
 import { planSchema } from '../experiments/plan.js';
+import { judgeEvidence, needsFiles } from '../judge/assessments.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import { sameRealModel } from '../models/versions.js';
 import type { ScoreVersion } from '../generated/prisma/client.js';
-import type { RubricResult } from '@goblet/contracts';
+import { z } from 'zod';
+import type { VersionContent } from '../tasks/task.schema.js';
+import type {
+  RubricResult,
+  StepOutput,
+  TrialOutput,
+  AssessmentResult,
+  AggregateRequest,
+} from '@goblet/contracts';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   parseGradeResult,
+  isGradeResult,
   parseTrialOutput,
+  type Check,
   type GradeRequest,
   type GradeResult,
-  type StartingFile,
 } from '@goblet/contracts';
 import { toJson } from '../database/to-json.js';
 import type { Attempt, TaskVersion, TrialResult } from '../generated/prisma/client.js';
@@ -21,6 +31,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { readContent } from '../tasks/versions.js';
 import { TrialContainers } from './trial-containers.js';
 import { limitsUnder } from './attempt-limits.js';
+import { workspaceAfter, workspaceBefore } from '../trials/step-changes.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import { callInternal, PlatformFault } from './internal-call.js';
@@ -28,6 +39,59 @@ import { callInternal, PlatformFault } from './internal-call.js';
 /** The wait before the grading is first tried again. Each later one is twice as long, to a limit. */
 const FIRST_WAIT_MS = 5_000;
 const LONGEST_WAIT_MS = 60_000;
+
+/** Scoring a different path cannot make the missing steps appear. */
+export class RerunRequired extends Error {
+  constructor() {
+    super('A required step or its evidence is missing. Rerun this task.');
+  }
+}
+
+/** A history read may refresh checks, but only an explicit rescore may request new marks. */
+export class NewMarksRequired extends Error {}
+
+// Trusted marks live only on the attempt. Nothing in the runner's output can supply them.
+const assessed = z.object({
+  grade: z.custom<GradeResult>(isGradeResult).nullable(),
+  fault: z.string().nullable(),
+  judgeModelEntryId: z.string().nullable(),
+  realModel: z.string().nullable(),
+});
+const cachedGrades = z.record(z.string(), assessed);
+type Assessed = z.infer<typeof assessed>;
+interface Scoring {
+  projectId: string;
+  trialId: string;
+  scoring: ScoreVersion | null;
+  passMark: number | null;
+  terms: TrialTerms;
+  /** A history refresh can reuse marks, never make paid calls. */
+  previous?: GradeResult | null;
+  filesOmitted?: boolean;
+}
+
+/** A named file can still prove presence or absence when the runner could not save its text. */
+function needsOmittedContent(check: Check, step: StepOutput) {
+  return step.changed_files.some(({ path, content, omitted, sha256 }) => {
+    if (content !== null) return false;
+    if (check.type === 'unit_tests') return true;
+    if (omitted === 'not_text') return false;
+    switch (check.type) {
+      case 'file_content_equals':
+      case 'file_content_contains':
+      case 'file_json_equals':
+        return path === check.path;
+      case 'only_changed':
+        return (
+          !sha256 &&
+          !check.paths.includes(path) &&
+          workspaceBefore(step).some((file) => file.path === path)
+        );
+      default:
+        return false;
+    }
+  });
+}
 
 /** Has the grading service grade what an attempt left behind, and gives the trial its result. */
 @Injectable()
@@ -50,29 +114,8 @@ export class TrialGrader {
    */
   async grade(attempt: Attempt, taskVersion: TaskVersion, terms: TrialTerms): Promise<void> {
     const { trialId } = attempt;
-    const trial = await this.db.trial.findUniqueOrThrow({
-      where: { id: trialId },
-      select: {
-        projectId: true,
-        run: { select: { experimentId: true, experiment: { select: { plan: true } } } },
-      },
-    });
-    const original = trial.run
-      ? await this.db.scoreVersion.findUnique({
-          where: { experimentId_number: { experimentId: trial.run.experimentId, number: 1 } },
-        })
-      : null;
-    const passMark = trial.run
-      ? planSchema.parse(trial.run.experiment.plan).analysis.rubricPassMark
-      : null;
-    const score = await this.score(
-      attempt,
-      taskVersion,
-      terms,
-      trial.projectId,
-      original,
-      passMark,
-    );
+    const context = await this.original(trialId, terms);
+    const score = await this.score(attempt, taskVersion, context);
     const { ending, reason } = score;
     const inspect = await this.inspection.prepare(
       trialId,
@@ -90,74 +133,247 @@ export class TrialGrader {
     });
   }
 
-  async score(
-    attempt: Attempt,
+  private async original(trialId: string, terms: TrialTerms): Promise<Scoring> {
+    const trial = await this.db.trial.findUniqueOrThrow({
+      where: { id: trialId },
+      select: {
+        projectId: true,
+        run: { select: { experimentId: true, experiment: { select: { plan: true } } } },
+      },
+    });
+    const original = trial.run
+      ? await this.db.scoreVersion.findUnique({
+          where: { experimentId_number: { experimentId: trial.run.experimentId, number: 1 } },
+        })
+      : null;
+    const passMark = trial.run
+      ? planSchema.parse(trial.run.experiment.plan).analysis.rubricPassMark
+      : null;
+    return { trialId, terms, projectId: trial.projectId, scoring: original, passMark };
+  }
+
+  /** A paused runner gets one bit. A replay of that boundary reuses the exact same marks. */
+  async stepDecision(
+    attemptId: string,
+    trialId: string,
     version: TaskVersion,
     terms: TrialTerms,
-    projectId: string,
-    scoring: ScoreVersion | null,
-    passMark: number | null,
-  ) {
-    const { trialId, output } = attempt;
+    output: TrialOutput,
+  ): Promise<boolean> {
+    const steps = output.steps ?? [];
+    const last = steps.at(-1);
+    if (!last || last.position !== steps.length) throw new RerunRequired();
+    const attempt = await this.db.attempt.findUniqueOrThrow({
+      where: { id: attemptId, trialId },
+      select: { stepGrades: true },
+    });
+    const cache = cachedGrades.parse(attempt.stepGrades ?? {});
+    const key = String(last.position);
+    if (!cache[key]) {
+      const result = await this.assess(
+        readContent(version),
+        steps,
+        last.position,
+        await this.original(trialId, terms),
+      );
+      cache[key] = result;
+      await this.db.attempt.updateMany({
+        where: { id: attemptId, state: 'running' },
+        data: { stepGrades: toJson(cache) },
+      });
+    }
+    return cache[key].grade?.passed ?? false;
+  }
+
+  async score(attempt: Attempt, version: TaskVersion, context: Scoring) {
+    const { scoring, previous, terms, trialId } = context;
+    const judgeIdentity: Pick<Assessed, 'realModel' | 'judgeModelEntryId'> = {
+      realModel: null,
+      judgeModelEntryId: null,
+    };
     const base = {
       trialId,
       taskVersionId: version.id,
       number: scoring?.number ?? 1,
       scoreVersionId: scoring?.id ?? null,
+      ...judgeIdentity,
     };
     const content = readContent(version);
-    let rubric: RubricResult | null = null;
-    let judgeModelEntryId: string | null = null,
-      realModel: string | null = null;
-    if (content.criteria.length) {
-      const choice = await judgeChoice(this.db, scoring?.judgeModelEntryId);
-      judgeModelEntryId = choice?.modelEntryId ?? null;
-      realModel = choice?.realModel ?? null;
-      if (
-        choice?.eligible &&
-        (!scoring?.realModel || (realModel && sameRealModel(scoring.realModel, realModel)))
-      ) {
-        const left = output === null ? null : parseTrialOutput(output);
-        const result = await mark(
-          this.db,
-          this.settings,
-          choice,
-          { projectId, purpose: 'judge', trialId, ...(scoring ? { workId: scoring.id } : {}) },
-          { ...content, passMark: passMark ?? content.passMark },
-          left?.final_answer ?? '',
-          left?.changed_files.flatMap((f) =>
-            f.content === null ? [] : [{ path: f.path, content: f.content }],
-          ),
-        );
-        realModel = result.realModel;
-        rubric = result.rubric;
+    const saved = attempt.output ? (parseTrialOutput(attempt.output).steps ?? []) : [];
+    const cache =
+      previous === undefined && base.number === 1
+        ? cachedGrades.parse(attempt.stepGrades ?? {})
+        : {};
+    const assessments: AssessmentResult[] = [];
+    const executed: StepOutput[] = [];
+    let stopped = false;
+    for (const [index, step] of content.steps.entries()) {
+      const position = index + 1;
+      const policy = {
+        step: position,
+        weight: step.weight,
+        required: step.required,
+        stop_on_failure: step.stopOnFailure,
+      };
+      if (stopped) {
+        assessments.push({ ...policy, status: 'skipped', grade: null });
+        continue;
       }
-      if (!rubric)
+      const evidence = saved[index];
+      if (!evidence || evidence.position !== position || evidence.status === 'interrupted') {
+        if (previous !== undefined || base.number !== 1) throw new RerunRequired();
         return {
           ...base,
-          realModel,
-          judgeModelEntryId,
-          ...judgeFault(attempt),
+          ...decideResult(attempt, new PlatformFault('Step evidence was not saved.')),
         };
+      }
+      executed.push(evidence);
+      const result =
+        cache[String(position)] ?? (await this.assess(content, executed, position, context));
+      if (result.judgeModelEntryId) {
+        base.realModel = result.realModel;
+        base.judgeModelEntryId = result.judgeModelEntryId;
+      }
+      if (!result.grade)
+        return {
+          ...base,
+          ...(result.fault
+            ? decideResult(attempt, new PlatformFault(result.fault))
+            : judgeFault(attempt)),
+        };
+      assessments.push({ ...policy, status: evidence.status, grade: result.grade });
+      stopped =
+        evidence.status === 'budget_reached' || (step.stopOnFailure && !result.grade.passed);
     }
-    const grade = await this.evaluate(version, output, terms, rubric);
+    if (content.checks.length || content.criteria.length) {
+      const result = await this.assess(content, executed, null, context);
+      if (result.judgeModelEntryId) {
+        base.realModel = result.realModel;
+        base.judgeModelEntryId = result.judgeModelEntryId;
+      }
+      if (!result.grade)
+        return {
+          ...base,
+          ...(result.fault
+            ? decideResult(attempt, new PlatformFault(result.fault))
+            : judgeFault(attempt)),
+        };
+      assessments.push({
+        step: null,
+        status: 'completed',
+        weight: content.taskWeight,
+        grade: result.grade,
+      });
+    }
+    const grade = await this.askAgain(
+      { assessments, pass_mark: content.overallPassMark },
+      terms.platformFaultRetries,
+    );
+    if (previous !== undefined && grade instanceof PlatformFault) throw grade;
     return {
       ...base,
-      judgeModelEntryId,
-      realModel,
       ...decideResult(attempt, grade),
       ...(grade instanceof PlatformFault ? {} : { grade: toJson(grade) }),
     };
   }
 
-  async evaluate(
-    version: TaskVersion,
-    output: unknown,
+  private async assess(
+    content: VersionContent,
+    steps: StepOutput[],
+    position: number | null,
+    context: Scoring,
+  ): Promise<Assessed> {
+    const { projectId, scoring, passMark, trialId, terms, previous } = context;
+    const assessment = position === null ? content : content.steps[position - 1];
+    const last = steps.at(-1);
+    if (!assessment || !last) throw new RerunRequired();
+    const startingFiles = position === null ? content.startingFiles : last.starting_files;
+    // Only the revised execution path needs evidence. A history refresh reuses existing marks.
+    if (previous !== undefined || (scoring && scoring.number !== 1)) {
+      if (context.filesOmitted && needsFiles(assessment, previous === undefined))
+        throw new RerunRequired();
+      if (assessment.checks.some((check) => needsOmittedContent(check, last)))
+        throw new RerunRequired();
+      if (
+        previous === undefined &&
+        assessment.criteria.length &&
+        steps.some((step) =>
+          step.changed_files.some((file) => file.content === null && file.omitted !== 'not_text'),
+        )
+      )
+        throw new RerunRequired();
+    }
+    const result: Assessed = { grade: null, fault: null, judgeModelEntryId: null, realModel: null };
+    let rubric: RubricResult | null = null;
+    if (assessment.criteria.length) {
+      if (previous !== undefined) {
+        // Task marks cover exactly the executed prefix in the previous score version.
+        if (position === null && steps.length !== (previous?.stopped_at ?? content.steps.length))
+          throw new NewMarksRequired();
+        rubric =
+          previous?.assessments?.find((a) => a.step === position)?.grade?.rubric_result ?? null;
+        if (!rubric) throw new NewMarksRequired();
+      } else {
+        const choice = await judgeChoice(this.db, scoring?.judgeModelEntryId);
+        result.judgeModelEntryId = choice?.modelEntryId ?? null;
+        result.realModel = choice?.realModel ?? null;
+        if (
+          !choice?.eligible ||
+          (scoring?.realModel &&
+            (!choice.realModel || !sameRealModel(scoring.realModel, choice.realModel)))
+        )
+          return result;
+        const evidence = judgeEvidence(content, steps, position);
+        if (!evidence) throw new RerunRequired();
+        const { trajectory, scope, reply, files } = evidence;
+        const marking = await mark(
+          this.db,
+          this.settings,
+          choice,
+          { projectId, purpose: 'judge', trialId, ...(scoring ? { workId: scoring.id } : {}) },
+          {
+            ...assessment,
+            sessions: trajectory.map(({ prompt }) => ({ prompt })),
+            startingFiles,
+            passMark: passMark ?? assessment.passMark,
+          },
+          reply,
+          files,
+          { trajectory, scope },
+        );
+        result.realModel = marking.realModel;
+        rubric = marking.rubric;
+        if (!rubric) return result;
+      }
+    }
+    // Saved deltas use the TaskVersion's starting files, even for a retained workspace.
+    // only_changed compares to the actual pre-step snapshot instead.
+    const grade = await this.evaluateAssessment(
+      { ...assessment, startingFiles: position === null ? startingFiles : workspaceBefore(last) },
+      last,
+      terms,
+      rubric,
+      content.startingFiles,
+    );
+    if (grade instanceof PlatformFault) {
+      if (previous !== undefined) throw grade;
+      result.fault = grade.message;
+    } else result.grade = grade;
+    return result;
+  }
+
+  async evaluateAssessment(
+    {
+      startingFiles,
+      checks,
+      scoring,
+    }: Pick<VersionContent, 'checks' | 'scoring'> & { startingFiles: GradeRequest['files'] },
+    output: Pick<TrialOutput, 'final_answer' | 'changed_files' | 'removed_files'>,
     terms: TrialTerms,
     rubric: RubricResult | null = null,
+    baseFiles = startingFiles,
   ) {
-    const { startingFiles, checks, scoring } = readContent(version);
-    const left = leftBehind(output, startingFiles);
+    const left = { final_answer: output.final_answer, files: workspaceAfter(output, baseFiles) };
     const runs = [];
     for (const check of checks)
       if (check.type === 'unit_tests')
@@ -176,7 +392,7 @@ export class TrialGrader {
   }
   /** The grade, or the fault of the last try when none gave one. */
   private async askAgain(
-    request: GradeRequest,
+    request: GradeRequest | AggregateRequest,
     retries: number,
   ): Promise<GradeResult | PlatformFault> {
     let wait = FIRST_WAIT_MS;
@@ -193,8 +409,11 @@ export class TrialGrader {
     }
   }
 
-  private async ask(request: GradeRequest): Promise<GradeResult> {
-    const address = new URL('/grade', this.settings.gradingUrl).href;
+  private async ask(request: GradeRequest | AggregateRequest): Promise<GradeResult> {
+    const address = new URL(
+      'assessments' in request ? '/aggregate' : '/grade',
+      this.settings.gradingUrl,
+    ).href;
     const answer = await callInternal('The grading service', address, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -208,7 +427,11 @@ export class TrialGrader {
       throw new PlatformFault(`The grading service refused a call, with status ${status}.`);
     }
     const grade = await readGrade(answer);
-    if (grade.checks.length !== request.checks.length) {
+    if (
+      'checks' in request
+        ? grade.checks.length !== request.checks.length
+        : grade.assessments?.length !== request.assessments.length
+    ) {
       throw new PlatformFault('The grading service did not answer for every check.');
     }
     return grade;
@@ -221,18 +444,6 @@ async function readGrade(answer: Response): Promise<GradeResult> {
   } catch (error) {
     throw new PlatformFault(`The grading service gave no valid answer: ${String(error)}`);
   }
-}
-
-/** The final answer and the workspace as the agent left it. Nothing when none of it could be read. */
-function leftBehind(
-  stored: unknown,
-  startingFiles: StartingFile[],
-): Pick<GradeRequest, 'final_answer' | 'files'> {
-  if (stored === null) return { final_answer: null, files: [] };
-  const { final_answer, changed_files, removed_files } = parseTrialOutput(stored);
-  const gone = new Set([...removed_files, ...changed_files.map(({ path }) => path)]);
-  const unchanged = startingFiles.filter(({ path }) => !gone.has(path));
-  return { final_answer, files: [...unchanged, ...changed_files] };
 }
 
 /**
@@ -260,10 +471,15 @@ export function decideResult(
     };
   }
   if (passed) return { ending: 'passed', reason: null };
-  if (grade.rubric_result)
+  if (grade.stopped_at)
     return {
       ending: 'failed_wrong_result',
-      reason: 'The combined score or a required check or criterion did not pass.',
+      reason: 'Stopped after step ' + String(grade.stopped_at) + ' failed.',
+    };
+  if (grade.rubric_result || (grade.assessments?.length ?? 0) > 1)
+    return {
+      ending: 'failed_wrong_result',
+      reason: 'The combined score or a required step, check or criterion did not pass.',
     };
   const count = checks.filter(({ outcome }) => outcome !== 'passed').length;
   return {

@@ -6,7 +6,7 @@
       "session": 1,
       "harness_version": "0.52.1",
       "settings": {
-        "model": "deepseek-v4-pro",
+        "model": "gpt-6-luna",
         "temperature": 0.2,
         "thinking_effort": "high",
         "max_output_tokens": 4096

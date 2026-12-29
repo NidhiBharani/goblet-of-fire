@@ -7,7 +7,6 @@ import pytest
 from adapter_kit import Finished, Harness, Trials, check, marker, read_manifests
 from adapter_kit.trials import builds
 from contracts import (
-    LaterSession,
     MemoryLoaded,
     MemoryWritten,
     MessageEvent,
@@ -15,6 +14,7 @@ from contracts import (
     SkillOffered,
     SkillUsed,
     StartingFile,
+    TaskStepInput,
     ToolResult,
 )
 
@@ -22,7 +22,7 @@ RELEASES = [Harness(build) for build in builds(read_manifests()["hermes"])]
 
 
 @pytest.mark.parametrize("release", RELEASES, ids=lambda h: h.manifest.version)
-@pytest.mark.parametrize("model", ["mistral-large-4", "deepseek-v4-pro"])
+@pytest.mark.parametrize("model", ["mistral-5-nano", "gpt-6-luna"])
 def test_remembers_each_change(release: Harness, model: str, trials: Trials) -> None:
     spec = trials.spec(release.script("remember"))
     spec.settings.model = model
@@ -82,7 +82,9 @@ def test_a_chat_reply_reports_only_its_own_tool_calls(release: Harness, trials: 
 def test_linked_sessions_with_and_without_a_profile(release: Harness, trials: Trials) -> None:
     plain = trials.spec("Check the order.")
     plain.memory.on = True
-    plain.later_sessions = [LaterSession(marker("recall-reference"))]
+    recall = TaskStepInput(
+        position=2, session=2, reset_workspace=True, prompt=marker("recall-reference")
+    )
     pinned = plain.model_copy(deep=True)
     pinned.instructions = "Always check order references."
     pinned.memory.files = [StartingFile(path="MEMORY.md", content="Reference is blue.")]
@@ -99,7 +101,7 @@ def test_linked_sessions_with_and_without_a_profile(release: Harness, trials: Tr
         )
     ]
     for spec, answer, seed in [(pinned, "Blue.", "Reference is blue."), (plain, "Unknown.", "")]:
-        run = trials.run(release.manifest, spec)
+        run = trials.run(release.manifest, spec, following=[recall])
         events = check(run, release.manifest, Finished())
         assert run.output and run.output.final_answer == answer
         assert [
