@@ -43,7 +43,7 @@ Exported from Agent-Evals-PRD.xlsx. The workbook is the source; do not edit here
 | Brief: Problem | We add skills: did the agent get better? | PRJ-05, RUN-02 | Covered |
 | Brief: Problem | We turn on memory: did the agent get better? | CFG-02, RUN-02 | Covered |
 | Brief: Problem | How sure are we? | CMP-01, CMP-02, CMP-06 | Covered |
-| Whiteboard | Any harness (Hermes, OpenCode) x any model (Mistral, DeepSeek) x setting | HAR-02, MOD-02, CFG-01, CMP-04 | Covered |
+| Whiteboard | Any harness (Hermes, OpenCode) x any model (OpenAI Luna, Mistral 5 Nano) x setting | HAR-02, MOD-02, CFG-01, CMP-04 | Covered |
 | Whiteboard | Settings apply to the harness, the model and the task set | CFG-01, RUN-01, AUD-04, RUN-15 | Covered |
 | Whiteboard | Task set as another dimension | TSK-01 | Covered |
 | Whiteboard | Deterministic graders and rubric | GRD-01, GRD-02 | Covered |

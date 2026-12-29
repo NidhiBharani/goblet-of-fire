@@ -793,6 +793,11 @@ const routes: Record<string, Access> = {
     at: inProject(() => 'agents/' + randomUUID()),
     refusedWith: 404,
   },
+  'GET /api/projects/:projectId/task-imports/workbook': {
+    permission: 'task.edit',
+    also: 'answer.view',
+    at: inProject((p) => `task-imports/workbook?taskSetId=${p.id}`),
+  },
   'POST /api/projects/:projectId/task-imports/shipped': {
     permission: 'task.edit',
     at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
@@ -1687,7 +1692,7 @@ test('an engineer sees the expected value of every check, as an admin does', asy
   const address = `/api/projects/${id}/task-versions/${taskVersionId}`;
   const seen = await engineer.call('GET', address);
 
-  expect(seen.body).toMatchObject({ checks: [{ expected: String.raw`\b42\b` }] });
+  expect(seen.body).toMatchObject({ steps: [{ checks: [{ expected: String.raw`\b42\b` }] }] });
   for (const role of ['engineer', 'decision_maker']) {
     const task = await member(role).call('GET', address);
     expect(task.body).toMatchObject({ answersHidden: true });
@@ -1827,7 +1832,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   const { taskId } = z.object({ taskId: z.string() }).parse(body);
   const path = base + '/tasks/' + taskId;
   const content = {
-    sessions: [{ prompt: 'Reply' }],
+    prompt: 'Reply',
     checks: [
       { type: 'final_answer_equals', name: 'Result', expected: 'OK' },
       {
@@ -1840,7 +1845,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
     answer: { finalAnswer: 'hidden', goodReplies: ['hidden'], badReplies: ['hidden'] },
     criteria: [{ id: 'one', text: 'Correct', passExample: 'hidden', failExample: 'hidden' }],
   };
-  const put = async (data: object) => admin.call('PUT', path + '/draft', data);
+  const put = async (data: object) => admin.call('PUT', path + '/draft', { steps: [data] });
   const save = async (basedOnVersionId: string | null, note = 'Reason') =>
     admin.call('POST', path + '/versions', { basedOnVersionId, note });
   await put({ reasoning: 'incomplete' });
@@ -1883,7 +1888,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   expect(JSON.stringify(publicVersion.body)).not.toContain('hidden');
   expect(publicVersion.body).toMatchObject({
     answersHidden: true,
-    checks: [{ expected: 'OK' }, { name: 'Suite' }],
+    steps: [{ checks: [{ expected: 'OK' }, { name: 'Suite' }] }],
   });
   const start = async () => admin.call('POST', path + '/draft', { fromVersionId: first.versionId });
   await start();
@@ -1892,8 +1897,11 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   expect(second.number).toBe(2);
   expect(second.partHashes.reasoning).not.toBe(first.partHashes.reasoning);
   expect({ ...second.partHashes, reasoning: first.partHashes.reasoning }).toEqual(first.partHashes);
-  expect((await admin.call('GET', address)).body).toMatchObject({ ...first, reasoning: '' });
-  expect(await start()).toMatchObject({ body: { content: { reasoning: '' } } });
+  expect((await admin.call('GET', address)).body).toMatchObject({
+    ...first,
+    steps: [{ reasoning: '' }],
+  });
+  expect(await start()).toMatchObject({ body: { content: { steps: [{ reasoning: '' }] } } });
   expect(await save(first.versionId)).toMatchObject({
     status: 409,
     body: { versionId: second.versionId },
@@ -1983,6 +1991,7 @@ test('losing answer.view closes both ways to copy and read a task draft', async 
     const version = await secondEngineer.call('GET', base + '/task-versions/' + taskVersionId);
     expect(version.body).toMatchObject({ answersHidden: true });
     expect(version.body).not.toHaveProperty('answer');
+    expect(version.body).not.toHaveProperty('steps.0.answer');
     const trial = await secondEngineer.call('GET', base + '/trials/' + engineersProject.trialId);
     expect(trial.status).toBe(200);
     expect(trial.body).not.toHaveProperty('grading.answer');

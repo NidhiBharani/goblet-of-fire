@@ -130,9 +130,21 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
         dismissed: [],
       });
       expect(version.inUseVersionId).toBe(version.versionId);
-      expect(version.reasoning.length).toBeGreaterThan(0);
+      expect(version.steps).toHaveLength(Number(sessions));
+      for (const [index, step] of version.steps.entries()) {
+        expect(step.session).toBe(index + 1);
+        if (index) expect(step.resetWorkspace).toBe(true);
+        expect(step.checks.length + step.criteria.length).toBeGreaterThan(0);
+        expect(step.answer?.finalAnswer || step.answer?.files.length).toBeTruthy();
+      }
+      const final = version.steps.at(-1);
+      if (!final) throw new Error('Missing sample step');
+      expect(final.reasoning.length).toBeGreaterThan(0);
       expect(Object.values(version.limits).every(Boolean)).toBe(true);
-      const types = version.graderTypes.map((t) =>
+      const types = [
+        ...final.checks.map((c) => c.type),
+        ...(final.criteria.length ? ['rubric'] : []),
+      ].map((t) =>
         t === 'final_answer_equals'
           ? 'exact match'
           : t === 'unit_tests'
@@ -151,12 +163,12 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
           expect(visible).not.toContain(fact);
         }
       }
-      for (const check of version.checks)
+      for (const check of final.checks)
         if (check.type === 'final_answer_equals')
           expect(version.sessions.at(-1)?.prompt).not.toContain(z.string().parse(check.expected));
-      if (version.criteria.length) {
-        expect(version.answer?.goodReplies.length).toBeGreaterThan(0);
-        expect(version.answer?.badReplies.length).toBeGreaterThan(0);
+      if (final.criteria.length) {
+        expect(final.answer?.goodReplies.length).toBeGreaterThan(0);
+        expect(final.answer?.badReplies.length).toBeGreaterThan(0);
       }
     }
     expect(tasks.filter((t) => t.graderTypes.includes('rubric'))).toHaveLength(10);
@@ -186,6 +198,22 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       .array()
       .parse((await admin.call('POST', path + '&confirm=' + preview.token)).body);
     expect(imported).toHaveLength(32);
+    const excel = await fetch(origin + base + '/task-imports/workbook?taskSetId=' + project, {
+      headers: { cookie: admin.cookie },
+    });
+    expect(excel.status).toBe(200);
+    const book = new FormData();
+    book.append('file', await excel.blob(), 'samples.xlsx');
+    const destination = base + '/task-imports?taskSetId=' + project;
+    const previewExcel = await admin.upload(destination, book);
+    expect(previewExcel.status, JSON.stringify(previewExcel.body)).toBe(201);
+    const { token } = importPreviewSchema.parse(previewExcel.body);
+    const restored = privateDraftSchema
+      .array()
+      .parse((await admin.upload(destination + '&confirm=' + token, book)).body);
+    expect(restored).toHaveLength(32);
+    for (const { taskId, content } of imported)
+      expect(restored.find((d) => d.taskId === taskId)?.content).toMatchObject(content);
     expect(await get('/task-sets/' + project + '/versions')).toEqual(publications);
     expect(await get(version)).toMatchObject({
       ...taskVersionSchema.parse(before),

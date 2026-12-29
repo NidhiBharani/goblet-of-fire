@@ -4,7 +4,8 @@ import { parseTraceEvent } from '@goblet/contracts';
 import { z } from 'zod';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { controlLink } from './proxy-link.js';
+import { postForLong } from '../orchestrator/internal-call.js';
+import { controlLink, platformTimeoutSeconds } from './proxy-link.js';
 
 interface PlatformCall {
   purpose: 'web_draft' | 'model_test' | 'failure_suggestion' | 'ai_review';
@@ -39,15 +40,14 @@ export class PlatformCalls {
     )
       throw new BadRequestException('Choose an approved model.');
     const link = await controlLink(this.database, this.settings);
-    const answer = await fetch(new URL('/platform-calls', this.settings.gatewayControlUrl), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ link, model: model.name, request }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(245000),
-    }).catch(() => null);
-    if (!answer?.ok) throw new BadGatewayException('The gateway did not answer.');
-    const record = z.object({ call: z.json(), response: z.json() }).parse(await answer.json());
+    const answer = await postForLong(
+      'Model gateway',
+      new URL('/platform-calls', this.settings.gatewayControlUrl).href,
+      { link, model: model.name, request },
+      platformTimeoutSeconds(this.settings, link) * 1000,
+    ).catch(() => null);
+    if (!answer) throw new BadGatewayException('The gateway did not answer.');
+    const record = z.object({ call: z.json(), response: z.json() }).parse(answer);
     const call = parseTraceEvent(record.call);
     if (call.type !== 'model_call') throw new BadGatewayException('No model call record.');
     await this.database.platformModelCall.create({

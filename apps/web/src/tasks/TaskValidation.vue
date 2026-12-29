@@ -78,8 +78,12 @@ const toneOf = ({ outcome }: Line) =>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="c in validation.checks" :key="c.name">
-          <th scope="row">{{ validationName(c.name) }}</th>
+        <tr v-for="c in validation.checks" :key="String(c.step) + c.name">
+          <th scope="row">
+            <span class="muted">{{ c.step ? `Step ${c.step}` : 'Task' }}</span><br />{{
+              validationName(c.name)
+            }}
+          </th>
           <td><StateTag :state="validationResult(c)" /></td>
           <td>
             <p v-if="c.outcome !== 'passed' || !c.grade">{{ c.detail }}</p>
@@ -100,7 +104,7 @@ const toneOf = ({ outcome }: Line) =>
                 <RubricMarks
                   v-if="c.grade.rubric_result"
                   :result="c.grade.rubric_result"
-                  :criteria="task.criteria"
+                  :criteria="c.step ? (task.steps[c.step - 1]?.criteria ?? []) : task.criteria"
                 />
               </div>
             </details>
@@ -108,7 +112,7 @@ const toneOf = ({ outcome }: Line) =>
         </tr></tbody
     ></DataTable>
     <MemoryCheck
-      v-if="edit && validation && !pending(validation.state) && task.sessions.length > 1"
+      v-if="edit && validation && !pending(validation.state) && task.sessionCount > 1"
       :path="path()"
       :base="'/projects/' + projectId"
       :running="validation.checks.some((c) => c.unfinishedTrials)"

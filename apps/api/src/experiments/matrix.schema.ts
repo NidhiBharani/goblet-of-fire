@@ -11,6 +11,7 @@ const overrides = harnessSettingsSchema.extend({
   temperature: z.number().nullable(),
   thinkingEffort: z.string().nullable(),
   maxOutputTokens: z.number().nullable(),
+  timeoutSeconds: z.number().nullable(),
   stepBudget: z.number(),
   tokenBudget: z.number(),
 });
@@ -20,6 +21,7 @@ const settings = z
     temperature: fields.temperature.array().min(1),
     thinkingEffort: fields.thinkingEffort.array().min(1),
     maxOutputTokens: fields.maxOutputTokens.array().min(1),
+    timeoutSeconds: fields.timeoutSeconds.array().min(1),
     stepBudget: fields.stepBudget.array().min(1),
     tokenBudget: fields.tokenBudget.array().min(1),
     instructions: fields.instructions.array().min(1),

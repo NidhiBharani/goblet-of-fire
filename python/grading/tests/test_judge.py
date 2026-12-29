@@ -145,3 +145,46 @@ def test_extra_labelled_reply_has_its_own_criteria() -> None:
     result = TestClient(app).post("/judge-agreement", json={"replies": replies}).json()
     assert result["total"] == result["agreed"] == 151
     assert not result["eligible"]
+
+
+def test_task_judge_can_cite_an_earlier_reply_in_the_supplied_trajectory() -> None:
+    trajectory: list[dict[str, object]] = [
+        {
+            "session": 1,
+            "prompt": "Calculate",
+            "reply": "Total 10",
+            "files": [],
+            "removed_files": [],
+        },
+        {"session": 2, "prompt": "Explain", "reply": "Later", "files": [], "removed_files": []},
+    ]
+    with canned([json.dumps({"marks": [TOTAL]})]) as (url, seen):
+        response = TestClient(app).post(
+            "/judge",
+            json={
+                "question": "Review the whole task",
+                "answer": "10",
+                "reasoning": "",
+                "criteria": [
+                    dict(
+                        id="total",
+                        text="Total",
+                        weight=1,
+                        required=True,
+                        passExample="",
+                        failExample="",
+                    )
+                ],
+                "reply": "Later",
+                "pass_mark": 80,
+                "files": [],
+                "trajectory": trajectory,
+                "scope": "task",
+                "model": "marker",
+                "gateway": url,
+                "token": "unused",
+            },
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["rubric_result"]["passed"]
+    assert json.loads(json.loads(seen[0])["messages"][1]["content"])["trajectory"] == trajectory

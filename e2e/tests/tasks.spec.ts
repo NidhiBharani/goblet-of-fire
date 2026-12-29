@@ -1,6 +1,8 @@
 import { text } from '../response-fields.js';
 import { startExperiment } from '../start-experiment.js';
 import { resolve } from 'node:path';
+import readExcel from 'read-excel-file/node';
+import writeExcel from 'write-excel-file/node';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { valueOf } from '../trial-page.js';
@@ -96,6 +98,11 @@ test('the task list filters by set and tags and keeps the selection in the addre
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
 });
 
+const hiddenTest = {
+  path: 'test_numbers.py',
+  content: 'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
+};
+
 async function savedTask(page: Page, base: string, publish: boolean) {
   const api = '/api' + base;
   const created = await page.request.post(api + '/tasks', {
@@ -110,30 +117,40 @@ async function savedTask(page: Page, base: string, publish: boolean) {
   expect(created.ok()).toBe(true);
   const task = api + '/tasks/' + text(await created.json(), 'taskId');
   const data = {
-    sessions: [{ prompt: 'Add 40 and 2.' }, { prompt: 'Return just the total.' }],
     startingFiles: [{ path: 'numbers.txt', content: '40 2' }],
     limits: { steps: 8, minutes: 2, memoryGb: 1 },
     networkPolicy: 'limited',
     allowedDomains: ['example.org'],
-    answer: { finalAnswer: '42' },
-    checks: [
-      { type: 'final_answer_equals', name: 'Total', expected: '42', required: true, weight: 3 },
-      { type: 'file_exists', name: 'File', path: 'numbers.txt', weight: 1, required: false },
+    steps: [
       {
-        type: 'unit_tests',
-        name: 'Inputs',
-        command: 'pytest',
-        test_files: [
+        prompt: 'Add 40 and 2.',
+        answer: { finalAnswer: '42' },
+        checks: [
+          { type: 'final_answer_equals', name: 'Total', expected: '42', required: true, weight: 3 },
+          { type: 'file_exists', name: 'File', path: 'numbers.txt', weight: 1, required: false },
           {
-            path: 'test_numbers.py',
-            content: 'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
+            type: 'unit_tests',
+            name: 'Inputs',
+            command: 'pytest',
+            test_files: [hiddenTest],
+            weight: 1,
+            required: false,
           },
         ],
-        weight: 1,
-        required: false,
+        scoring: { rule: 'weighted', passMark: 90, rubricWeight: 0 },
       },
+      ...(publish
+        ? []
+        : [
+            {
+              prompt: 'Return just the total.',
+              session: 2,
+              resetWorkspace: true,
+              answer: { finalAnswer: '42' },
+              checks: [{ type: 'final_answer_equals', name: 'Recall', expected: '42' }],
+            },
+          ]),
     ],
-    scoring: { rule: 'weighted', passMark: 90, rubricWeight: 0 },
   };
   expect((await page.request.put(task + '/draft', { data })).ok()).toBe(true);
   const save = await page.request.post(task + '/versions', {
@@ -256,9 +273,7 @@ authorTest(
     await field('Focus').fill('Totals');
     await field('Measures').selectOption('control');
     await button('Create draft').click();
-    await field('Session 1').fill('Add 40 and 2.');
-    await button('Add session').click();
-    await field('Session 2').fill('Return just the total.');
+    await field('Step prompt').fill('Add 40 and 2.');
     await button('Add file').first().click();
     await field('Starting files path').fill('numbers.txt');
     await field('Starting files content').fill('40 2');
@@ -282,12 +297,26 @@ authorTest(
     await button('Add check').click();
     await field('Check name').last().fill('Inputs');
     await button('Add file').last().click();
-    await field('Hidden tests path').fill('test_numbers.py');
-    await field('Hidden tests content').fill(
-      'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
-    );
+    await field('Hidden tests path').fill(hiddenTest.path);
+    await field('Hidden tests content').fill(hiddenTest.content);
     await button('Weighted score').click();
     await field('Task pass mark (%)').fill('90');
+    await button('Add step').click();
+    await field('Step prompt').fill('Temporary');
+    await button('Remove step').click();
+    await button('Duplicate step').click();
+    await field('Step prompt').fill('Return just the total.');
+    await button('Move up').click();
+    await expect(field('Step prompt')).toHaveValue('Return just the total.');
+    await button('Move down').click();
+    await field('Start a new session').check();
+    await field('Reset workspace').check();
+    await field('Step weight').fill('2');
+    await field('Require this step to pass').check();
+    await field('Stop on failure').check();
+    await field('Step token limit').fill('800');
+    await field('Check name').nth(1).fill('File');
+    await button('Step 1').click();
     await button('Save version').click();
     await expect(field('Reason for version')).toHaveAccessibleDescription(
       'Give a reason to save a version.',
@@ -321,12 +350,20 @@ authorTest(
     await button('Copy task').click();
     await field('Destination task set').selectOption({ label: 'Project tasks' });
     await button('Create copy').click();
-    await expect(field('Session 1')).toHaveValue('Add 40 and 2.');
-    await expect(field('Session 2')).toHaveValue('Return just the total.');
+    await expect(field('Step prompt')).toHaveValue('Add 40 and 2.');
+    await button('Step 2').click();
+    await expect(field('Step prompt')).toHaveValue('Return just the total.');
+    await expect(field('Start a new session')).toBeChecked();
+    await expect(field('Reset workspace')).toBeChecked();
+    await expect(field('Step weight')).toHaveValue('2');
+    await expect(field('Require this step to pass')).toBeChecked();
+    await expect(field('Stop on failure')).toBeChecked();
+    await expect(field('Step token limit')).toHaveValue('800');
+    await button('Step 1').click();
     await expect(field('Starting files content')).toHaveValue('40 2');
-    await expect(field('Hidden tests path')).toHaveValue('test_numbers.py');
+    await expect(field('Hidden tests path')).toHaveValue(hiddenTest.path);
     await expect(field('Task pass mark (%)')).toHaveValue('90');
-    await field('Session 1').fill('Multiply 40 by 2.');
+    await field('Step prompt').fill('Multiply 40 by 2.');
     await field('Reason for version').fill('Different operation');
     await button('Save version').click();
     await expect(page.getByText('Version 1. Different operation')).toBeVisible();
@@ -415,7 +452,7 @@ authorTest(
       });
       await button('Draft from version 3').click();
       expect(await question).toBe('Replace your private draft with this version?');
-      await field('Session 1').fill('Add 41 and 1.');
+      await field('Step prompt').fill('Add 41 and 1.');
       await expect(page.getByText(/Effect on results\. Rerun this task/)).toBeVisible();
       await button('No review').click();
       await field('Reason for version').fill('Change the operands');
@@ -504,5 +541,54 @@ authorTest(
     await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Practice');
     // A draft that was never a version is described by what it holds.
     await expect(page.getByRole('row', { name: /MIX-07/ })).toContainText('Final answer equals');
+  },
+);
+
+authorTest(
+  'An author edits the Excel workbook, previews the changes and imports only drafts',
+  async ({ page, base, button, field }) => {
+    const importing = page.getByRole('region', { name: 'Import tasks' });
+    await importing.getByLabel('Destination set').selectOption({ label: 'Project tasks' });
+    await button('Preview sample tasks').click();
+    await button('Confirm import').click();
+    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
+    const downloaded = page.waitForEvent('download');
+    await button('Download Excel').click();
+    const file = await downloaded;
+    const sheets = await readExcel(await file.path(), { trim: false });
+    expect(sheets.map(({ sheet }) => sheet)).toEqual(['Tasks', 'Steps', 'Checks', 'Criteria']);
+    expect(sheets[0]?.data).toHaveLength(33);
+    const steps = sheets[1]?.data;
+    const second = steps?.find((row) => row[0] === 'FIL-05' && row[1] === 2);
+    if (!second) throw new Error('Missing second instruction');
+    second[2] = 'Give total net revenue in dollars, as digits only.';
+    second[4] = false;
+    const upload = async () =>
+      field('Choose Excel').setInputFiles({
+        name: 'tasks.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: await writeExcel(sheets).toBuffer(),
+      });
+    await upload();
+    await expect(importing).toContainText(
+      'Memory tasks must reset the workspace between sessions.',
+    );
+    await expect(button('Confirm import')).toHaveCount(0);
+    second[4] = true;
+    await upload();
+    await expect(importing.getByLabel('Draft changes')).toContainText('Replace my draft');
+    await button('Confirm import').click();
+    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
+    const row = page.getByRole('row', { name: /FIL-05/ });
+    await expect(row).toContainText('Draft');
+    await row.getByRole('link', { name: 'Use a corrected unit' }).click();
+    await button('Step 2').click();
+    await expect(field('Step prompt')).toHaveValue(
+      'Give total net revenue in dollars, as digits only.',
+    );
+    const versions = await page.request.get(
+      '/api' + base + '/task-sets/' + base.slice('/projects/'.length) + '/versions',
+    );
+    expect(await versions.json()).toEqual([]);
   },
 );

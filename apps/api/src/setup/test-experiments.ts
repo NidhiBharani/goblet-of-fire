@@ -3,11 +3,8 @@ import { prepareModels, lockedModel } from '../models/versions.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { createConfig } from '../configs/create-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { modelEntryNamed } from './sample-project.js';
+import { COMPARISON_MODEL, modelEntryNamed } from './sample-project.js';
 import { createMissingTasks, totalStated, type TestTask } from './test-tasks.js';
-
-/** The canned model's scripts `first-model-only` and `second-model-only` name it too. */
-const SECOND_MODEL = 'qwen4-max';
 
 /**
  * What tests of experiments run: a config for each pair of two models and two harness builds, and
@@ -87,7 +84,7 @@ async function createMissingConfigs(
     include: { harnessBuild: true, modelEntry: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  const secondModel = await modelEntryNamed(database, SECOND_MODEL);
+  const secondModel = await modelEntryNamed(database, COMPARISON_MODEL);
   // Use a real installed release with its own image, kit result and capability map.
   const secondBuild = await database.harnessBuild.findFirstOrThrow({
     where: { name: firstBuild.name, id: { not: firstBuild.id }, status: { installed: true } },

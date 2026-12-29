@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 import { taskParts } from '../trail/trail.schema.js';
-import { versionContent } from '../tasks/task.schema.js';
+import { versionContent, type VersionContent } from '../tasks/task.schema.js';
 import { labelSchema, reviewModeSchema } from './label.schema.js';
 
 export const text = typedText.min(1);
@@ -133,3 +133,19 @@ export const reviewDetailSchema = summarySchema.extend(recordSchema.shape).exten
 });
 export type ReviewDetail = z.infer<typeof reviewDetailSchema>;
 export * from './label.schema.js';
+
+/** Check names and criterion ids need only be unique inside their own assessment. */
+export function reviewTargets(task: VersionContent) {
+  const assessments = [...task.steps, task];
+  const targets = assessments.flatMap((a, index) => [
+    ...a.checks.map((c) => ({ kind: 'check' as const, id: c.name, words: c.name, index })),
+    ...a.criteria.map((c) => ({ kind: 'criterion' as const, id: c.id, words: c.text, index })),
+  ]);
+  return targets.map((t) => {
+    const duplicate = targets.some(
+      (other) => other.kind === t.kind && other.id === t.id && other.index !== t.index,
+    );
+    const label = t.index === task.steps.length ? 'Task' : 'Step ' + String(t.index + 1);
+    return { ...t, id: duplicate ? label + ' / ' + t.id : t.id };
+  });
+}

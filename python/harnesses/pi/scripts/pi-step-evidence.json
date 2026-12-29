@@ -1,0 +1,40 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": { "command": "printf 41 > total.txt; printf 42 > previous.txt" }
+        }
+      ],
+      "usage": { "prompt_tokens": 10, "completion_tokens": 5 }
+    },
+    { "text": "41", "usage": { "prompt_tokens": 10, "completion_tokens": 1 } },
+    { "text": "41", "usage": { "prompt_tokens": 10, "completion_tokens": 1 } },
+    {
+      "tool_calls": [
+        { "name": "write", "arguments": { "path": "total.txt", "content": "42" } }
+      ],
+      "usage": { "prompt_tokens": 10, "completion_tokens": 5 }
+    },
+    { "text": "41", "usage": { "prompt_tokens": 10, "completion_tokens": 1 } }
+  ],
+  "when_system_contains": {
+    "text": "Mark every criterion independently",
+    "then": {
+      "cycle_identical": true,
+      "replies": [
+        {
+          "text": "{\"marks\":[{\"id\":\"sum\",\"met\":true,\"reason\":\"Correct total\",\"quote\":\"42\"}]}",
+          "usage": { "prompt_tokens": 10, "completion_tokens": 5 },
+          "real_model": "mistral-5-nano"
+        },
+        {
+          "text": "{\"marks\":[{\"id\":\"sum\",\"met\":false,\"reason\":\"Wrong total\",\"quote\":\"41\"}]}",
+          "usage": { "prompt_tokens": 10, "completion_tokens": 5 },
+          "real_model": "mistral-5-nano"
+        }
+      ]
+    }
+  }
+}

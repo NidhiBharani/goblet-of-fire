@@ -27,7 +27,7 @@ async function setup(admin: Page) {
   const api = '/api' + base;
   const request = admin.request;
   const modelEntryId = field(
-    named(await body(await request.get('/api/judges')), 'qwen4-max'),
+    named(await body(await request.get('/api/judges')), 'mistral-5-nano'),
     'modelEntryId',
   );
   for (const job of ['ai_reviewer', 'judge']) {
@@ -63,7 +63,13 @@ async function setup(admin: Page) {
       (script ? ' [canned-model: ' + script + ']' : '');
     const data = rubric
       ? {
-          sessions: [{ prompt: prompt + ' and show the date' }],
+          steps: [
+            {
+              prompt: prompt + ' and show the date',
+              answer: { finalAnswer: '42' },
+              checks: [{ name: '42', type: 'final_answer_equals', expected: '42' }],
+            },
+          ],
           answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
           reasoning,
           criteria: [
@@ -78,10 +84,14 @@ async function setup(admin: Page) {
           ],
         }
       : {
-          sessions: [{ prompt }],
-          reasoning,
-          answer: { finalAnswer: '42' },
-          checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
+          steps: [
+            {
+              prompt,
+              reasoning,
+              answer: { finalAnswer: '42' },
+              checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
+            },
+          ],
         };
     await body(await request.put(task + '/draft', { data }));
     const versionId = field(
@@ -199,7 +209,14 @@ test('a Reviewer decides each item, carries answers into a revision and declines
     await expect(page.getByText('Approved in version 1')).toHaveCount(2);
     await expect(page.getByText(/1 decision remaining/)).toBeVisible();
     await button(page, 'View full task').click();
-    await expect(page.getByText('Give 42 [canned-model: review-problem]')).toBeVisible();
+    const prompt = page.getByRole('region', { name: 'Prompt', exact: true });
+    await expect(
+      prompt.getByText('Give 42 [canned-model: review-problem]', { exact: true }),
+    ).toBeVisible();
+    const limits = page.getByRole('region', { name: 'Purpose', exact: true });
+    await limits.getByText('Network and limits', { exact: true }).click();
+    await expect(limits).toContainText('Network policy');
+    await expect(limits).not.toContainText('Give 42 [canned-model: review-problem]');
     await button(page, 'Decline review').click();
     await expect(button(page, 'Confirm decline')).toBeDisabled();
     await page.getByLabel('Reason for declining').fill('Away');
@@ -327,8 +344,13 @@ test('a Reviewer links missing rubric evidence and sees the Author withdraw the 
     await expect(page.getByText('Unlinked criterion')).toHaveCount(0);
     await expect(rubricTable.getByText('Prompt: “Give 42”')).toBeVisible();
     await unscored.getByRole('button', { name: 'Add link' }).click();
-    await expect(page.getByLabel('Words that ask for it')).toHaveValue('show the date');
-    await button(page, 'Save link').click();
+    await expect(unscored.getByLabel('Words that ask for it')).toHaveValue('show the date');
+    const saveLink = unscored.getByRole('button', { name: 'Save link' });
+    await expect(saveLink).toBeDisabled();
+    await unscored
+      .getByRole('combobox', { name: 'Scored by' })
+      .selectOption({ label: 'Exact sum' });
+    await saveLink.click();
     await expect(unscored).toHaveCount(0);
     await admin.goto(base + '/tasks/' + flagged.versionId);
     await expect(admin.getByRole('link', { name: 'Open review' })).toHaveAttribute(
@@ -359,7 +381,7 @@ test('an admin saves the starting review mode and incomplete review policy', asy
   const card = page.getByRole('region', { name: 'Review', exact: true });
   const mode = card.getByRole('combobox', { name: 'Starting mode', exact: true });
   const policy = card.getByRole('combobox', { name: 'Incomplete review' });
-  await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
+  await expect(card.getByRole('link', { name: 'mistral-5-nano' })).toHaveAttribute(
     'href',
     '/models#assignments',
   );
@@ -408,7 +430,7 @@ test('an Author applies an AI suggestion to a private draft and submits version 
   await page.getByRole('link', { name: 'Change review mode' }).click();
   await expect(page.getByRole('button', { name: 'AI only', exact: true })).toBeFocused();
   await page.goBack();
-  await expect(page.getByText(/qwen4-max, .+, \$0\.01$/)).toBeVisible();
+  await expect(page.getByText(/mistral-5-nano, .+, \$0\.01$/)).toBeVisible();
   await expect(page.getByText('Specify units')).toHaveCount(1);
   await page
     .getByRole('group', { name: 'Specify units' })
@@ -434,7 +456,7 @@ test('an Author fixes an unlinked grader manually and submits version 2', async 
   await expect(page.getByText('Unlinked grader')).toBeVisible();
   await expect(button(page, 'Apply change')).toHaveCount(0);
   await page.getByRole('link', { name: 'Edit draft' }).click();
-  await page.getByLabel('Session 1').fill('Give 42 [canned-model: review-clear]');
+  await page.getByLabel('Step prompt').fill('Give 42 [canned-model: review-clear]');
   await button(page, 'Save draft').click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.goto(manual.url);

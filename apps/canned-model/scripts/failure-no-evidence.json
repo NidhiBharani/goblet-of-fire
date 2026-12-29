@@ -7,7 +7,7 @@
     }
   ],
   "by_model": {
-    "qwen4-max": {
+    "mistral-5-nano": {
       "replies": [
         {
           "text": "{\"category\": \"wrong_tool\", \"evidence\": [{\"position\": 4, \"quote\": \"Never in the prompt\"}]}",

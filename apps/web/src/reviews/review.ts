@@ -1,3 +1,5 @@
+import { reviewTargets } from '@goblet/api/reviews';
+import { z } from 'zod';
 import type { Evidence, Finding, ReviewCheck, ReviewDetail } from '@goblet/api/reviews';
 import { editorSchema } from '../tasks/draft';
 import { describe, type Part } from '../tasks/parts';
@@ -44,7 +46,14 @@ export const checkNumber = (check: ReviewCheck) => Object.keys(titles).indexOf(c
  * names them by the id they have in the task's files.
  */
 export function reasonFor({ reason }: Finding, { task }: ReviewDetail): string {
-  return nameCriteria(reason, task?.criteria ?? []);
+  return nameCriteria(
+    reason,
+    task
+      ? reviewTargets(task)
+          .filter((t) => t.kind === 'criterion')
+          .map((t) => ({ id: t.id, text: t.words }))
+      : [],
+  );
 }
 export function nameCriteria(reason: string, criteria: { id: string; text: string }[]): string {
   for (const { id, text } of criteria) {
@@ -62,9 +71,11 @@ const quoted = (text: string) => `“${text.replace(/\.$/, '')}”`;
 
 /** A part as it was or is. The task gives what the part alone does not say. */
 export function asText({ task }: ReviewDetail, part: Part, value: unknown): string {
-  const whole = part === 'question' || part === 'criteria';
-  const own = whole && value && typeof value === 'object' ? value : { [part]: value };
-  const content = editorSchema.safeParse({ ...task, ...own });
+  const own = z
+    .looseObject({ steps: z.array(z.record(z.string(), z.unknown())).optional() })
+    .safeParse(value).data;
+  const steps = own?.steps?.map((fields, i) => ({ ...task?.steps[i], ...fields })) ?? task?.steps;
+  const content = editorSchema.safeParse({ ...task, ...own, steps });
   return content.success ? describe(content.data, part) : JSON.stringify(value);
 }
 
@@ -75,10 +86,9 @@ export type Unlinked = {
 };
 export function unlinked(f: Finding, { task, requests }: ReviewDetail): Unlinked | undefined {
   if (f.source !== 'platform' || f.check !== 'alignment') return;
-  const target = [
-    ...(task?.criteria.map(({ id }) => ({ kind: 'criterion' as const, id })) ?? []),
-    ...(task?.checks.map(({ name }) => ({ kind: 'check' as const, id: name })) ?? []),
-  ].find(({ kind, id }) => f.reason.startsWith(`${kind} ${id} has no verified link`));
+  const target = (task ? reviewTargets(task) : []).find(({ kind, id }) =>
+    f.reason.startsWith(`${kind} ${id} has no verified link`),
+  );
   if (target) return { target };
   const request = requests.find(
     ({ file, words }) => f.reason === `No grader scores “${words}”${file ? ` in ${file}` : ''}.`,

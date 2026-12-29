@@ -44,6 +44,7 @@ const initial = matrixRequestSchema.shape.settings.parse(props.current?.settings
 const alternatives = (start?: MatrixRequest['settings']): Alternatives => ({
   temperature: start?.temperature ?? [],
   maxOutputTokens: start?.maxOutputTokens ?? [],
+  timeoutSeconds: start?.timeoutSeconds ?? [],
   stepBudget: start?.stepBudget ?? [],
   tokenBudget: start?.tokenBudget ?? [],
   thinkingEffort: start?.thinkingEffort ?? [],

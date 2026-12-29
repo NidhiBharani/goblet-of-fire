@@ -7,7 +7,7 @@ import {
 } from '@goblet/contracts';
 import { z } from 'zod';
 import type { Database } from '../database/database.js';
-import { controlLink } from '../models/proxy-link.js';
+import { controlLink, platformTimeoutSeconds } from '../models/proxy-link.js';
 import { observeRealModel, sameRealModel } from '../models/versions.js';
 import { postForLong } from '../orchestrator/internal-call.js';
 import type { Settings } from '../settings.js';
@@ -33,6 +33,7 @@ export async function mark(
   >,
   reply: string,
   files: StartingFile[] = [],
+  evidence: Pick<JudgeRequest, 'trajectory' | 'scope'> = {},
 ): Promise<Marking> {
   const { modelEntryId, name: model } = judge;
   const result: Marking = {
@@ -43,15 +44,20 @@ export async function mark(
   };
   const gateway = (path: string) =>
     new URL('/platform-calls/' + path, settings.gatewayControlUrl).href;
-  const empty = !reply.trim() && !files.some((f) => f.content.trim());
+  const previousText =
+    evidence.scope === 'task' &&
+    evidence.trajectory?.some((t) => t.reply.trim() || t.files.some((f) => f.content.trim()));
+  const empty = !previousText && !reply.trim() && !files.some((f) => f.content.trim());
   if (!empty) await admitSpend(db, context.projectId);
   let token: string | undefined;
   try {
+    const link = empty ? undefined : await controlLink(db, settings);
+    const timeout = platformTimeoutSeconds(settings, link);
     if (!empty) {
       const response = await fetch(gateway('issue'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ link: await controlLink(db, settings), model }),
+        body: JSON.stringify({ link, model }),
         redirect: 'error',
         signal: AbortSignal.timeout(10000),
       });
@@ -59,6 +65,8 @@ export async function mark(
     }
     const { finalAnswer, files: solution, removedFiles } = content.answer;
     const request: JudgeRequest = {
+      ...evidence,
+      timeout_seconds: timeout,
       question: JSON.stringify({
         sessions: content.sessions,
         startingFiles: content.startingFiles,
@@ -74,7 +82,12 @@ export async function mark(
       token: token ?? 'unused',
     };
     result.rubric = parseJudgeResult(
-      await postForLong('Judge', new URL('/judge', settings.gradingUrl).href, request, 1_000_000),
+      await postForLong(
+        'Judge',
+        new URL('/judge', settings.gradingUrl).href,
+        request,
+        Math.min(2_147_483_647, timeout * 4000 + 10_000),
+      ),
     ).rubric_result;
   } catch {
     result.rubric = null;

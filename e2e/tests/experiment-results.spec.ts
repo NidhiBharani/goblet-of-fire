@@ -83,7 +83,7 @@ test('the recorded verdict shows its figures, analysis conditions and spending',
 }) => {
   await readComparison(page);
   const comparison = page.getByRole('group', { name: 'Compared config' }).getByRole('button');
-  await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
+  await expect(comparison).toHaveText(/Mistral 5 Nano\s*Better\s*\+90\.9\s*points/);
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Better');
   await expect(page.getByText('Model price unknown', { exact: true })).toHaveCount(1);
@@ -109,7 +109,7 @@ test('the recorded verdict shows its figures, analysis conditions and spending',
       .evaluate((el) => el.clientWidth >= Math.min(el.parentElement?.clientWidth ?? 0, 70)),
   ).toBe(true);
   await expect(figure(page, 'Baseline')).toHaveText('0%');
-  await expect(figure(page, 'Qwen')).toHaveText('90.9%');
+  await expect(figure(page, 'Mistral 5 Nano')).toHaveText('90.9%');
   await expect(verdict).toContainText(
     'Paired permutation test on 11 main tasks, Holm-corrected for 1 planned comparison. Interval from 10,000 resamples of tasks and trials.',
   );
@@ -124,12 +124,12 @@ test('the recorded verdict shows its figures, analysis conditions and spending',
   await expect(conditions).toContainText('1, default 5');
 
   const costs = region(page, 'Cost and latency');
-  const qwen = costs.getByRole('row').filter({ hasText: 'Qwen' });
-  await expect(qwen).toContainText('90.9%');
+  const nano = costs.getByRole('row').filter({ hasText: 'Mistral 5 Nano' });
+  await expect(nano).toContainText('90.9%');
   await expect(costs).toContainText('No passed trial');
   await expect(costs).toContainText('agent cost only');
-  await expect(qwen.locator('td .muted')).toHaveCount(3);
-  await expect(qwen.getByText('Unknown', { exact: true })).toHaveCount(2);
+  await expect(nano.locator('td .muted')).toHaveCount(3);
+  await expect(nano.getByText('Unknown', { exact: true })).toHaveCount(2);
   const spend = region(page, 'Estimated and actual spend');
   await expect(spend).toContainText('/ 1,000,000');
   await expect(spend).not.toContainText(/\d\.\d+ × \$/);
@@ -148,7 +148,9 @@ test('leaving out trials awaiting diagnosis survives drill-down, reload and navi
 }) => {
   const address = await readComparison(page);
   const verdict = region(page, 'Verdict');
-  const qwen = region(page, 'Cost and latency').getByRole('row').filter({ hasText: 'Qwen' });
+  const nano = region(page, 'Cost and latency')
+    .getByRole('row')
+    .filter({ hasText: 'Mistral 5 Nano' });
   const grid = region(page, 'Results by what a task measures');
   const changes = region(page, 'Main tasks');
   const rows = changes.locator('tbody > tr');
@@ -162,13 +164,13 @@ test('leaving out trials awaiting diagnosis survives drill-down, reload and navi
   await leftOut.click();
   await expect(leftOut).toHaveAttribute('aria-pressed', 'true');
   await expect(counted).toHaveAttribute('aria-pressed', 'false');
-  await expect(figure(page, 'Qwen')).toHaveText('100%');
+  await expect(figure(page, 'Mistral 5 Nano')).toHaveText('100%');
   await expect(figure(page, 'Failed trials')).toContainText('10 of 10 → 0 of 10');
   await expect(verdict).toContainText(
     '2 trials awaiting diagnosis are left out. The recorded verdict counts them as failures: Better.',
   );
 
-  await expect(qwen.getByRole('cell').first()).toContainText('100%');
+  await expect(nano.getByRole('cell').first()).toContainText('100%');
   await expect(grid).toContainText('No pass rate');
   await expect(rows.last()).toContainText('Left out because half or fewer');
   const name = 'Recall 01, second model only';
@@ -193,9 +195,9 @@ test('leaving out trials awaiting diagnosis survives drill-down, reload and navi
   await tabs.getByRole('link', { name: 'Run' }).click();
   await expect(page).toHaveURL(/\/run\?/);
   await tabs.getByRole('link', { name: 'Results' }).click();
-  await expect(figure(page, 'Qwen')).toHaveText('100%');
+  await expect(figure(page, 'Mistral 5 Nano')).toHaveText('100%');
   await counted.click();
-  await expect(figure(page, 'Qwen')).toHaveText('90.9%');
+  await expect(figure(page, 'Mistral 5 Nano')).toHaveText('90.9%');
   await expect(page).toHaveURL(new RegExp(`${address}/results$`));
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const row = page
@@ -206,7 +208,7 @@ test('leaving out trials awaiting diagnosis survives drill-down, reload and navi
   await leftOut.click();
   await expect(row).toContainText('Left out: 2 awaiting diagnosis');
   await row.getByRole('link').click();
-  await expect(figure(page, 'Qwen')).toHaveText('100%');
+  await expect(figure(page, 'Mistral 5 Nano')).toHaveText('100%');
 });
 test('making a rescore official keeps recorded and revised evidence separate', async ({ page }) => {
   await openExperiments(page);
@@ -315,7 +317,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
       'too many trials not scored',
       [
         'No verdict',
-        '6% of the trials of Qwen have no score (6 of 100), over the maximum of 5%.',
+        '6% of the trials of Mistral 5 Nano have no score (6 of 100), over the maximum of 5%.',
         'Run the trials that were not scored again.',
       ],
     ],
@@ -426,12 +428,12 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Axis comparedModel');
   await expect(verdict).toContainText(
-    'harness build, temperature, thinking effort, max output tokens, step budget, token budget',
+    'harness build, temperature, thinking effort, max output tokens, proxy timeout (seconds), step budget, token budget',
   );
   await expect(region(page, 'Results by grader')).toContainText('Final answer matches');
   await page.getByRole('button', { name: 'Exploratory comparison' }).click();
   const pair = region(page, 'Exploratory comparison');
-  await expect(pair).toContainText('New build against Qwen');
+  await expect(pair).toContainText('New build against Mistral 5 Nano');
   await expect(pair).toContainText('Harness version, model');
   await expect(pair).toContainText('The cause cannot be isolated');
   await expect(pair).toContainText('95% interval');
@@ -474,7 +476,7 @@ test('a third planned pair retains its reference in results, trials and the repo
   await waitForVerdict(page, 60_000);
   const extra = page
     .getByRole('group', { name: 'Compared config' })
-    .getByRole('button', { name: /New build against Qwen/ });
+    .getByRole('button', { name: /New build against Mistral 5 Nano/ });
   await expect(extra).toBeVisible();
   await extra.click();
   await expect(page).toHaveURL(/reference=/);
@@ -484,7 +486,7 @@ test('a third planned pair retains its reference in results, trials and the repo
   await page.reload();
   await expect(extra).toHaveAttribute('aria-pressed', 'true');
   const verdict = region(page, 'Verdict');
-  await expect(verdict).toContainText('New build against Qwen');
+  await expect(verdict).toContainText('New build against Mistral 5 Nano');
   await expect(verdict).toContainText('Harness version, model');
   await expect(page.getByRole('button', { name: 'Exploratory comparison' })).toHaveCount(0);
   const evidence = region(page, 'Main tasks').getByRole('link', { name: '−100' });
@@ -495,7 +497,7 @@ test('a third planned pair retains its reference in results, trials and the repo
     .getByRole('navigation', { name: 'Experiment' })
     .getByRole('link', { name: 'Report', exact: true })
     .click();
-  const section = region(page, 'New build against Qwen');
+  const section = region(page, 'New build against Mistral 5 Nano');
   const reportEvidence = section.getByRole('link', { name: '−100 points' });
   expect(
     new URL((await reportEvidence.getAttribute('href')) ?? '', page.url()).searchParams.get('pair'),

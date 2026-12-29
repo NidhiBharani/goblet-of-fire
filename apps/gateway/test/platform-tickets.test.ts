@@ -7,7 +7,7 @@ test('a judge ticket permits four calls on control and one collection of records
   const gateway = await TestGateway.start();
   try {
     const link = { address: gateway.cannedAddress, key: randomUUID() };
-    const model = 'qwen4-max';
+    const model = 'mistral-5-nano';
     const issued = await gateway.control('POST', '/platform-calls/issue', { link, model });
     expect(issued.status).toBe(201);
     const { token } = z.strictObject({ token: z.guid() }).parse(issued.body);

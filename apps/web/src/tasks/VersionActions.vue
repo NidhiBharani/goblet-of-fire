@@ -26,7 +26,12 @@ const {
 <template>
   <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <template v-if="task">
-    <RubricTests v-if="task.criteria.length" :base :task />
+    <RubricTests
+      v-if="task.criteria.length || task.steps.some((s) => s.criteria.length)"
+      :key="versionId"
+      :base
+      :task
+    />
     <AppCard v-if="maySend(session, projectId, task)" title="Review">
       <template #aside>Version {{ task.number }}</template>
       <SendReview :base :task @changed="readAgain" />

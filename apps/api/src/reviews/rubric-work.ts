@@ -3,6 +3,7 @@ import { toJson } from '../database/to-json.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import type { Settings } from '../settings.js';
+import { rubricAt } from '../tasks/reference.js';
 import { readContent } from '../tasks/versions.js';
 import { marks } from './rubric.schema.js';
 
@@ -19,7 +20,8 @@ export async function testRubric(db: Database, settings: Settings, id: string) {
     where: { id: versionId },
     include: { task: true },
   });
-  const c = readContent(version);
+  const c = rubricAt(readContent(version), job.step);
+  if (!c) throw new Error('A saved rubric test requires a rubric.');
   const results = marks.parse(job.results);
   const judge = await judgeChoice(db, job.modelEntryId);
   const inconsistent = new Set<string>();

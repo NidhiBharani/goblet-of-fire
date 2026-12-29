@@ -52,7 +52,16 @@ export const proxyAddress = z
     return !url.password && !url.username && !url.search && !url.hash;
   }, 'Use the proxy address without credentials or a query.')
   .transform((url) => url.replace(/\/+$/, ''));
+const seconds = z.number().positive().max(2_000_000);
+export const proxyLimits = z.strictObject({
+  timeoutSeconds: seconds,
+  concurrency: z.int().positive(),
+  retries: z.int().nonnegative(),
+  retryWaitSeconds: seconds.max(30),
+  rateLimitWaitSeconds: seconds,
+});
 export const proxyChange = z.strictObject({
+  limits: proxyLimits.partial().optional(),
   address: proxyAddress,
   key: z
     .string()
@@ -61,6 +70,8 @@ export const proxyChange = z.strictObject({
   confirmed: z.boolean().optional(),
 });
 export const proxyAnswer = z.object({
+  defaults: proxyLimits,
+  limits: proxyLimits.partial(),
   address: z.string().nullable(),
   keySet: z.boolean(),
   source: z.enum(['env', 'saved']),

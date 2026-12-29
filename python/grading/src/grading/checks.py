@@ -1,12 +1,15 @@
 """Runs a task's checks on what a trial left behind."""
 
+import hashlib
 import json
+from fractions import Fraction
 from typing import Literal
 
 import regex
 from pydantic import JsonValue
 
 from contracts import (
+    AggregateRequest,
     CheckResult,
     FileAbsent,
     FileContentContains,
@@ -19,6 +22,7 @@ from contracts import (
     GradeRequest,
     GradeResult,
     OnlyChanged,
+    OutputFile,
     ScorePart,
     UnitTests,
     Weighted,
@@ -44,11 +48,12 @@ def grade(request: GradeRequest) -> GradeResult:
                     check.name, check.path, "Absent", "Present" if check.path in files else "Absent"
                 )
             case OnlyChanged():
-                before = {f.path: f.content for f in request.starting_files}
+                before = {f.path: f for f in request.starting_files}
+                after = {f.path: f for f in request.files}
                 changed = {
                     p
-                    for p in files.keys() | before.keys()
-                    if p not in files or p not in before or files[p] != before[p]
+                    for p in after.keys() | before.keys()
+                    if p not in after or p not in before or not _same_file(before[p], after[p])
                 }
                 result = _state(
                     check.name,
@@ -123,6 +128,22 @@ def grade(request: GradeRequest) -> GradeResult:
         scoring=rule,
         test_runs=request.test_runs,
     )
+
+
+def _same_file(before: OutputFile, after: OutputFile) -> bool:
+    """A file can cross the aggregate text limit without a change to its bytes."""
+    if before.content is not None and after.content is not None:
+        return before.content == after.content
+
+    def digest(file: OutputFile) -> str | None:
+        return (
+            hashlib.sha256(file.content.encode()).hexdigest()
+            if file.content is not None
+            else file.sha256
+        )
+
+    original = digest(before)
+    return original is not None and original == digest(after)
 
 
 def _state(name: str, path: str, expected: str, found: str | None) -> CheckResult:
@@ -246,3 +267,64 @@ def _text(
 
 def _found(pattern: regex.Pattern[str], text: str) -> bool:
     return pattern.search(text, timeout=PATTERN_SECONDS, concurrent=True) is not None
+
+
+def aggregate(request: AggregateRequest) -> GradeResult:
+    """Keep assessment arithmetic beside the one result the Trial contributes."""
+    rows = request.assessments
+    parts = [
+        ScorePart(
+            name=f"Step {row.step}" if row.step else "Task",
+            weight=row.weight,
+            required=row.required,
+            earned=row.weight * row.grade.score / 100 if row.grade else 0,
+        )
+        for row in rows
+    ]
+    # Compare the author's decimal weights exactly, even at a 100% pass mark.
+    weights = [Fraction(str(row.weight)) for row in rows]
+    weighted = sum(
+        weight * Fraction(str(row.grade.score))
+        for row, weight in zip(rows, weights, strict=True)
+        if row.grade
+    )
+    score = weighted / sum(weights)
+    grades = [row.grade for row in rows if row.grade]
+    stop = next(
+        (
+            row.step
+            for row in rows
+            if row.status == "budget_reached"
+            or (row.stop_on_failure and row.grade and not row.grade.passed)
+        ),
+        None,
+    )
+    if len(rows) == 1 and grades:
+        # No second assessment to combine. The author's own rule and pass mark apply.
+        return grades[0].model_copy(
+            update={
+                "assessments": rows,
+                "stopped_at": stop,
+                "passed": grades[0].passed and not stop,
+            }
+        )
+    passed = (
+        score >= Fraction(str(request.pass_mark))
+        and all(p.earned or not p.required for g in grades for p in g.parts)
+        and all(g.rubric_result is None or g.rubric_result.required_met for g in grades)
+        and stop is None
+        and all(row.grade and (row.grade.passed or not row.required) for row in rows)
+        and all(c.outcome != "could_not_run" for g in grades for c in g.checks)
+    )
+    return GradeResult(
+        assessments=rows,
+        stopped_at=stop,
+        passed=passed,
+        score=float(score),
+        pass_mark=request.pass_mark,
+        scoring=Weighted(rule="weighted", passMark=request.pass_mark, rubricWeight=0),
+        parts=parts,
+        checks=[check for g in grades for check in g.checks],
+        test_runs=[run for g in grades for run in g.test_runs],
+        rubric_result=grades[0].rubric_result if len(grades) == 1 else None,
+    )

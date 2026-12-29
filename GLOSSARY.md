@@ -31,7 +31,7 @@ _Avoid_: validation JSON, compatibility matrix
 A named, reusable choice of model and settings for individual calls in a **Project**.
 
 **Model config version**:
-A fixed **Version** of a **Model config**. It specifies one **Version** of a **Model entry**, temperature, thinking effort and maximum output tokens.
+A fixed **Version** of a **Model config**. It specifies one **Version** of a **Model entry**, temperature, thinking effort, maximum output tokens and an optional timeout for proxy requests.
 
 **Harness config**:
 A named, reusable setup in a **Project** that defines how a **Harness** handles a **Task** or conversation. It owns the instructions, tools, **Skills**, memory and execution budgets.
@@ -70,7 +70,14 @@ The focus of a **Task** (such as file analysis) or what it measures (memory, ski
 _Avoid_: label, category
 
 **Question**:
-The prompt, **Sessions** and starting files presented to the **Harness** for a **Task**.
+The instructions and files presented to the **Harness** at the start of a **Task** and at each **TaskStep**.
+
+**TaskStep**:
+One instruction in the ordered sequence of a **Task**. Each **TaskStep** requires a **Check**, a **Rubric**, or both, and may introduce files and set limits within the **Trial terms**.
+_Avoid_: model call, turn
+
+**Step budget**:
+The maximum number of model calls the **Harness** may make. A single **TaskStep** can use several calls.
 
 **Reasoning**:
 Why an answer is right, written by the author for the **Judge**.
@@ -79,7 +86,7 @@ Why an answer is right, written by the author for the **Judge**.
 The reference solution, or an example reply that passes.
 
 **Session**:
-One conversation within a **Trial**. A **Task** can have several, to test memory.
+One conversation within a **Trial**. Consecutive **TaskStep** instructions in the same **Session** share conversation history. The author controls workspace resets separately.
 
 **Task set**:
 A named collection in a **Project** that owns its **Tasks**, including drafts.
@@ -174,11 +181,11 @@ One entry in a **Trace**: a message, model call, tool call, tool result, memory 
 ### How it is scored
 
 **Check**:
-A deterministic grader on a **Task**: its type, what it looks at and the expected value.
+A deterministic test of a **Task** or **TaskStep** against an expected result.
 _Avoid_: assertion, deterministic grader (in the UI)
 
 **Rubric**:
-A list of **Criteria** for one **Task**, with a pass mark.
+A list of **Criteria** for a **Task** or **TaskStep**, with a pass mark.
 
 **Criterion**:
 One statement in a **Rubric**, simply met or not met, with a weight.
@@ -192,7 +199,7 @@ Checking a **Judge** against replies that people have labelled, before it may sc
 _Avoid_: validation (of the judge)
 
 **Rescore**:
-Grading saved replies again after scoring changed, without repeating the **Trials**.
+Applying revised scoring to saved replies and workspace changes. If revised scoring requires a skipped **TaskStep**, the **Task** needs a new run.
 _Avoid_: regrade, rerun
 
 **Pass rate**:

@@ -223,6 +223,7 @@ export class ChatWorker implements OnApplicationBootstrap {
     const token = await this.gateway.issue({
       attempt: id,
       replyId: reply.id,
+      timeout_seconds: config.settings.timeoutSeconds ?? null,
       network,
       settings,
       step_budget,
@@ -248,7 +249,6 @@ export class ChatWorker implements OnApplicationBootstrap {
           ...parts,
           chat_turn: reply.number,
           question: reply.text,
-          later_sessions: [],
           starting_files: [],
           time_limit_seconds: limits.timeLimitSeconds,
           gateway_address: GATEWAY_ADDRESS,

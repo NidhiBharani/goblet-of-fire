@@ -8,6 +8,21 @@ test('an admin tests the proxy link and registers a model for a config', async (
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Proxy link').click();
   await expect(page.getByLabel('Proxy key')).toHaveValue('');
+  await expect(page.getByLabel('Concurrent requests')).toHaveAttribute('placeholder', '4');
+  await expect(page.getByLabel('Proxy timeout (seconds)')).toHaveAttribute('placeholder', '1800');
+  await page.getByLabel('Concurrent requests').fill('2');
+  await page.getByLabel('Proxy timeout (seconds)').fill('600');
+  await button('Save link').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button('Proxy link').click();
+  await expect(page.getByLabel('Concurrent requests')).toHaveValue('2');
+  await expect(page.getByLabel('Proxy timeout (seconds)')).toHaveValue('600');
+  await page.getByLabel('Concurrent requests').clear();
+  await page.getByLabel('Proxy timeout (seconds)').clear();
+  await button('Save link').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await button('Proxy link').click();
+  await expect(page.getByLabel('Concurrent requests')).toHaveValue('');
   await button('Test link').click();
   await expect(page.getByRole('dialog')).toContainText('Connected to the proxy link.');
   for (const [result, message] of [
@@ -125,7 +140,7 @@ test('an admin tests the proxy link and registers a model for a config', async (
     }
     await expect(select.locator('option:checked')).toHaveText('acme-large-2');
   }
-  await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
+  await page.getByRole('link', { name: 'gpt-6-luna', exact: true }).click();
   await button('Disable').click();
   await expect(page.getByRole('dialog')).toContainText('House model');
   await button('Cancel').click();
@@ -200,7 +215,7 @@ test('an engineer can inspect models and adapters without editing them', async (
   await expect(page.getByRole('button', { name: /Proxy link|Add model|Sync models/ })).toHaveCount(
     0,
   );
-  await page.getByRole('link', { name: 'deepseek-v4-pro' }).click();
+  await page.getByRole('link', { name: 'gpt-6-luna' }).click();
   await expect(page.getByRole('textbox', { name: 'Capability JSON' })).not.toBeEditable();
   await expect(page.getByRole('button', { name: /Approve|Disable|Save version/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Harness adapters' }).click();
@@ -214,7 +229,7 @@ test('an unavailable model entry keeps the title and Models link', async ({ page
   await signIn(page, 'admin');
   await page.getByRole('link', { name: 'Models', exact: true }).click();
   await page.route('**/api/model-entries/*', (route) => route.fulfill({ status: 500, json: {} }));
-  await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
+  await page.getByRole('link', { name: 'gpt-6-luna', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Model entry' })).toBeVisible();
   await expect(

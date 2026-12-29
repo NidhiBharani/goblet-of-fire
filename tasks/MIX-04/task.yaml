@@ -11,12 +11,26 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: The facilities correction supersedes both components of the old location.
-checks:
-  - type: final_answer_equals
-    name: Requested reply
-    expected: 7/D83
-criteria: []
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: '4/K12'
+  - session: 2
+    reset_workspace: true
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: '7/D83'
+  - session: 3
+    reset_workspace: true
+    reasoning: The facilities correction supersedes both components of the old location.
+    checks:
+      - type: final_answer_equals
+        name: Requested reply
+        expected: 7/D83
+    criteria: []
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass

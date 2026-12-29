@@ -5,10 +5,11 @@ import CheckField from '../ui/CheckField.vue';
 import DataTable from '../ui/DataTable.vue';
 import FormField from '../ui/FormField.vue';
 import StateLine from '../ui/StateLine.vue';
-import type { Editor } from './draft';
+import type { Assessment } from './draft';
 
 /** What the judge is told, the criteria it marks, and the replies that prove the rubric works. */
-const draft = defineModel<Editor>({ required: true });
+defineProps<{ prompts: { prompt: string }[] }>();
+const draft = defineModel<Assessment>({ required: true });
 function add() {
   draft.value.criteria.push({
     id: crypto.randomUUID(),
@@ -32,7 +33,7 @@ function remove(index: number) {
     <div class="fields context">
       <div class="field">
         <span class="label">Question, from the task</span>
-        <p v-for="(s, i) in draft.sessions" :key="i" class="quoted">{{ s.prompt }}</p>
+        <p v-for="(s, i) in prompts" :key="i" class="quoted">{{ s.prompt }}</p>
       </div>
       <FormField v-slot="{ field }" label="Reasoning, why an answer is right">
         <textarea v-bind="field" v-model="draft.reasoning" rows="4" />

@@ -6,6 +6,28 @@ import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { lastAttempt } from './trial-answers.js';
 import { platform, start, follow, readTrials, timesOf, readValidity } from './run-fixture.js';
 
+const recall = 'What is the reference? [canned-model: recall-reference]';
+const checks = [{ type: 'final_answer_equals' as const, name: 'Recalled', expected: 'Blue.' }];
+
+function addMemoryTask(harness: string) {
+  return platform.addTask({
+    steps: [
+      {
+        prompt: 'Reference is blue. [canned-model: ' + harness + '-save-reference]',
+        answer: { finalAnswer: 'Saved.' },
+        checks: [{ type: 'final_answer_equals', name: 'Saved', expected: 'Saved.' }],
+      },
+      {
+        prompt: recall,
+        session: 2,
+        resetWorkspace: true,
+        answer: { finalAnswer: 'Blue.' },
+        checks,
+      },
+    ],
+  });
+}
+
 // All state is created through this file's own API. The configs and task
 // versions are immutable. Shared memory belongs to one experiment.
 async function prepareMemory() {
@@ -67,14 +89,8 @@ async function prepareMemory() {
   });
   await config('Across trials', 'shared', 30, sharedProfile);
   await config('Two calls', 'on', 2);
-  const recall = 'What is the reference? [canned-model: recall-reference]';
-  const checks = [{ type: 'final_answer_equals' as const, name: 'Recalled', expected: 'Blue.' }];
   const recallTask = await platform.addTask({ question: recall, checks });
-  const task = await platform.addTask({
-    question: 'Reference is blue. [canned-model: ' + house.harness.name + '-save-reference]',
-    laterSessions: [recall],
-    checks,
-  });
+  const task = await addMemoryTask(house.harness.name);
   const memory = (trial: TrialAnswer) =>
     lastAttempt(trial).trace.filter(
       (e) => e.type.startsWith('memory_') && e['source'] === 'MEMORY.md',
@@ -86,10 +102,8 @@ async function prepareMemory() {
     config,
     profileVersionId,
     seedMemoryVersionId,
-    recall,
     recallTask,
     task,
-    checks,
     memory,
   };
 }
@@ -98,11 +112,18 @@ function memoryPlan() {
   return (prepared ??= prepareMemory());
 }
 
-test('linked sessions grade the last answer and respect the step budget', async () => {
-  const { task, memory, recall } = await memoryPlan();
-  expect((await platform.readTask(task)).sessions).toEqual([expect.anything(), { prompt: recall }]);
+test('linked sessions grade both steps and respect the shared step budget', async () => {
+  const { task, memory } = await memoryPlan();
+  expect((await platform.readTask(task)).steps).toMatchObject([
+    { session: 1 },
+    { session: 2, prompt: recall, resetWorkspace: true },
+  ]);
   const trial = await platform.runTrial(task, 'House config');
   expect(trial.result).toBe('passed');
+  expect(trial.grade?.assessments).toMatchObject([
+    { step: 1, grade: { passed: true, checks: [{ name: 'Saved' }] } },
+    { step: 2, grade: { passed: true, checks: [{ name: 'Recalled' }] } },
+  ]);
   expect(memory(trial)).toMatchObject([
     { type: 'memory_loaded', session: 1, text: '' },
     { type: 'memory_written', session: 1, before: null, after: 'Reference is blue.' },
@@ -141,7 +162,7 @@ test('seeded, disabled and isolated memory respect the selected profile', async 
 });
 
 test('standalone retries start from the pinned instructions, skills and seed after a profile edit', async () => {
-  const { admin, house, profileVersionId, make, checks } = await memoryPlan();
+  const { admin, house, profileVersionId, make } = await memoryPlan();
   const profiles = await admin.call('GET', '/api/projects/' + platform.project + '/profiles');
   const original = profileListSchema
     .parse(profiles.body)
@@ -202,7 +223,7 @@ test('shared memory follows completed trials in run order and prevents a verdict
 });
 
 test('a failed attempt never changes shared memory for a retry', async () => {
-  const { checks, house } = await memoryPlan();
+  const { house } = await memoryPlan();
   const fault = await platform.addTask({
     question: '[canned-model: ' + house.harness.name + '-save-fault]',
     checks,
@@ -263,11 +284,7 @@ test('memory and the step budget are checked by what each harness loaded and whe
       modelEntryId: house.modelEntryId,
       settings: { memoryMode, stepBudget, profiles: { mode: 'named', profileVersionId } },
     });
-  const task = await platform.addTask({
-    question: 'Reference is blue. [canned-model: ' + house.harness.name + '-save-reference]',
-    laterSessions: ['What is the reference? [canned-model: recall-reference]'],
-    checks: [{ type: 'final_answer_equals', name: 'Recalled', expected: 'Blue.' }],
-  });
+  const task = await addMemoryTask(house.harness.name);
   const checked = await start({
     baseline: 'Evidence seeded',
     compared: ['Evidence off', 'Evidence two calls'],

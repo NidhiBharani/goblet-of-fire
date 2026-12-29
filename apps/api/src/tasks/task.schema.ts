@@ -92,12 +92,7 @@ const answer = z.object({
   goodReplies: z.array(z.string()).default([]),
   badReplies: z.array(z.string()).default([]),
 });
-export const versionContent = z.strictObject({
-  sessions: z.array(z.object({ prompt: z.string().refine((t) => !!t.trim()) })).min(1),
-  startingFiles: z.array(file).default([]),
-  networkPolicy: networkPolicySchema.default('no_internet'),
-  allowedDomains: z.array(z.hostname()).default([]),
-  limits: limitsSchema.prefault({}),
+const assessment = z.strictObject({
   reasoning: z.string().default(''),
   answer: answer.prefault({}),
   criteria: z.array(criterion).default([]),
@@ -107,6 +102,29 @@ export const versionContent = z.strictObject({
     .default({ rule: 'all_must_pass' }),
   checks: z.array(z.custom<Check>(isCheck, 'Invalid check')).default([]),
 });
+
+export const taskStepSchema = assessment.extend({
+  prompt: z.string().refine((t) => !!t.trim(), 'Give a prompt.'),
+  session: z.int().positive().default(1),
+  resetWorkspace: z.boolean().default(false),
+  files: z.array(file).default([]),
+  limits: z.strictObject({ steps: limit, tokens: limit, minutes: limit }).prefault({}),
+  weight: z.number().positive().default(1),
+  required: z.boolean().default(false),
+  stopOnFailure: z.boolean().default(false),
+});
+export type TaskStep = z.infer<typeof taskStepSchema>;
+export const versionContent = assessment.extend({
+  steps: z.array(taskStepSchema).min(1),
+  taskWeight: z.number().positive().default(1),
+  overallPassMark: z.number().positive().max(100).default(100),
+  /** Derived prompt list for judges. Authored instructions live on steps. */
+  sessions: z.array(z.object({ prompt: z.string() })).default([]),
+  startingFiles: z.array(file).default([]),
+  networkPolicy: networkPolicySchema.default('no_internet'),
+  allowedDomains: z.array(z.hostname()).default([]),
+  limits: limitsSchema.prefault({}),
+});
 export type VersionContent = z.infer<typeof versionContent>;
 export const validationSchema = z.object({
   versionId: z.string(),
@@ -114,6 +132,7 @@ export const validationSchema = z.object({
   checks: z.array(
     z.object({
       name: z.string(),
+      step: z.int().positive().optional(),
       outcome: z.enum(['passed', 'failed', 'warning', 'not_run']),
       detail: z.string(),
       judgeCalibrated: z.boolean().optional(),
@@ -213,6 +232,7 @@ const taskVersionSummarySchema = taskSummarySchema
   })
   .extend({
     hasRubric: z.boolean().default(false),
+    rubricCount: z.int().nonnegative().optional(),
     /** What the versions of one task share. */
     taskId: z.string(),
     allowedDomains: z.array(z.string()),
@@ -222,25 +242,12 @@ export type TaskVersionSummary = z.infer<typeof taskVersionSummarySchema>;
 /** What `GET /api/projects/:projectId/task-versions` answers: every version, newest first. */
 export const taskVersionListSchema = z.array(taskVersionSummarySchema);
 
-/** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
-export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
-  authorId: z.string(),
-  createdAt: z.string(),
-  source: z.string(),
-  partHashes: z.record(z.string(), z.string()),
-  answersHidden: z.boolean(),
-  sessions: versionContent.shape.sessions,
-  limits: limitsSchema,
+const visibleAssessment = {
   reasoning: z.string(),
   answer: answer.optional(),
   criteria: z.array(criterion.partial({ passExample: true, failExample: true })),
   passMark: z.number(),
   scoring: versionContent.shape.scoring,
-  /** Why the version was made. */
-  note: z.string(),
-  contentHash: z.string(),
-  question: z.string(),
-  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
   checks: z.array(
     z.object({
       weight: z.number(),
@@ -258,6 +265,25 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
       expected: z.json(),
     }),
   ),
+};
+/** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
+export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
+  authorId: z.string(),
+  createdAt: z.string(),
+  source: z.string(),
+  partHashes: z.record(z.string(), z.string()),
+  answersHidden: z.boolean(),
+  sessions: versionContent.shape.sessions,
+  limits: limitsSchema,
+  ...visibleAssessment,
+  steps: z.array(taskStepSchema.extend(visibleAssessment)),
+  taskWeight: z.number(),
+  overallPassMark: z.number(),
+  /** Why the version was made. */
+  note: z.string(),
+  contentHash: z.string(),
+  question: z.string(),
+  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
 });
 export type TaskVersionAnswer = z.infer<typeof taskVersionSchema>;
 export type CheckAnswer = TaskVersionAnswer['checks'][number];

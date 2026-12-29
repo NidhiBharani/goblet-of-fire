@@ -53,7 +53,7 @@ def test_lists_available_skills_and_reports_the_one_loaded_without_memory(trials
     assert any(isinstance(e, ToolResult) and "Add the amount column." in e.output for e in events)
 
 
-@pytest.mark.parametrize("model", ["mistral-large-4", "deepseek-v4-pro"])
+@pytest.mark.parametrize("model", ["mistral-5-nano", "gpt-6-luna"])
 def test_each_model_runs_a_tool_and_answers(trials: Trials, model: str) -> None:
     spec = trials.spec(OPENCODE.script("orders"), {"orders.csv": "amount\n12\n9\n21\n"})
     spec.settings.model = model

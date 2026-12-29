@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Linux server entry point. Only the invoking user's login shell reads their profile.
+set +x
+set -euo pipefail
+umask 077
+script=$(readlink -f "$0")
+action=$(basename "$0")
+case "$action" in
+  goblet-access) set -- access ;;
+  goblet-key) set -- key ;;
+esac
+if (( EUID != 0 )); then
+  exec sudo -- "$script" "$@"
+fi
+cd "$(dirname "$script")/.."
+if [[ ! -f .env ]]; then
+  echo 'Create the private .env from .env.example first.' >&2
+  exit 1
+fi
+if [[ -n ${SUDO_USER:-} && $SUDO_USER != root ]]; then
+  unset OPENAI_API_KEY
+  profile_key=$(runuser -u "$SUDO_USER" -- /bin/bash -lc 'printf %s "${OPENAI_API_KEY:-}" >&3' 3>&1 >/dev/null 2>/dev/null)
+  if [[ -n $profile_key ]]; then
+    export OPENAI_API_KEY="$profile_key"
+  fi
+  unset profile_key
+fi
+# Keep deployment settings local to this checkout, including the live-call guard.
+unset ALLOW_LIVE_MODEL_CALLS CANNED_MODEL PROXY_LINK_URL PROXY_LINK_KEY POSTGRES_PASSWORD SECRETS_KEY \
+  WEB_PORT PUBLIC_URL ADMIN_EMAIL COMPOSE_PROJECT_NAME COMPOSE_FILE POSTGRES_DATA REDIS_DATA
+compose=(docker compose --env-file .env -f compose.yaml)
+case "${1:-}" in
+  key)
+    "${compose[@]}" exec -T gateway node -e '
+      if (!process.env.OPENAI_API_KEY) {
+        console.error("No OpenAI key in the gateway.")
+        process.exit(1)
+      }
+      console.log("OpenAI key present. No model call made.")
+    '
+    ;;
+  access)
+    [[ -t 0 && -t 1 ]] || { echo 'Use an interactive terminal (ssh -t).' >&2; exit 1; }
+    base=$("${compose[@]}" exec -T api printenv PUBLIC_URL)
+    base=${base%/}
+    case "$base" in
+      https://*|http://localhost:*|http://127.0.0.1:*) ;;
+      *) echo 'Set PUBLIC_URL to an HTTPS or local address first.' >&2; exit 1 ;;
+    esac
+    printf '%s/sign-in\nAdmin login: %s\n' "$base" "$("${compose[@]}" exec -T api printenv ADMIN_EMAIL)"
+    pending=$("${compose[@]}" exec -T postgres psql -X -U goblet -d goblet -At -v ON_ERROR_STOP=1 \
+      -c 'SELECT COUNT(*) FROM "Account" a JOIN "PasswordLink" l ON a.id=l."accountId" WHERE a.admin AND a."passwordHash" IS NULL AND l."expiresAt">now()')
+    if [[ $pending == 1 ]]; then
+      path=$("${compose[@]}" logs --no-color migrate | grep -Eo '/start/[A-Za-z0-9_.~-]{20,}' | tail -1 || true)
+      # A migrated database can still have a valid invitation from its original setup.
+      if [[ -z $path && -f data/setup-path ]]; then path=$(<data/setup-path); fi
+      if [[ $path =~ ^/start/[A-Za-z0-9_.~-]{20,}$ ]]; then
+        printf 'First sign-in only (private, single use)\n%s%s\n' "$base" "$path"
+      fi
+    fi
+    ;;
+  *)
+    if [[ ${1:-} == up && ! -d data ]]; then mkdir -m 700 data; fi
+    exec "${compose[@]}" "$@"
+    ;;
+esac

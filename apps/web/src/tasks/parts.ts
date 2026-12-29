@@ -6,11 +6,12 @@ import type { Editor } from './draft';
 export const parts = ['question', 'reasoning', 'answer', 'criteria', 'checks'] as const;
 export type Part = (typeof parts)[number];
 type Content = TaskVersionAnswer | Editor;
+type Assessment = Content | Content['steps'][number];
 
 const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' } as const;
 
 const places: Record<string, [all: string, one?: string]> = {
-  sessions: ['Prompt', 'Session'],
+  steps: ['Steps', 'Step'],
   checks: ['Graders', 'Grader'],
   criteria: ['Criteria', 'Criterion'],
   answer: ['Reference solution'],
@@ -23,6 +24,7 @@ export function placeOf(field: string): string {
   const [all, one] = places[first] ?? [inWords(words(first))];
   const numbered = one !== undefined && /^\d+$/.test(rest[0] ?? '');
   const start = numbered ? `${one} ${String(Number(rest.shift()) + 1)}` : all;
+  if (first === 'steps' && numbered && rest.length) return start + ', ' + placeOf(rest.join('.'));
   return [
     start,
     ...rest.map((key) => (/^\d+$/.test(key) ? String(Number(key) + 1) : words(key))),
@@ -40,10 +42,26 @@ function valueOf(value: unknown): string {
 }
 
 function question(t: Content): string[] {
-  const several = t.sessions.length > 1;
   return [
-    ...t.sessions.map((s, i) => (several ? `Session ${String(i + 1)}: ` : '') + s.prompt),
+    ...t.steps.flatMap((s, i) => [
+      `Step ${String(i + 1)}, session ${String(s.session)}${s.resetWorkspace ? ', reset workspace' : ''}: ${s.prompt}`,
+      ...files(s.files),
+      ...stepLimits(s.limits),
+    ]),
     ...files(t.startingFiles),
+    ...sharedLimits(t),
+  ];
+}
+export function stepLimits(limits: Content['steps'][number]['limits']) {
+  return (['steps', 'minutes', 'tokens'] as const).flatMap((key) => {
+    const limit = limits[key];
+    return limit == null || limit === ''
+      ? []
+      : [String(limit) + ' ' + (key === 'steps' ? 'model calls' : key)];
+  });
+}
+export function sharedLimits(t: Pick<Content, 'networkPolicy' | 'allowedDomains' | 'limits'>) {
+  return [
     'Network policy: ' + [networkPolicyNames[t.networkPolicy], ...t.allowedDomains].join(', '),
     ...(['steps', 'minutes', 'memoryGb'] as const).flatMap((key) => {
       const limit = t.limits[key];
@@ -51,7 +69,7 @@ function question(t: Content): string[] {
     }),
   ];
 }
-function answer({ answer: a }: Content): string[] {
+function answer({ answer: a }: Assessment): string[] {
   if (!a) return ['Answers are hidden'];
   return [
     a.finalAnswer ?? '',
@@ -61,7 +79,7 @@ function answer({ answer: a }: Content): string[] {
     ...a.badReplies.map((reply) => 'Bad reply: ' + reply.trimEnd()),
   ];
 }
-function criteria({ criteria: all, passMark, scoring }: Content): string[] {
+function criteria({ criteria: all, passMark, scoring }: Assessment): string[] {
   return [
     ...all.flatMap((c, i) => [
       `${String(i + 1)}. ${c.text}${weightOf(c)}`,
@@ -80,7 +98,7 @@ function check(c: Content['checks'][number]): string {
     c.pointer,
     c.paths?.join(', '),
     c.pattern,
-    c.expected == null && c.type !== 'file_json_equals' ? '' : valueOf(c.expected),
+    c.pattern || (c.expected == null && c.type !== 'file_json_equals') ? '' : valueOf(c.expected),
     c.command,
     ...files(c.test_files ?? []),
   ];
@@ -89,12 +107,25 @@ function check(c: Content['checks'][number]): string {
 
 /** One part of a task as text, for two versions side by side. The same content gives the same text. */
 export function describe(t: Content, part: Part): string {
-  const lines = {
-    question: () => question(t),
-    reasoning: () => [t.reasoning],
-    answer: () => answer(t),
-    criteria: () => criteria(t),
-    checks: () => t.checks.map(check),
-  }[part]();
-  return lines.filter(Boolean).join('\n') || 'None';
+  if (part === 'question') return question(t).join('\n');
+  const render = (item: Assessment) =>
+    ({
+      reasoning: () => [item.reasoning],
+      answer: () => answer(item),
+      criteria: () => criteria(item),
+      checks: () => item.checks.map(check),
+    })[part]();
+  const lines = t.steps.flatMap((step, i) => {
+    const fields = render(step).filter(Boolean);
+    const policy =
+      part === 'checks' ? weightOf(step) + (step.stopOnFailure ? ', stop on failure' : '') : '';
+    return fields.length || policy ? [`Step ${String(i + 1)}${policy}`, ...fields] : [];
+  });
+  if (part === 'checks')
+    lines.push(
+      `Overall pass mark ${String(t.overallPassMark)}%, task weight ${String(t.taskWeight)}`,
+    );
+  const whole = render(t).filter(Boolean);
+  if (whole.length) lines.push('Task', ...whole);
+  return lines.join('\n') || 'None';
 }

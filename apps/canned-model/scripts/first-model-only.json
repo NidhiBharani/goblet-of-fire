@@ -3,7 +3,7 @@
     { "text": "The total is 42.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
   ],
   "by_model": {
-    "qwen4-max": {
+    "mistral-5-nano": {
       "replies": [
         { "text": "The total is 41.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
       ]

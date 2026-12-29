@@ -1,3 +1,4 @@
+import { ProxyQueue } from './proxy-queue.js';
 import 'reflect-metadata';
 import type { Server } from 'node:http';
 import { Controller, Get, Module } from '@nestjs/common';
@@ -45,6 +46,7 @@ export async function startGateway(
   ports: { chat: number; control: number },
 ): Promise<Gateway> {
   const shared = [
+    { provide: ProxyQueue, useValue: new ProxyQueue(settings.concurrency) },
     { provide: Attempts, useValue: new Attempts() },
     { provide: RateLimits, useValue: new RateLimits() },
     { provide: SETTINGS, useValue: settings },

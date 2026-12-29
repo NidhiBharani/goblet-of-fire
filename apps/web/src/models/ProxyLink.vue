@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { proxyAnswer, proxyTestAnswer, type ProxyTestAnswer } from '@goblet/api/models';
+import {
+  type ProxyAnswer,
+  proxyAnswer,
+  proxyTestAnswer,
+  type ProxyTestAnswer,
+} from '@goblet/api/models';
 import { ref, watch } from 'vue';
 import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
@@ -17,14 +22,47 @@ const address = ref<string>();
 const key = ref('');
 const result = ref<ProxyTestAnswer>();
 const confirm = ref(false);
+const limits = ref<ProxyAnswer['limits']>({});
+const fields = [
+  {
+    name: 'timeoutSeconds',
+    label: 'Proxy timeout (seconds)',
+    min: 0.001,
+    max: 2_000_000,
+    step: 'any',
+  },
+  { name: 'concurrency', label: 'Concurrent requests', min: 1, step: 1 },
+  { name: 'retries', label: 'Retries', min: 0, step: 1 },
+  {
+    name: 'retryWaitSeconds',
+    label: 'Initial retry delay (seconds)',
+    min: 0.001,
+    max: 30,
+    step: 'any',
+  },
+  {
+    name: 'rateLimitWaitSeconds',
+    label: 'Rate limit wait (seconds)',
+    min: 0.001,
+    max: 2_000_000,
+    step: 'any',
+  },
+] as const;
+function update(name: keyof ProxyAnswer['limits'], event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  limits.value[name] = event.target.value === '' ? undefined : event.target.valueAsNumber;
+  confirm.value = false;
+  error.value = undefined;
+}
 watch(
   link,
   (value) => {
-    address.value ??= value?.address ?? '';
+    if (!value) return;
+    address.value = value.address ?? '';
+    limits.value = { ...value.limits };
   },
-  { immediate: false },
+  { immediate: true },
 );
-if (link.value) address.value = link.value.address ?? '';
 watch([address, key], () => {
   result.value = undefined;
   confirm.value = false;
@@ -44,7 +82,7 @@ function submit(test: boolean) {
     try {
       await callApi('PUT', '/proxy-link', {
         answer: proxyAnswer,
-        body: { ...body, confirmed: confirm.value },
+        body: { ...body, limits: limits.value, confirmed: confirm.value },
       });
       key.value = '';
       await readAgain();
@@ -75,8 +113,8 @@ function submit(test: boolean) {
           v-slot="{ field }"
           label="Proxy key"
           :hint="
-            (link.keySet && address === link.address
-              ? 'Leave empty to keep the current key.'
+            (address === link.address
+              ? 'Leave empty to keep the current connection.'
               : 'Enter the key for this address.') + ' Saved keys are never displayed.'
           "
           ><input
@@ -86,6 +124,34 @@ function submit(test: boolean) {
             autocomplete="new-password"
             :disabled="pending"
         /></FormField>
+        <fieldset class="stack">
+          <legend>Request limits</legend>
+          <p class="muted">
+            Leave fields empty to use the defaults shown. Concurrency is shared across models. A
+            model config can override the timeout for a silent request.
+          </p>
+          <div class="fields">
+            <FormField
+              v-for="item in fields"
+              :key="item.name"
+              v-slot="{ field }"
+              :label="item.label"
+            >
+              <input
+                v-bind="field"
+                type="number"
+                :min="item.min"
+                :max="'max' in item ? item.max : undefined"
+                :step="item.step"
+                :placeholder="String(link.defaults[item.name])"
+                :value="limits[item.name]"
+                :disabled="pending"
+                @input="update(item.name, $event)"
+              />
+            </FormField>
+          </div>
+          <p class="muted">Retries and rate limit waits apply to harness calls.</p>
+        </fieldset>
         <AppNote v-if="result?.result === 'ok'" tone="good" announce
           >{{ result.message }} {{ result.modelCount }}
           {{ result.modelCount === 1 ? 'model' : 'models' }}.</AppNote

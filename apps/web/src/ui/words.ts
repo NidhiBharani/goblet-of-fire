@@ -29,7 +29,7 @@ export function configVersionName({ name, number }: { name: string; number: numb
   return `${name} v${String(number)}`;
 }
 
-/** What a config is made of, in one line: "Hermes Agent 1.1.1 × qwen4-max × memory on". */
+/** What a config is made of, in one line: "Hermes Agent 1.1.1 × mistral-5-nano × memory on". */
 export function composition(harness: string, model: string, memoryMode: string): string {
   return `${harness} × ${model} × memory ${plainWords(memoryMode)}`;
 }

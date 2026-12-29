@@ -36,18 +36,23 @@ const hidden = { hidden: true } as const;
 export function taskValues(content: Record<string, unknown>, answers: boolean) {
   const values = partsOfTask(versionContent.parse(content));
   if (answers) return values;
+  const redactCriteria = (items: typeof values.criteria.criteria) =>
+    items.map((c) => ({ ...c, passExample: hidden, failExample: hidden }));
+  const redactChecks = (items: typeof values.checks.checks) =>
+    items.map((c) => (c.type === 'unit_tests' ? { ...c, test_files: hidden } : c));
   return {
     ...values,
     answer: hidden,
     criteria: {
       ...values.criteria,
-      criteria: values.criteria.criteria.map((c) => ({
-        ...c,
-        passExample: hidden,
-        failExample: hidden,
-      })),
+      criteria: redactCriteria(values.criteria.criteria),
+      steps: values.criteria.steps.map((s) => ({ ...s, criteria: redactCriteria(s.criteria) })),
     },
-    checks: values.checks.map((c) => (c.type === 'unit_tests' ? { ...c, test_files: hidden } : c)),
+    checks: {
+      ...values.checks,
+      checks: redactChecks(values.checks.checks),
+      steps: values.checks.steps.map((s) => ({ ...s, checks: redactChecks(s.checks) })),
+    },
   };
 }
 function text(value: unknown) {

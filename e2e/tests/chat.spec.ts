@@ -176,7 +176,7 @@ test('a Decision maker tries a saved config privately and replays under unsaved 
   page,
 }) => {
   const { root, playground, pair, model } = await channels(page, 'Playground script');
-  const other = await model('qwen4-max', 'Alternate');
+  const other = await model('mistral-5-nano', 'Alternate');
   await signIn(page, 'decision maker');
   await page.goto(playground);
   await expect(saved(page)).toHaveValue(pair.harnessConfigVersionId);
@@ -217,11 +217,9 @@ test('a Decision maker tries a saved config privately and replays under unsaved 
   await page
     .getByRole('combobox', { name: 'Model config version', exact: true })
     .selectOption(other);
-  await expect(page.getByText(/× qwen4-max × memory off/)).toBeVisible();
+  await expect(page.getByText(/× mistral-5-nano × memory off/)).toBeVisible();
   await expect(page.getByLabel('Step budget', { exact: true })).toHaveValue('19');
-  await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
-    'deepseek-v4-pro',
-  );
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText('gpt-6-luna');
   await button(page, 'End chat').click();
   await expect(page.getByText('Chat ended by you.')).toBeVisible();
   await button(page, 'New chat').click();
@@ -247,7 +245,7 @@ test('a Reviewer chats, sees the config, requests access and sees refusals witho
   });
   await page.goto(playground);
   const config = page.getByRole('region', { name: 'Active config' });
-  for (const name of ['Harness', 'deepseek-v4-pro', 'Step budget'])
+  for (const name of ['Harness', 'gpt-6-luna', 'Step budget'])
     await expect(config).toContainText(name);
   await expect(link(page, 'Deploy to Chat')).toHaveCount(0);
   await expect(link(page, 'API')).toHaveCount(0);

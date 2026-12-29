@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Attempts, type Attempt } from './attempts.js';
-import { termsSchema, type AttemptRecord } from './attempts.schema.js';
+import { taskStepSchema, termsSchema, type AttemptRecord } from './attempts.schema.js';
 
 /** The issuing and recording interface, for the orchestrator. */
 @Controller('attempts')
@@ -27,6 +27,15 @@ export class AttemptsController {
     const token = this.attempts.issue(terms.data);
     if (token === undefined) throw new ConflictException('This attempt already has a token.');
     return { trial_token: token };
+  }
+
+  @Post(':attempt/task-steps')
+  @HttpCode(204)
+  advance(@Param('attempt') name: string, @Body() body: unknown): void {
+    const next = taskStepSchema.safeParse(body);
+    if (!next.success) throw new BadRequestException(z.prettifyError(next.error));
+    if (!this.find(name).advance(next.data))
+      throw new ConflictException('Cannot start this TaskStep.');
   }
 
   @Get(':attempt')

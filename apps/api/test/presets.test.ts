@@ -254,14 +254,14 @@ describe('with two models and two builds of one harness', () => {
   test('a baseline and a label the person chose stay when they fit the preset', async () => {
     const plan = planWith({
       baselineId: config('Second build'),
-      compared: [{ configVersionId: config('Second model and build'), label: 'Qwen' }],
+      compared: [{ configVersionId: config('Second model and build'), label: 'Mistral 5 Nano' }],
     });
 
     const offer = await offerOf('model comparison', plan);
 
     expect(offer.configs).toEqual({
       baselineId: config('Second build'),
-      compared: [{ configVersionId: config('Second model and build'), label: 'Qwen' }],
+      compared: [{ configVersionId: config('Second model and build'), label: 'Mistral 5 Nano' }],
     });
   });
 

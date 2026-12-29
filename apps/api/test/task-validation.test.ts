@@ -1,10 +1,8 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { z } from 'zod';
 import {
   validationSchema,
   privateDraftSchema,
-  importPreviewSchema,
   taskVersionSchema,
 } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
@@ -49,35 +47,77 @@ describe('task validation and offline suites', () => {
     }
     throw new Error('Validation did not finish');
   }
-  test('Adding a task from the README, running it and replacing it only after validation', async () => {
-    const upload = new FormData();
-    const files = {
-      'task.yaml': `key: SUM-01
-name: Add three amounts
-tags: { focus: Arithmetic, measures: control }
-review_mode: none
-network: { policy: no_internet, allowed_domains: [] }
-limits: { steps: 2, minutes: 1, memory_gb: 2 }
-reasoning: 12 plus 9 plus 21 equals 42.
-checks:
-  - { name: Total, type: final_answer_equals, expected: "The total is 42." }`,
-      'prompt.md': 'Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.',
-      'solution/answer.md': 'The total is 42.',
-    };
-    for (const [name, text] of Object.entries(files))
-      upload.append('files', new Blob([text]), 'SUM-01/' + name);
-    const target = path('task-imports?taskSetId=' + platform.project);
-    const { token } = importPreviewSchema.parse((await platform.admin.upload(target, upload)).body);
-    const drafts = await platform.admin.upload(target + '&confirm=' + token, upload);
-    const first = privateDraftSchema.array().parse(drafts.body)[0];
-    if (!first) throw new Error('No draft');
-    expect(first.content).toMatchObject({
-      networkPolicy: 'no_internet',
-      allowedDomains: [],
-      limits: { steps: 2, minutes: 1, memoryGb: 2 },
-      reasoning: '12 plus 9 plus 21 equals 42.',
+  test('a later failed reference cannot be hidden by a passing whole-task assessment', async () => {
+    const { taskId } = privateDraftSchema.parse(
+      (
+        await call('POST', 'tasks', {
+          key: 'TWO-STEPS',
+          taskSetId: platform.project,
+          name: 'Two totals',
+          reviewMode: 'none',
+          tags: { focus: 'Arithmetic', measures: 'control' },
+        })
+      ).body,
+    );
+    const check = { type: 'final_answer_equals', name: 'Total', expected: '42' };
+    await call('PUT', 'tasks/' + taskId + '/draft', {
+      steps: [
+        {
+          prompt: 'Create a file.',
+          answer: { files: [{ path: 'a.txt', content: '42' }] },
+          checks: [{ name: 'File', type: 'file_exists', path: 'a.txt' }],
+        },
+        { prompt: 'Return its contents.', answer: { finalAnswer: 'wrong' }, checks: [check] },
+      ],
+      checks: [check],
+      answer: { finalAnswer: '42' },
     });
+    const saved = taskVersionSchema.parse(
+      (
+        await call('POST', 'tasks/' + taskId + '/versions', {
+          note: 'Review references',
+          basedOnVersionId: null,
+        })
+      ).body,
+    );
+    expect(await validate(saved.versionId)).toMatchObject({
+      state: 'failed',
+      checks: [
+        { step: 1, name: 'reference_solution', outcome: 'passed' },
+        { step: 1, name: 'untouched_workspace', outcome: 'passed' },
+        { step: 2, name: 'reference_solution', outcome: 'failed' },
+        { step: 2, name: 'untouched_workspace', outcome: 'passed' },
+        { name: 'reference_solution', outcome: 'passed' },
+        { name: 'untouched_workspace', outcome: 'passed' },
+      ],
+    });
+    expect((await call('POST', 'task-versions/' + saved.versionId + '/ready')).status).toBe(409);
+  });
+  test('running and replacing a task only after each reference and negative control is validated', async () => {
+    const first = privateDraftSchema.parse(
+      (
+        await call('POST', 'tasks', {
+          key: 'SUM-01',
+          name: 'Add three amounts',
+          taskSetId: platform.project,
+          reviewMode: 'none',
+          tags: { focus: 'Arithmetic', measures: 'control' },
+        })
+      ).body,
+    );
     const task = 'tasks/' + first.taskId;
+    const step = {
+      prompt: 'Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.',
+      reasoning: '12 plus 9 plus 21 equals 42.',
+      checks: [{ name: 'Total', type: 'final_answer_equals', expected: 'The total is 42.' }],
+      answer: { finalAnswer: 'The total is 42.' },
+    };
+    const draft = (changes: object) =>
+      call('PUT', task + '/draft', {
+        limits: { steps: 2, minutes: 1, memoryGb: 2 },
+        steps: [{ ...step, ...changes }],
+      });
+    await draft({});
     const save = async (basedOnVersionId: string | null) =>
       taskVersionSchema.parse(
         (await call('POST', task + '/versions', { note: 'First version', basedOnVersionId })).body,
@@ -98,8 +138,7 @@ checks:
       terms: { timeLimitMinutes: 1, memoryGb: 2 },
       grade: { score: 100, pass_mark: 100 },
     });
-    await call('PUT', task + '/draft', {
-      ...first.content,
+    await draft({
       answer: { finalAnswer: 'wrong' },
       checks: [{ type: 'file_absent', name: 'missing', path: 'a' }],
       criteria: [{ id: 'a', text: 'Clear' }],
@@ -125,8 +164,7 @@ checks:
       ],
     });
     expect((await ready(wrong)).status).toBe(409);
-    await call('PUT', task + '/draft', {
-      ...first.content,
+    await draft({
       criteria: [{ id: 'a', text: 'Clear' }],
       answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
     });
@@ -141,7 +179,7 @@ checks:
       ],
     });
     expect((await ready(unmarked)).status).toBe(409);
-    await call('PUT', task + '/draft', { ...first.content, answer: { finalAnswer: 'wrong' } });
+    await draft({ answer: { finalAnswer: 'wrong' } });
     const bad = await save(unmarked);
     expect(await validate(bad)).toMatchObject({
       state: 'failed',
@@ -150,9 +188,8 @@ checks:
         { outcome: 'passed' },
       ],
     });
-    await call('PUT', task + '/draft', {
-      ...first.content,
-      checks: [...z.array(z.unknown()).parse(first.content.checks), suite('sleep 2; pytest -q')],
+    await draft({
+      checks: [...step.checks, suite('sleep 2; pytest -q')],
     });
     const next = await save(bad);
     const previous = async () => call('GET', 'task-versions/' + original);
@@ -203,6 +240,7 @@ checks:
       content: null,
       size: 1,
       omitted: 'not_text',
+      sha256: 'a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89',
     });
     expect(trial).toMatchObject({
       result: 'passed',
