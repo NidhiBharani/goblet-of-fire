@@ -557,7 +557,7 @@ export interface TaskStepStarted {
   position: number;
   session: number;
   /**
-   * Incoming paths written before this instruction, excluding conflicts.
+   * Installed paths in input order, including numbered filenames for collisions.
    */
   introduced_files?: WorkspacePath[];
   reset_workspace: boolean;
@@ -1726,7 +1726,7 @@ export interface TrialOutput {
 export interface StepOutput {
   position: number;
   /**
-   * The instruction given to the harness, including any incoming file conflicts.
+   * The step instruction given to the harness. File contents stay in the workspace.
    */
   prompt?: string | null;
   status: "completed" | "budget_reached" | "interrupted";

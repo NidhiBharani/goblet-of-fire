@@ -2,7 +2,7 @@
 
 The old list of session prompts tied every instruction to a fresh conversation and a clean workspace. TaskStep is the only new model. Each TaskStep belongs to one TaskVersion and identifies a session. Starting a new session clears conversation history. Authors control workspace resets independently, except that memory tasks always reset the workspace between sessions so files cannot carry the answer across.
 
-Each step can introduce files alongside the task's starting files and have its own limits within the shared trial budget. When steps share the container and workspace, the harness decides how to handle incoming files whose paths already exist. The runner must present the incoming files without overwriting the harness's work first.
+Each step can introduce files alongside the task's starting files and have its own limits within the shared trial budget. The runner writes inputs to the workspace and leaves the prompt unchanged. If `report.csv` already exists, the incoming copy becomes `report.1.csv`, then `report.2.csv` and so on. Files without an extension use `name.1`. The runner skips reserved names and never writes through a symlink. If a file or symlink blocks a parent directory, the numbered copy goes in the nearest safe ancestor. The trace records the actual paths in input order. The harness decides which files to use.
 
 ## Authoring
 

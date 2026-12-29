@@ -1650,7 +1650,7 @@ class StepOutput(Contract):
     position: Annotated[int, Field(ge=1)]
     prompt: str | None = None
     """
-    The instruction given to the harness, including any incoming file conflicts.
+    The step instruction given to the harness. File contents stay in the workspace.
     """
     status: Literal["completed", "budget_reached", "interrupted"]
     starting_files: list[StartingFile]
@@ -1690,7 +1690,7 @@ class TaskStepStarted(Contract):
     session: Annotated[int, Field(ge=1)]
     introduced_files: Annotated[list[WorkspacePath], Field(validate_default=True)] = []
     """
-    Incoming paths written before this instruction, excluding conflicts.
+    Installed paths in input order, including numbered filenames for collisions.
     """
     reset_workspace: bool
 

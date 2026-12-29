@@ -226,6 +226,14 @@ describe('with small limits', () => {
     });
     const trial = await platform.runTrial(task);
     const steps = lastAttempt(trial).output?.steps;
+    expect(lastAttempt(trial).trace).toContainEqual(
+      expect.objectContaining({
+        type: 'task_step_started',
+        position: 3,
+        introduced_files: ['incoming.txt', 'result.1.txt'],
+      }),
+    );
+    expect(steps?.[2]?.prompt).toBe(question);
     expect(steps?.[1]?.changes?.files).toMatchObject([{ path: 'large.txt', change: 'created' }]);
     expect(steps?.[2]?.status).toBe('budget_reached');
     expect(steps?.[2]?.changes?.files.map((file) => file.path).sort()).toEqual([

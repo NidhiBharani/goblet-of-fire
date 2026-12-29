@@ -143,7 +143,7 @@ class Trial:
             if not step or step.position == 1 or step.reset_workspace:
                 files.write_starting_files()
             if step:
-                self._question, introduced = files.introduce(self._question, step.files)
+                introduced = files.introduce(step.files)
                 self._before, self._omitted = files.snapshot()
             version = self._adapter.prepare(
                 self._spec.model_copy(

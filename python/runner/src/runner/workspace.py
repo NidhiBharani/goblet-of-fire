@@ -1,9 +1,10 @@
 """The files a trial starts with, and what became of them."""
 
+import errno
 import hashlib
-import json
 import os
 from collections.abc import Iterator, Sequence
+from contextlib import suppress
 from pathlib import Path
 
 from contracts import OutputFile, StartingFile, TrialSpec, WorkspacePath
@@ -27,36 +28,50 @@ class Workspace:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(content)
 
-    def introduce(
-        self, question: str, files: Sequence[StartingFile]
-    ) -> tuple[str, list[WorkspacePath]]:
-        """Offer conflicts to the harness. Never write through an existing link."""
-        conflicts: list[dict[str, str]] = []
-        introduced: list[WorkspacePath] = []
-        for incoming in files:
-            target = self._root / incoming.path
-            parents = target.relative_to(self._root).parents
-            if (
-                target.is_symlink()
-                or target.exists()
-                or any(
-                    (self._root / parent).is_symlink()
-                    or ((self._root / parent).exists() and not (self._root / parent).is_dir())
-                    for parent in parents
-                )
-            ):
-                conflicts.append({"path": incoming.path, "content": incoming.content})
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("x") as new:
-                new.write(incoming.content)
-            introduced.append(WorkspacePath(incoming.path))
-        if conflicts:
-            question += (
-                "\n\nIncoming files conflict with existing paths. Decide how to use them.\n"
-                + json.dumps(conflicts, ensure_ascii=False)
-            )
-        return question, introduced
+    def introduce(self, files: Sequence[StartingFile]) -> list[WorkspacePath]:
+        """Install inputs in request order. Reserve names explicitly requested by this step."""
+        reserved = {file.path for file in files}
+        return [self._install(file, reserved) for file in files]
+
+    def _install(self, incoming: StartingFile, reserved: set[str]) -> WorkspacePath:
+        path = Path(incoming.path)
+        parent = Path()
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        directory = os.open(self._root, flags)
+        try:
+            # An earlier step can leave a file or symlink in place of a directory.
+            # Stop at the nearest safe directory and number the file there instead.
+            for part in path.parts[:-1]:
+                with suppress(FileExistsError):
+                    os.mkdir(part, dir_fd=directory)
+                try:
+                    child = os.open(part, flags, dir_fd=directory)
+                except OSError as error:
+                    if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                        raise
+                    break
+                os.close(directory)
+                directory = child
+                parent /= part
+
+            number = 0 if parent == path.parent else 1
+            while True:
+                name = f"{path.stem}.{number}{path.suffix}" if number else path.name
+                relative = (parent / name).as_posix()
+                if not number or relative not in reserved:
+                    try:
+                        fd = os.open(
+                            name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666, dir_fd=directory
+                        )
+                    except FileExistsError:
+                        pass
+                    else:
+                        with os.fdopen(fd, "wb") as new:
+                            new.write(incoming.content.encode())
+                        return WorkspacePath(relative)
+                number += 1
+        finally:
+            os.close(directory)
 
     def snapshot(self) -> tuple[list[StartingFile], list[OutputFile]]:
         """Keep omitted paths distinct from absent ones, under the same limits as output."""

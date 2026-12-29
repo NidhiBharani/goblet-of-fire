@@ -3730,7 +3730,7 @@
           "minimum": 1
         },
         "prompt": {
-          "description": "The instruction given to the harness, including any incoming file conflicts.",
+          "description": "The step instruction given to the harness. File contents stay in the workspace.",
           "type": ["string", "null"],
           "default": null
         },
@@ -3791,7 +3791,7 @@
           "minimum": 1
         },
         "introduced_files": {
-          "description": "Incoming paths written before this instruction, excluding conflicts.",
+          "description": "Installed paths in input order, including numbered filenames for collisions.",
           "type": "array",
           "items": { "$ref": "#/$defs/WorkspacePath" },
           "default": []
