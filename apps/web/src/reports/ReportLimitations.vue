@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { counted } from '../ui/words';
+import TableDetails from '../ui/TableDetails.vue';
 import { RouterLink } from 'vue-router';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
@@ -42,10 +44,17 @@ const trials: Partial<Record<Report['limitations'][number]['code'], Record<strin
             }"
             >{{ e.name }}</RouterLink
           >
-          <p v-for="v in e.verdicts" :key="v.referenceId + '/' + v.configVersionId" class="verdict">
-            <span class="muted">{{ v.label }}</span>
-            <VerdictBadge :verdict="v.verdict" :points="v.points" />
-          </p>
+          <TableDetails
+            :fold="e.verdicts.length > 1"
+            :summary="counted(e.verdicts.length, 'comparison')"
+            ><p
+              v-for="v in e.verdicts"
+              :key="v.referenceId + '/' + v.configVersionId"
+              class="verdict"
+            >
+              <span class="muted">{{ v.label }}</span>
+              <VerdictBadge :verdict="v.verdict" :points="v.points" /></p
+          ></TableDetails>
           <p v-if="!e.verdicts.length" class="muted">No verdict recorded</p>
         </li>
       </ul>

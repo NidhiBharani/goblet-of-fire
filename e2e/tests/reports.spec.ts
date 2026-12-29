@@ -25,16 +25,21 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   await matrix.getByLabel('Filter model config').selectOption({ label: 'Second model v1' });
   await matrix.getByLabel('Matrix task').selectOption({ label: 'Recall 02, second model only' });
   await expect(matrix).toContainText('2 combinations shown');
+  // Equal step budgets share a run but each combination keeps its own row and controls.
+  const trialButtons = matrix.getByRole('button', { name: /Trials and settings/ });
+  await expect(
+    matrix
+      .getByRole('row')
+      .filter({ has: page.getByRole('button', { name: /Trials and settings/ }) }),
+  ).toHaveCount(2);
+  await expect(trialButtons).toHaveCount(2);
   await expect(matrix).toContainText('1 distinct run · 1 trial');
   await expect(matrix).toContainText('100%');
   await expect(matrix).toContainText('1 of 1 scored');
   await expect(matrix).toContainText('Cost');
   await expect(matrix).toContainText('Latency');
   await expect(matrix).toContainText('Tokens');
-  await matrix
-    .getByRole('button', { name: /Trials and settings/ })
-    .last()
-    .click();
+  await trialButtons.last().click();
   const cell = page.getByRole('dialog', { name: 'Trials and settings' });
   await expect(cell).toContainText('Recall 02, second model only');
   await expect(cell).toContainText('Equivalent');

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableDetails from '../ui/TableDetails.vue';
 import type { Plan } from '@goblet/api/plan';
 import { validitySchema } from '@goblet/api/validity';
 import { computed, ref } from 'vue';
@@ -85,7 +86,11 @@ const config = computed(() =>
             <th scope="row">{{ row.name }}</th>
             <td>{{ row.requested }}</td>
             <td>
-              <p v-for="value in row.found" :key="value">{{ value }}</p>
+              <TableDetails
+                :fold="row.found.length > 2"
+                :summary="counted(row.found.length, 'value')"
+                ><p v-for="value in row.found" :key="value">{{ value }}</p></TableDetails
+              >
             </td>
             <td class="reading">
               <StateBadge :tone="row.tone">{{ row.reading }}</StateBadge>

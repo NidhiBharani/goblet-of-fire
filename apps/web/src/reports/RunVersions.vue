@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableDetails from '../ui/TableDetails.vue';
 import EvaluatedSettings from '../experiments/EvaluatedSettings.vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -7,7 +8,7 @@ import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { checkTypeNames } from '../tasks/check-types';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import { harnessBuild, inWords, configVersionName } from '../ui/words';
+import { counted, harnessBuild, inWords, configVersionName } from '../ui/words';
 import type { Detail } from './runs';
 
 /** The exact versions a run used, however many came after. */
@@ -121,10 +122,12 @@ const tasks = computed(() =>
             <td>{{ t.main ? 'Main' : 'Other' }}</td>
             <td v-if="historical">{{ t.agent?.name ?? 'None' }}</td>
             <td>
-              <p v-for="c in t.checks" :key="c.name">
-                {{ c.name }}
-                <span class="muted">{{ checkNames[c.type] ?? inWords(c.type) }}</span>
-              </p>
+              <TableDetails :fold="t.checks.length > 2" :summary="counted(t.checks.length, 'check')"
+                ><p v-for="c in t.checks" :key="c.name">
+                  {{ c.name }}
+                  <span class="muted">{{ checkNames[c.type] ?? inWords(c.type) }}</span>
+                </p></TableDetails
+              >
               <span v-if="!t.checks.length" class="muted">None</span>
             </td>
             <td>

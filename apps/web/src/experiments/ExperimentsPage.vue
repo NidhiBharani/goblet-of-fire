@@ -13,6 +13,7 @@ import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import PersonName from '../ui/PersonName.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import TableDetails from '../ui/TableDetails.vue';
 import StateLine from '../ui/StateLine.vue';
 import { counted } from '../ui/words';
 import NewExperimentDialog from './NewExperimentDialog.vue';
@@ -155,7 +156,7 @@ const naming = ref(false);
           <th scope="col">Experiment</th>
           <th scope="col">Variable</th>
           <th scope="col">Status</th>
-          <th scope="col">Accuracy</th>
+          <th scope="col">Results</th>
           <th scope="col">Owner</th>
           <th scope="col" class="number">Spend</th>
           <th scope="col" class="number">Ended</th>
@@ -166,7 +167,8 @@ const naming = ref(false);
         <tr v-for="experiment in matches" :key="experiment.id">
           <th scope="row">
             <RouterLink
-              class="name"
+              class="name table-preview"
+              :title="experiment.name"
               :to="{
                 name:
                   experiment.state === 'draft'
@@ -189,35 +191,51 @@ const naming = ref(false);
           </td>
           <td>
             <ExperimentStateBadge :state="experiment.state" />
-            <p v-for="text in experiment.overLimits" :key="text">
-              <StateLine tone="bad" state="Over a limit">{{ text }}</StateLine>
-            </p>
+            <TableDetails
+              :fold="experiment.overLimits.length > 1"
+              :summary="'Over a limit · ' + counted(experiment.overLimits.length, 'issue')"
+            >
+              <p v-for="text in experiment.overLimits" :key="text">
+                <StateLine tone="bad" state="Over a limit">{{ text }}</StateLine>
+              </p>
+            </TableDetails>
           </td>
           <td>
             <StateBadge v-if="experiment.state === 'cancelled'" tone="neutral"
               >No verdict, cancelled</StateBadge
             >
             <template v-else-if="experiment.state === 'completed'">
-              <div class="verdicts">
-                <template
-                  v-for="one in experiment.verdicts"
-                  :key="one.referenceId + '/' + one.configVersionId"
+              <RouterLink
+                v-if="experiment.verdicts.length > 1"
+                class="link comparisons"
+                :to="{
+                  name: 'experiment-results',
+                  params: { projectId, experimentId: experiment.id },
+                  query,
+                }"
+                >{{ counted(experiment.verdicts.length, 'comparison') }}</RouterLink
+              >
+              <template v-else-if="experiment.verdicts[0]">
+                <StateBadge
+                  v-if="
+                    experiment.verdicts[0].verdict === 'no_verdict' &&
+                    (experiment.verdicts[0].mainTasks ?? experiment.mainTasks) < 10
+                  "
+                  tone="neutral"
                 >
-                  <span v-if="experiment.verdicts.length > 1">{{ one.label }}</span>
-                  <span
-                    ><StateBadge
-                      v-if="
-                        one.verdict === 'no_verdict' && (one.mainTasks ?? experiment.mainTasks) < 10
-                      "
-                      tone="neutral"
-                      >No verdict,
-                      {{ counted(one.mainTasks ?? experiment.mainTasks, 'main task') }}</StateBadge
-                    >
-                    <VerdictBadge v-else :verdict="one.verdict" :points="one.points"
-                  /></span>
-                </template>
-              </div>
-              <span v-if="!experiment.verdicts.length" class="muted">Being worked out</span>
+                  No verdict,
+                  {{
+                    counted(experiment.verdicts[0].mainTasks ?? experiment.mainTasks, 'main task')
+                  }}
+                </StateBadge>
+                <VerdictBadge
+                  v-else
+                  :verdict="experiment.verdicts[0].verdict"
+                  :points="experiment.verdicts[0].points"
+                  >—</VerdictBadge
+                >
+              </template>
+              <span v-else class="muted">Being worked out</span>
               <p v-if="experiment.leftOut && experiment.awaitingDiagnosis" class="muted">
                 Left out: {{ experiment.awaitingDiagnosis }} awaiting diagnosis
               </p>
@@ -268,16 +286,7 @@ th[scope='row'] {
   overflow-wrap: anywhere;
 }
 
-/* The configs of one experiment under each other, with their verdicts in line. */
-.verdicts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  justify-items: start;
-  align-items: center;
-  gap: 4px 8px;
-}
-
-.verdicts > :only-child {
-  grid-column: 1 / -1;
+.comparisons {
+  white-space: nowrap;
 }
 </style>

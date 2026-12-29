@@ -2,6 +2,7 @@
 import type { MatrixAnswer, MatrixRequest, MatrixDimension, MatrixCell } from '@goblet/api/matrix';
 import { computed, ref } from 'vue';
 import { counted } from '../ui/words';
+import TableDetails from '../ui/TableDetails.vue';
 import FormField from '../ui/FormField.vue';
 import StateLine from '../ui/StateLine.vue';
 import CheckOption from '../ui/CheckOption.vue';
@@ -99,12 +100,12 @@ function addPair() {
           shown</label
         >
       </template>
-      <template #row="{ cells, label }">
+      <template #row="{ cells, label, detail }">
         <label
           ><input
             type="checkbox"
             v-bind="state(cells)"
-            :aria-label="'Select row ' + label"
+            :aria-label="['Select row ' + label, detail].filter(Boolean).join(' · ')"
             @change="select(cells)"
           />
           {{ label }}</label
@@ -140,9 +141,15 @@ function addPair() {
             Same run as #{{ byKey.get(cell.equivalentTo)?.number }}
           </p>
           <p v-else-if="cell.configVersionId" class="muted">{{ cost(cell.configVersionId) }}</p>
-          <StateLine v-for="warning in cell.resolved?.warnings" :key="warning" tone="warn">{{
-            warning
-          }}</StateLine>
+          <TableDetails
+            v-if="cell.resolved?.warnings.length"
+            :fold="cell.resolved.warnings.length > 1"
+            :summary="counted(cell.resolved.warnings.length, 'warning')"
+          >
+            <StateLine v-for="warning in cell.resolved.warnings" :key="warning" tone="warn">{{
+              warning
+            }}</StateLine>
+          </TableDetails>
         </template>
       </template>
     </MatrixPivot>

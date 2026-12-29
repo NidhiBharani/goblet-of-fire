@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { counted } from '../ui/words';
+import TableDetails from '../ui/TableDetails.vue';
 import { trialPairSchema } from '@goblet/api/insight';
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
@@ -317,11 +319,15 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                         >
                       </td>
                       <td>
-                        <p v-for="a in trial.attempts" :key="a.number">
-                          {{ a.number }} ·
-                          {{ a.ending ? trialResults[a.ending].label : 'No result' }}
-                          <span v-if="a.reason" class="muted reason">{{ a.reason }}</span>
-                        </p>
+                        <TableDetails
+                          :fold="trial.attempts.length > 2"
+                          :summary="counted(trial.attempts.length, 'attempt')"
+                          ><p v-for="a in trial.attempts" :key="a.number">
+                            {{ a.number }} ·
+                            {{ a.ending ? trialResults[a.ending].label : 'No result' }}
+                            <span v-if="a.reason" class="muted reason">{{ a.reason }}</span>
+                          </p></TableDetails
+                        >
                       </td>
                     </tr>
                   </tbody>

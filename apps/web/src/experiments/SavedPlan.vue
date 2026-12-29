@@ -99,7 +99,9 @@ const readConfigs = computed(() =>
                 <ConfigName :name="label" :place="place"
                   ><span
                     >{{ label
-                    }}<span v-if="name !== label" class="muted version">{{ name }}</span></span
+                    }}<span v-if="name !== label" class="muted table-preview" :title="name">{{
+                      name
+                    }}</span></span
                   ></ConfigName
                 >
               </th>
@@ -154,10 +156,6 @@ const readConfigs = computed(() =>
 </template>
 
 <style scoped>
-.version {
-  display: block;
-}
-
 .values {
   --label-width: 130px;
 }

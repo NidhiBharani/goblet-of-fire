@@ -221,13 +221,16 @@ onBeforeUnmount(() => {
               </span>
               <template v-if="sources[index]?.length === 2">
                 <template v-for="(source, i) in sources[index]" :key="source.path">
-                  <template v-if="i"> / </template>
-                  <RouterLink class="name" :to="source.path">{{ source.name }}</RouterLink>
+                  <span v-if="i" class="hidden-text"> / </span>
+                  <RouterLink class="name table-preview" :title="source.name" :to="source.path">{{
+                    source.name
+                  }}</RouterLink>
                 </template>
               </template>
               <RouterLink
                 v-else
-                class="name"
+                class="name table-preview"
+                :title="r.configVersion.name"
                 :to="{
                   name: 'experiment-results',
                   params: { projectId, experimentId: r.experiment.id },
@@ -381,6 +384,7 @@ onBeforeUnmount(() => {
 }
 
 .many {
+  --preview-lines: 1;
   --side: 156px;
   --least: 83px;
 }

@@ -493,6 +493,17 @@ tbody th .muted {
   white-space: nowrap;
 }
 
+/* Long names in overviews stay readable in print and when a link gets keyboard focus. */
+@media screen {
+  .table-preview:not(:focus-visible) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--preview-lines, 2);
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* The name of what a `details` opens. */
 summary {
   width: fit-content;

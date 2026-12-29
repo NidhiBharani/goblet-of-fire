@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { counted } from '../ui/words';
+import TableDetails from '../ui/TableDetails.vue';
 import type { ExperimentAnswer } from '@goblet/api/experiment';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
@@ -23,13 +25,17 @@ defineProps<{ projectId: string; earlier: ExperimentAnswer['earlierExperiments']
             }}</RouterLink>
           </th>
           <td>
-            <dl v-if="one.verdicts.length">
-              <template v-for="v in one.verdicts" :key="v.referenceId + '/' + v.configVersionId">
-                <dt>{{ v.label }}</dt>
-                <dd><VerdictBadge :verdict="v.verdict" :points="v.points">—</VerdictBadge></dd>
-              </template>
-            </dl>
-            <span v-else class="muted">No verdict</span>
+            <TableDetails
+              :fold="one.verdicts.length > 1"
+              :summary="counted(one.verdicts.length, 'comparison')"
+              ><dl v-if="one.verdicts.length">
+                <template v-for="v in one.verdicts" :key="v.referenceId + '/' + v.configVersionId">
+                  <dt>{{ v.label }}</dt>
+                  <dd><VerdictBadge :verdict="v.verdict" :points="v.points">—</VerdictBadge></dd>
+                </template>
+              </dl>
+              <span v-else class="muted">No verdict</span></TableDetails
+            >
           </td>
         </tr>
       </tbody>

@@ -13,6 +13,7 @@ import StateLine from '../ui/StateLine.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import TableDetails from '../ui/TableDetails.vue';
 import ChangeList from './ChangeList.vue';
 import { trail } from './trail';
 const props = defineProps<{ projectId: string }>();
@@ -165,9 +166,12 @@ const isFirst = (e: TrailEntry) =>
               }}</span>
             </td>
             <td>
-              <RouterLink v-if="pageOf(e)" class="name" :to="pageOf(e)!">{{
-                e.itemName
-              }}</RouterLink><b v-else>{{
+              <RouterLink
+                v-if="pageOf(e)"
+                class="name table-preview"
+                :title="e.itemName"
+                :to="pageOf(e)!"
+                >{{ e.itemName }}</RouterLink><b v-else>{{
                 e.kind === 'harness_build' ? harnessName(e.itemName) : e.itemName
               }}</b>
               <p class="muted">
@@ -180,11 +184,20 @@ const isFirst = (e: TrailEntry) =>
                 <summary>First version</summary>
                 <ChangeList :changes="e.differences" :project-id first />
               </details>
-              <ChangeList v-else-if="e.differences.length" :changes="e.differences" :project-id />
+              <ChangeList
+                v-else-if="e.differences.length"
+                compact
+                :changes="e.differences"
+                :project-id
+              />
               <p v-else>No recorded differences</p>
-              <p v-if="e.reason !== 'First version'" class="muted reason">
-                Reason: {{ e.reason ?? 'not recorded' }}
-              </p>
+              <TableDetails
+                v-if="e.reason !== 'First version'"
+                :fold="(e.reason?.length ?? 0) > 100"
+                summary="Reason for change"
+              >
+                <p class="muted reason">Reason: {{ e.reason ?? 'not recorded' }}</p>
+              </TableDetails>
             </td>
             <td>
               <StateLine :tone="effects[e.effect.kind].tone">{{

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableDetails from '../ui/TableDetails.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import DataTable from '../ui/DataTable.vue';
@@ -10,7 +11,7 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
-import { configVersionName, harnessBuild } from '../ui/words';
+import { counted, configVersionName, harnessBuild } from '../ui/words';
 
 /** What a copy of an experiment would hold, with what has changed since, before it is made. */
 const props = defineProps<{ projectId: string; experimentId: string }>();
@@ -96,9 +97,13 @@ async function duplicate(): Promise<void> {
             <td>
               {{ preview.plan.matrix ? config.name : configVersionName(config) }}
               <p class="muted">{{ harnessBuild(config.harness) }}, {{ config.model }}</p>
-              <p v-for="text in config.misfits" :key="text">
-                <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>
-              </p>
+              <TableDetails
+                :fold="config.misfits.length > 1"
+                :summary="'Not allowed · ' + counted(config.misfits.length, 'issue')"
+                ><p v-for="text in config.misfits" :key="text">
+                  <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>
+                </p></TableDetails
+              >
             </td>
           </tr>
           <tr>
@@ -122,9 +127,13 @@ async function duplicate(): Promise<void> {
                 </select>
               </template>
               <template v-else>Version {{ task.number }}</template>
-              <p v-for="text in task.chosen.misfits" :key="text">
-                <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>
-              </p>
+              <TableDetails
+                :fold="task.chosen.misfits.length > 1"
+                :summary="'Not allowed · ' + counted(task.chosen.misfits.length, 'issue')"
+                ><p v-for="text in task.chosen.misfits" :key="text">
+                  <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>
+                </p></TableDetails
+              >
             </td>
           </tr>
           <tr>

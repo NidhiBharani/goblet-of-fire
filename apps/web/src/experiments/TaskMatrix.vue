@@ -102,9 +102,10 @@ function summary(cells: MatrixCell[]) {
               >
             </p>
             <p v-if="f.notScored">{{ f.notScored }} not scored</p>
-            <p>Cost {{ dollars(f.costUsd) }}</p>
-            <p>Latency {{ f.latency }}</p>
-            <p>Tokens {{ f.tokens === null ? 'Unknown' : showCount(f.tokens) }}</p>
+            <p>
+              Cost {{ dollars(f.costUsd) }} · Latency {{ f.latency }} · Tokens
+              {{ f.tokens === null ? 'Unknown' : showCount(f.tokens) }}
+            </p>
             <p class="muted">{{ cell.equivalentTo ? 'Equivalent to ' : '' }}{{ f.name }}</p>
             <button
               class="link"

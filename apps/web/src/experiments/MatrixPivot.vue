@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Matrix, MatrixCell, MatrixDimension } from '@goblet/api/matrix';
 import { computed, ref } from 'vue';
+import TableDetails from '../ui/TableDetails.vue';
 import DataTable from '../ui/DataTable.vue';
 import FormField from '../ui/FormField.vue';
 import { counted } from '../ui/words';
@@ -71,10 +72,28 @@ function headers(dimension: MatrixDimension) {
   }));
 }
 const columns = computed(() => headers(column.value));
-const rows = computed(() =>
-  headers(row.value).map((r) => ({ ...r, byColumn: group(r.cells, column.value) })),
-);
-const detail = computed(() => others.value.map((o) => o.dimension));
+// Give each additional combination its own row so all columns align on the same settings.
+const rows = computed(() => {
+  const detail = others.value.map((o) => o.dimension);
+  return headers(row.value).flatMap((r) => {
+    // Repeated values (e.g. two identical step budgets) share a run but have separate controls.
+    const occurrences = new Map<string, number>();
+    const groups = Map.groupBy(r.cells, (cell) => {
+      const settings = detail.map((d) => coordinate(cell, d));
+      const position = JSON.stringify([coordinate(cell, column.value), ...settings]);
+      const index = occurrences.get(position) ?? 0;
+      occurrences.set(position, index + 1);
+      return JSON.stringify([index, ...settings]);
+    });
+    return Array.from(groups, ([key, cells]) => ({
+      id: JSON.stringify([r.id, key]),
+      cells,
+      label: r.label,
+      detail: cells[0] && detail.length ? labels.value.describe(cells[0], detail) : '',
+      byColumn: new Map(cells.map((cell) => [coordinate(cell, column.value), cell])),
+    }));
+  });
+});
 </script>
 <template>
   <div class="stack pivot">
@@ -139,14 +158,25 @@ const detail = computed(() => others.value.map((o) => o.dimension));
       <tbody>
         <tr v-for="r in rows" :key="r.id">
           <th scope="row">
-            <slot name="row" :cells="r.cells" :label="r.label">{{ r.label }}</slot>
+            <slot name="row" :cells="r.cells" :label="r.label" :detail="r.detail">{{
+              r.label
+            }}</slot>
+            <TableDetails
+              v-if="r.detail"
+              :fold="r.detail.length > 100"
+              :summary="r.detail.slice(0, 45) + '…'"
+            >
+              <p class="muted">{{ r.detail }}</p>
+            </TableDetails>
           </th>
           <td v-for="c in columns" :key="c.id">
-            <div v-for="cell in r.byColumn.get(c.id)" :key="cell.key" class="entry">
-              <p v-if="detail.length" class="muted">{{ labels.describe(cell, detail) }}</p>
-              <slot name="cell" :cell :label="labels.describe(cell)" />
-            </div>
-            <span v-if="!r.byColumn.has(c.id)" class="muted">No combination</span>
+            <slot
+              v-if="r.byColumn.has(c.id)"
+              name="cell"
+              :cell="r.byColumn.get(c.id)!"
+              :label="labels.describe(r.byColumn.get(c.id)!)"
+            />
+            <span v-else class="muted">No combination</span>
           </td>
         </tr>
       </tbody>
@@ -168,9 +198,11 @@ th {
   white-space: normal;
 }
 thead th:first-child {
-  width: 130px;
+  width: 190px;
 }
-.entry + .entry {
-  margin-top: 12px;
+@media (max-width: 860px) {
+  thead th:first-child {
+    width: 130px;
+  }
 }
 </style>

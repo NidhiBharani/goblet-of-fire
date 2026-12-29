@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableDetails from '../ui/TableDetails.vue';
 import { experimentSchema, experimentTrialsSchema } from '@goblet/api/experiment';
 import { failuresSchema } from '@goblet/api/failures';
 import { computed, ref } from 'vue';
@@ -132,24 +133,28 @@ function refresh() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="{ category, bars } in found" :key="category">
+            <tr v-for="{ category, bars, total } in found" :key="category">
               <th scope="row" class="category">
                 {{ categoryNames[category] }}
                 <p class="muted">{{ descriptions[category] }}</p>
               </th>
               <td>
-                <div v-for="{ config, failed, change } in bars" :key="config.id" class="bar">
-                  <ConfigName :name="config.name" :place="config.place" />
-                  <ShareBar bare :share="failed / maximum" :colour="configColour(config.place)" />
-                  <TrialsLink
-                    class="figure"
-                    :filters="{ config: config.id, category, 'counts-as': 'failed' }"
-                    >{{ failed }}</TrialsLink
-                  >
-                  <span class="muted figure">{{
-                    config.baseline ? '' : change === 0 ? 'Same' : signed(change)
-                  }}</span>
-                </div>
+                <TableDetails
+                  :fold="bars.length > 2"
+                  :summary="counted(total, 'failure') + ' across ' + counted(bars.length, 'config')"
+                  ><div v-for="{ config, failed, change } in bars" :key="config.id" class="bar">
+                    <ConfigName :name="config.name" :place="config.place" />
+                    <ShareBar bare :share="failed / maximum" :colour="configColour(config.place)" />
+                    <TrialsLink
+                      class="figure"
+                      :filters="{ config: config.id, category, 'counts-as': 'failed' }"
+                      >{{ failed }}</TrialsLink
+                    >
+                    <span class="muted figure">{{
+                      config.baseline ? '' : change === 0 ? 'Same' : signed(change)
+                    }}</span>
+                  </div></TableDetails
+                >
               </td>
             </tr>
           </tbody>

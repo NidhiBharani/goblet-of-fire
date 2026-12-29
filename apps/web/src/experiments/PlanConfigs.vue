@@ -4,8 +4,9 @@ import { plannedComparisons, type Plan } from '@goblet/api/plan';
 import type { PlannedComparison } from '@goblet/api/plan-review';
 import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
+import TableDetails from '../ui/TableDetails.vue';
 import ConfigName from '../ui/ConfigName.vue';
-import { counted, madeOfVersion } from '../ui/words';
+import { counted, harnessBuild, madeOfVersion } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import { useMayReset } from './may-reset';
 import PlannedConfigs from './PlannedConfigs.vue';
@@ -79,11 +80,22 @@ const rows = computed(() => {
                 autocomplete="off"
             /></ConfigName>
             <ConfigName v-else :name="item.label" :place="i" />
-            <p v-if="version" class="muted">{{ version.name }}</p>
+            <p v-if="version" class="muted table-preview" :title="version.name">
+              {{ version.name }}
+            </p>
           </th>
           <td>
-            {{ version ? madeOfVersion(version) : 'Unavailable' }}
-            <p v-if="settings">{{ settings }}</p>
+            <TableDetails
+              v-if="version"
+              :fold="!!settings && madeOfVersion(version).length > 45"
+              :summary="harnessBuild(version.harness)"
+            >
+              {{ madeOfVersion(version) }}
+            </TableDetails>
+            <span v-else>Unavailable</span>
+            <TableDetails v-if="settings" :fold="settings.length > 100" summary="Varied settings">
+              <p>{{ settings }}</p>
+            </TableDetails>
           </td>
           <td :class="{ difference: comparison }">
             <BaselineDifference v-if="comparison" :comparison />

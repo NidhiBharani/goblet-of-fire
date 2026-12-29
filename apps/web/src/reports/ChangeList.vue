@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableDetails from '../ui/TableDetails.vue';
 import { computed } from 'vue';
 import type { z } from 'zod';
 import ValueChange from '../ui/ValueChange.vue';
@@ -11,31 +12,40 @@ const props = defineProps<{
   projectId: string;
   /** These are the values of a first version, which has nothing to differ from. */
   first?: boolean;
+  compact?: boolean;
 }>();
 const MOST = 6;
 const rows = computed(() => sayChanges(props.changes, props.first));
 </script>
 
 <template>
-  <component
-    :is="part.more ? 'details' : 'div'"
-    v-for="part in [
-      { rows: rows.slice(0, MOST), more: false },
-      { rows: rows.slice(MOST), more: true },
-    ].filter((one) => one.rows.length)"
-    :key="String(part.more)"
+  <TableDetails
+    :fold="
+      !!compact &&
+      (rows.length > 2 || rows.some((r) => (r.before?.length ?? 0) + (r.after?.length ?? 0) > 60))
+    "
+    :summary="counted(rows.length, 'change')"
   >
-    <summary v-if="part.more">{{ counted(part.rows.length, 'more change') }}</summary>
-    <dl>
-      <template v-for="(row, i) in part.rows" :key="i">
-        <dt class="muted">{{ row.name }}</dt>
-        <dd>
-          <template v-if="row.words">{{ row.words }}</template>
-          <ValueChange v-else :before="row.before" :after="row.after" />
-        </dd>
-      </template>
-    </dl>
-  </component>
+    <component
+      :is="part.more ? 'details' : 'div'"
+      v-for="part in [
+        { rows: rows.slice(0, MOST), more: false },
+        { rows: rows.slice(MOST), more: true },
+      ].filter((one) => one.rows.length)"
+      :key="String(part.more)"
+    >
+      <summary v-if="part.more">{{ counted(part.rows.length, 'more change') }}</summary>
+      <dl>
+        <template v-for="(row, i) in part.rows" :key="i">
+          <dt class="muted">{{ row.name }}</dt>
+          <dd>
+            <template v-if="row.words">{{ row.words }}</template>
+            <ValueChange v-else :before="row.before" :after="row.after" />
+          </dd>
+        </template>
+      </dl>
+    </component>
+  </TableDetails>
 </template>
 
 <style scoped>

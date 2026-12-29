@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { counted } from '../ui/words';
+import TableDetails from '../ui/TableDetails.vue';
 import { adapterListSchema, type Kit } from '@goblet/api/adapters';
 import {
   adapterSchema,
@@ -239,13 +241,17 @@ function change(id: string, action: 'install' | 'remove') {
             </td>
             <td>
               <span v-if="!build.usedBy.length" class="muted">Not in use</span>
-              <p v-for="use in build.usedBy" :key="use.configId + String(use.number)">
-                {{ use.name }} v{{ use.number }}, {{ use.projectName
-                }}<span v-if="use.runs.length" class="muted"
-                  >, {{ use.runs.length === 1 ? 'run' : 'runs' }}
-                  {{ use.runs.map((r) => r.number).join(', ') }}</span
-                >
-              </p>
+              <TableDetails
+                :fold="build.usedBy.length > 1 || build.usedBy.some((use) => use.runs.length > 3)"
+                :summary="counted(build.usedBy.length, 'config version')"
+                ><p v-for="use in build.usedBy" :key="use.configId + String(use.number)">
+                  {{ use.name }} v{{ use.number }}, {{ use.projectName
+                  }}<span v-if="use.runs.length" class="muted"
+                    >, {{ use.runs.length === 1 ? 'run' : 'runs' }}
+                    {{ use.runs.map((r) => r.number).join(', ') }}</span
+                  >
+                </p></TableDetails
+              >
             </td>
             <td v-if="manage" class="number">
               <button

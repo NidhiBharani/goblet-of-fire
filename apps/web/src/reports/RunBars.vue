@@ -85,7 +85,18 @@ const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
       </tr>
       <tr>
         <th scope="row"><span class="hidden-text">Config</span></th>
-        <td v-for="run in ordered" :key="run.id" class="config">{{ run.configVersion.name }}</td>
+        <td v-for="run in ordered" :key="run.id" class="config">
+          <RouterLink
+            class="link"
+            :to="{
+              name: 'run',
+              params: { runId: run.id },
+              query: { ...query, scoring: 'original' },
+            }"
+            >Run {{ run.number }}</RouterLink
+          >
+          <p class="table-preview" :title="run.configVersion.name">{{ run.configVersion.name }}</p>
+        </td>
       </tr>
       <tr v-if="hasVerdicts">
         <th scope="row"><span class="hidden-text">Verdict</span></th>

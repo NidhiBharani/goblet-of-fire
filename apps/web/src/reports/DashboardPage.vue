@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableDetails from '../ui/TableDetails.vue';
 import { dashboardSchema, type Dashboard } from '@goblet/api/dashboard';
 import { projectBudgetSchema } from '@goblet/api/experiment-options';
 import { projectListSchema } from '@goblet/api/project';
@@ -49,7 +50,26 @@ const may = (permission: Parameters<typeof holds>[1]) =>
   holds(session.value, permission, props.projectId);
 
 const NEWEST_VERDICTS = 6;
-const recent = computed(() => shown.value?.latestVerdicts.slice(0, NEWEST_VERDICTS) ?? []);
+const recent = computed(() => {
+  const runs = shown.value?.runs ?? [];
+  return (shown.value?.latestVerdicts.slice(0, NEWEST_VERDICTS) ?? []).map((v) => {
+    const baseline = runs.find((r) => r.experiment.id === v.experimentId && r.role === 'baseline');
+    const compared = runs.find(
+      (r) => r.experiment.id === v.experimentId && r.configVersion.versionId === v.configVersionId,
+    );
+    return {
+      ...v,
+      reference: baseline?.configVersion.versionId,
+      label:
+        baseline && compared
+          ? 'Run ' + String(compared.number) + ' vs run ' + String(baseline.number)
+          : v.config + ' vs ' + v.baseline,
+    };
+  });
+});
+const recentGroups = computed(() =>
+  Array.from(Map.groupBy(recent.value, (v) => v.experimentId).values()),
+);
 const hasVerdicts = computed(() => recent.value.some((v) => v.verdict !== 'inconclusive'));
 const kinds: Record<Dashboard['pendingActions'][number]['kind'], string> = {
   decision: 'Decision',
@@ -314,13 +334,23 @@ const trialsOf = (config: string, agent: string | undefined) => ({
               <th scope="col" class="number date">Completed</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="v in recent" :key="v.experimentId + v.configVersionId">
+          <tbody v-for="group in recentGroups" :key="group[0]?.experimentId">
+            <tr>
+              <th scope="rowgroup" :colspan="hasVerdicts ? 5 : 4" class="experiment-name">
+                <span class="table-preview" :title="group[0]?.name">{{ group[0]?.name }}</span>
+              </th>
+            </tr>
+            <tr v-for="v in group" :key="v.configVersionId">
               <th scope="row">
-                <RouterLink class="name" :to="{ path: v.openAt, query }"
-                  >{{ v.config }} vs {{ v.baseline }}</RouterLink
+                <RouterLink
+                  class="name"
+                  :title="v.config + ' vs ' + v.baseline"
+                  :to="{
+                    path: v.openAt,
+                    query: { ...query, config: v.configVersionId, reference: v.reference },
+                  }"
+                  >{{ v.label }}</RouterLink
                 >
-                <p class="muted">{{ v.name }}</p>
               </th>
               <td v-if="hasVerdicts"><VerdictBadge :verdict="v.verdict">—</VerdictBadge></td>
               <template v-if="v.interval && v.points !== null">
@@ -341,7 +371,13 @@ const trialsOf = (config: string, agent: string | undefined) => ({
                 </td>
               </template>
               <template v-else>
-                <td class="scale muted">{{ v.reasons.join(' ') || 'No interval' }}</td>
+                <td class="scale muted">
+                  <TableDetails
+                    :fold="v.reasons.length > 1"
+                    :summary="counted(v.reasons.length, 'reason')"
+                    >{{ v.reasons.join(' ') || 'No interval' }}</TableDetails
+                  >
+                </td>
                 <td class="number muted">Not reported</td>
               </template>
               <td class="number">{{ v.endedAt ? showDayOf(v.endedAt) : '—' }}</td>
@@ -395,6 +431,11 @@ const trialsOf = (config: string, agent: string | undefined) => ({
   margin-left: 8px;
 }
 
+.experiment-name {
+  background: var(--quiet);
+  text-align: left;
+}
+
 .comparison {
   width: 22%;
 }
@@ -403,8 +444,8 @@ const trialsOf = (config: string, agent: string | undefined) => ({
   width: 20%;
 }
 
-.scale {
-  width: 27%;
+.points {
+  width: 17%;
 }
 
 .date {

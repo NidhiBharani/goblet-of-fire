@@ -474,6 +474,13 @@ test('a third planned pair retains its reference in results, trials and the repo
   });
   await page.goto(address + '/results');
   await waitForVerdict(page, 60_000);
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  const summary = page.getByRole('row').filter({ hasText: 'Three planned comparisons' });
+  const comparisons = summary.getByRole('link', { name: '3 comparisons', exact: true });
+  await expect(comparisons).toBeVisible();
+  await expect(summary).not.toContainText('New build against Mistral 5 Nano');
+  expect(await summary.evaluate((row) => row.getBoundingClientRect().height)).toBeLessThan(80);
+  await comparisons.click();
   const extra = page
     .getByRole('group', { name: 'Compared config' })
     .getByRole('button', { name: /New build against Mistral 5 Nano/ });
