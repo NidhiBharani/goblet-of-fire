@@ -1781,6 +1781,7 @@ export interface HarnessManifest {
   image: string;
 }
 export interface JudgeRequest {
+  timeout_seconds?: number;
   scope?: "step" | "task";
   trajectory?: JudgeTurn[];
   question: string;

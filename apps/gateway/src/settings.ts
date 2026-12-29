@@ -40,15 +40,17 @@ const environment = z
     ),
     CANNED_MODEL: optional(z.enum(['0', '1']).default('0')),
     CANNED_MODEL_URL: optional(address.default('http://canned-model:3000/v1')),
+    PROXY_CONCURRENCY: optional(z.coerce.number().int().positive().default(4)),
     PROVIDER_RETRIES: optional(z.coerce.number().int().nonnegative().default(3)),
     RETRY_WAIT_SECONDS: optional(seconds.default(1)),
     RATE_LIMIT_WAIT_SECONDS: optional(seconds.default(240)),
-    PROVIDER_SILENCE_SECONDS: optional(seconds.default(240)),
+    PROVIDER_SILENCE_SECONDS: optional(seconds.default(1800)),
   })
   .transform((env) => ({
     /** This service's own name or address on the control network. */
     controlHost: env.CONTROL_HOST,
     upstream: chooseUpstream(env),
+    concurrency: env.PROXY_CONCURRENCY,
     providerRetries: env.PROVIDER_RETRIES,
     /** The wait before the first retry. Each one after it is twice as long. */
     retryWaitMs: env.RETRY_WAIT_SECONDS * 1000,
@@ -80,12 +82,41 @@ export const SETTINGS = Symbol('SETTINGS');
 
 /** Control supplies the link again with each attempt or platform call, including after a restart. */
 export const linkSchema = z.object({
+  revision: z.int().nonnegative().optional(),
+  limits: z
+    .strictObject({
+      concurrency: z.int().positive(),
+      timeoutSeconds: z.number().positive().max(2_000_000),
+      retries: z.int().nonnegative(),
+      retryWaitSeconds: z.number().positive().max(30),
+      rateLimitWaitSeconds: z.number().positive().max(2_000_000),
+    })
+    .partial()
+    .optional(),
   address,
   key: z
     .string()
     .regex(/^[\x21-\x7e]+$/)
     .optional(),
 });
+
+export function requestLimits(
+  settings: Settings,
+  link?: z.infer<typeof linkSchema>,
+  timeout?: number | null,
+) {
+  const limits = link?.limits;
+  return {
+    concurrency: limits?.concurrency ?? settings.concurrency,
+    revision: link?.revision ?? 0,
+    silenceMs: (timeout ?? limits?.timeoutSeconds ?? settings.providerSilenceMs / 1000) * 1000,
+    retries: limits?.retries ?? settings.providerRetries,
+    retryWaitMs: limits?.retryWaitSeconds ? limits.retryWaitSeconds * 1000 : settings.retryWaitMs,
+    rateLimitWaitMs: limits?.rateLimitWaitSeconds
+      ? limits.rateLimitWaitSeconds * 1000
+      : settings.rateLimitWaitMs,
+  };
+}
 
 export function upstreamFor(settings: Settings, link?: z.infer<typeof linkSchema>): Upstream {
   if (!link) return settings.upstream;

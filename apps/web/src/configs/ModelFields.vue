@@ -87,5 +87,22 @@ function locked(key: keyof ModelSettings) {
         @update:model-value="settings = { ...settings, maxOutputTokens: $event }"
       />
     </FormField>
+    <FormField
+      v-slot="{ field }"
+      label="Proxy timeout (seconds)"
+      :error="errors?.timeoutSeconds"
+      hint="Maximum wait without a response during a model call. Leave blank to inherit the proxy setting. Trial and step limits still apply."
+    >
+      <NumberSetting
+        v-bind="field"
+        has-default
+        placeholder="Proxy default"
+        min="1"
+        max="2000000"
+        step="1"
+        :model-value="settings.timeoutSeconds ?? null"
+        @update:model-value="settings = { ...settings, timeoutSeconds: $event }"
+      />
+    </FormField>
   </div>
 </template>

@@ -802,3 +802,16 @@ test('a repeat flags a changed proxy target once while keeping both runs pinned'
     await make(path + '/restore', { versionId: original.id, reason: 'End comparison' });
   }
 });
+
+test('a proxy timeout override makes a separate run from the proxy default', async () => {
+  const address = await draft();
+  const { request } = await choices();
+  await make(address + '/matrix', {
+    ...request,
+    settings: { timeoutSeconds: [null, 900] },
+  });
+  const { review } = await readExperiment(admin, address);
+  expect(review.comparisons).toMatchObject([
+    { finding: 'one difference', differences: ['timeoutSeconds'] },
+  ]);
+});

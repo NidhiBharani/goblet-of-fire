@@ -14,7 +14,13 @@ const props = defineProps<{ projectId: string; initial: Settings | undefined }>(
 const settings = defineModel<Alternatives>({ required: true });
 const shape = harnessSettingsSchema.shape;
 const { skills, seeds } = useMatrixResources(props.projectId);
-const numeric = ['temperature', 'maxOutputTokens', 'stepBudget', 'tokenBudget'] as const;
+const numeric = [
+  'temperature',
+  'maxOutputTokens',
+  'timeoutSeconds',
+  'stepBudget',
+  'tokenBudget',
+] as const;
 const text = ref<Record<string, string>>(
   Object.fromEntries(
     numeric.map((d) => [d, props.initial?.[d]?.map((v) => v ?? 'default').join(', ') ?? '']),
@@ -76,8 +82,8 @@ const otherSeeds = computed(() =>
         </FormField>
       </div>
       <p class="muted">
-        Separate numbers with commas. Use “default” for the model’s own temperature or max output
-        tokens.
+        Separate numbers with commas. Use “default” to inherit temperature and max output tokens
+        from the model or timeout from the proxy.
       </p>
       <div class="field" role="group" aria-label="Thinking effort">
         <span class="label">Thinking effort</span>

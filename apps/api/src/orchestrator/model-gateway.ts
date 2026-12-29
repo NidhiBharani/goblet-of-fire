@@ -46,6 +46,7 @@ export interface Terms {
   network: string;
   settings: Settings;
   thinking_param: string;
+  timeout_seconds: number | null;
   step_budget: number;
   token_budget: number;
 }

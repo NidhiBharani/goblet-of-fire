@@ -24,6 +24,7 @@ const fields = [
   'temperature',
   'thinkingEffort',
   'maxOutputTokens',
+  'timeoutSeconds',
   'stepBudget',
   'tokenBudget',
   'memoryMode',
@@ -31,6 +32,8 @@ const fields = [
   'tools',
 ] as const;
 function shown(field: (typeof fields)[number], settings: ConfigVersionAnswer['settings']) {
+  if (field === 'timeoutSeconds')
+    return settings.timeoutSeconds?.toLocaleString('en') ?? 'Proxy default';
   if (field === 'skills') return skillModes[settings.skills];
   if (field === 'memoryMode') return memoryModes[settings.memoryMode];
   const value = settings[field];

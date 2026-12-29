@@ -20,6 +20,12 @@ A caller can get these errors, besides the proxy link's own for a request it rej
 
 A stream that fails part way ends with an event that holds the error.
 
+## Proxy request limits
+
+The gateway runs four upstream requests at a time by default. Trial, chat, platform and judge calls share the same queue. A slot lasts until the response ends or the client cancels. Retries rejoin the queue after backoff. Discovery and health checks run independently.
+
+The control interface accepts optional `timeout_seconds` on an attempt. It overrides `link.limits.timeoutSeconds` for the attempt. Absent values inherit `PROVIDER_SILENCE_SECONDS` (1,800 seconds). The proxy timeout applies while waiting for the response or the next stream chunk. The queue uses the latest saved concurrency revision it has seen. Older attempts cannot undo a newer limit.
+
 ## Control interface, port 3001
 
 For the orchestrator. It listens only at `CONTROL_HOST`, the service's name on the control network, and refuses a caller from any other network.

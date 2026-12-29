@@ -31,7 +31,7 @@ _Avoid_: validation JSON, compatibility matrix
 A named, reusable choice of model and settings for individual calls in a **Project**.
 
 **Model config version**:
-A fixed **Version** of a **Model config**. It specifies one **Version** of a **Model entry**, temperature, thinking effort and maximum output tokens.
+A fixed **Version** of a **Model config**. It specifies one **Version** of a **Model entry**, temperature, thinking effort, maximum output tokens and an optional timeout for proxy requests.
 
 **Harness config**:
 A named, reusable setup in a **Project** that defines how a **Harness** handles a **Task** or conversation. It owns the instructions, tools, **Skills**, memory and execution budgets.

@@ -5,6 +5,9 @@ import type { Settings } from '@goblet/contracts';
  * answers and where. Providers spell thinking effort in many ways.
  */
 const notTheCallers = new Set([
+  'timeout',
+  'timeout_seconds',
+  'request_timeout',
   'temperature',
   'max_tokens',
   'max_completion_tokens',

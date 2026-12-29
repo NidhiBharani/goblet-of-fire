@@ -1,3 +1,4 @@
+import { ProxyQueue } from './proxy-queue.js';
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
@@ -7,12 +8,14 @@ import {
   Controller,
   Inject,
   Post,
+  Res,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { noReply, OpenCall } from './attempts.js';
 import { applySettings } from './issued-settings.js';
-import { ProxyLink } from './proxy-link.js';
-import { linkSchema, SETTINGS, upstreamFor, type Settings } from './settings.js';
+import type { ServerResponse } from 'node:http';
+import { ProxyLink, whenClosed } from './proxy-link.js';
+import { requestLimits, linkSchema, SETTINGS, upstreamFor, type Settings } from './settings.js';
 
 const platformCall = z.object({
   link: linkSchema.optional(),
@@ -32,7 +35,10 @@ const platformCall = z.object({
 /** The platform only asks for whole replies. No part of this interface is on a trial network. */
 @Controller('platform-calls')
 export class PlatformCallsController {
-  constructor(@Inject(SETTINGS) private readonly settings: Settings) {}
+  constructor(
+    @Inject(ProxyQueue) private readonly queue: ProxyQueue,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
   private readonly tickets = new Map<
     string,
     {
@@ -50,20 +56,30 @@ export class PlatformCallsController {
     const token = randomUUID();
     const { model, link } = parsed.data;
     this.tickets.set(token, { model, link, remaining: 4, calls: [] });
-    setTimeout(() => this.tickets.delete(token), 20 * 60_000).unref();
+    // A judge can make four calls. Include queue time and leave time to collect its records.
+    const { silenceMs } = requestLimits(this.settings, link);
+    const lifetime = Math.min(2_147_483_647, Math.max(20 * 60_000, 8 * silenceMs + 60_000));
+    setTimeout(() => this.tickets.delete(token), lifetime).unref();
     return { token };
   }
 
   @Post('complete')
-  async complete(@Headers('authorization') auth: string | undefined, @Body() request: unknown) {
+  async complete(
+    @Headers('authorization') auth: string | undefined,
+    @Body() request: unknown,
+    @Res({ passthrough: true }) client: ServerResponse,
+  ) {
     const ticket = this.tickets.get(auth?.replace(/^Bearer /, '') ?? '');
     if (!ticket || ticket.remaining <= 0) throw new UnauthorizedException();
     ticket.remaining--;
-    const { call, response } = await this.answer({
-      model: ticket.model,
-      link: ticket.link,
-      request,
-    });
+    const { call, response } = await this.answer(
+      {
+        model: ticket.model,
+        link: ticket.link,
+        request,
+      },
+      client,
+    );
     ticket.calls.push(call);
     return response;
   }
@@ -78,7 +94,7 @@ export class PlatformCallsController {
   }
 
   @Post()
-  async answer(@Body() body: unknown) {
+  async answer(@Body() body: unknown, @Res({ passthrough: true }) client: ServerResponse) {
     const parsed = platformCall.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Invalid platform call.');
     const { link, model, request } = parsed.data;
@@ -92,14 +108,21 @@ export class PlatformCallsController {
     const call = new OpenCall(settings);
     const failed = { response: null, call: call.toRecord(noReply('provider_fault')) };
     if (upstream.kind === 'not_set') return failed;
-    const proxy = new ProxyLink(upstream, this.settings.providerSilenceMs);
+    const limits = requestLimits(this.settings, link);
+    this.queue.configure(limits.concurrency, limits.revision);
+    const proxy = new ProxyLink(this.queue, upstream, limits.silenceMs);
+    const signal = whenClosed(client);
     const answer = proxy.try({
       body: applySettings(request, settings, 'reasoning_effort'),
       session: randomUUID(),
       wantsUsage: true,
-      signal: new AbortController().signal,
+      signal,
     });
-    const part = await answer.next();
+    const part = await answer.next().catch((error: unknown) => {
+      if (signal.aborted) return null;
+      throw error;
+    });
+    if (!part) return failed;
     if (!part.done) {
       await answer.return({ kind: 'fault', reason: 'unexpected stream', worthRetrying: false });
       return failed;

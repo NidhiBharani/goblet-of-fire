@@ -53,22 +53,55 @@ afterAll(async () => {
 
 test('a saved proxy link wins over the environment, even after restart, and never answers the key', async () => {
   const path = '/api/proxy-link';
+  const defaults = {
+    timeoutSeconds: 1800,
+    concurrency: 4,
+    retries: 3,
+    retryWaitSeconds: 1,
+    rateLimitWaitSeconds: 240,
+  };
+  const limits = {
+    timeoutSeconds: 90,
+    concurrency: 2,
+    retries: 0,
+    retryWaitSeconds: 2,
+    rateLimitWaitSeconds: 60,
+  };
+  for (const bad of [
+    { concurrency: 0 },
+    { concurrency: 2.5 },
+    { timeoutSeconds: 0 },
+    { retries: -1 },
+  ]) {
+    expect((await admin.call('PUT', path, { address, key, limits: bad })).status).toBe(400);
+  }
   expect((await admin.call('GET', path)).body).toEqual({
     address: 'http://127.0.0.1:1/v1',
     source: 'env',
+    defaults,
+    limits: {},
     savedAt: null,
     keySet: true,
   });
+  // A limits-only edit must continue to follow the environment after a restart.
+  const envAddress = 'http://127.0.0.1:1/v1';
+  expect((await admin.call('PUT', path, { address: envAddress, limits })).body).toMatchObject({
+    source: 'env',
+    limits,
+  });
+  expect((await admin.call('PUT', path, { address, limits })).status).toBe(400);
   const probe = async (body: object) => (await admin.call('POST', path + '/test', body)).body;
   expect(await probe({})).toMatchObject({ result: 'wrong_address' });
   expect(await probe({ address, key: newPassword() })).toMatchObject({ result: 'key_refused' });
   const models = catalogue.models.splice(0);
   expect(await probe({ address, key })).toMatchObject({ result: 'no_models', modelCount: 0 });
   catalogue.models.push(...models);
-  const saved = await admin.call('PUT', path, { address, key });
+  const saved = await admin.call('PUT', path, { address, key, limits });
   expect(saved.body).toEqual({
     address,
     source: 'saved',
+    defaults,
+    limits,
     savedAt: anyText,
     keySet: true,
   });
@@ -78,6 +111,16 @@ test('a saved proxy link wins over the environment, even after restart, and neve
   expect((await admin.call('GET', path)).body).toEqual(saved.body);
   expect((await admin.call('GET', '/api/status')).body).toMatchObject({ proxyLink: 'set' });
   expect(await probe({})).toMatchObject({ result: 'ok', modelCount: 4 });
+  expect((await admin.call('PUT', path, { address, key })).body).toMatchObject({ limits });
+  expect((await admin.call('PUT', path, { address, limits: {} })).status).toBe(200);
+  expect((await admin.call('GET', path)).body).toEqual({
+    address,
+    defaults,
+    source: 'saved',
+    keySet: true,
+    limits: {},
+    savedAt: anyText,
+  });
   const withoutKey = await platform.startApi({ env: { SECRETS_KEY: '' } });
   try {
     const visitor = new Visitor(withoutKey.origin);

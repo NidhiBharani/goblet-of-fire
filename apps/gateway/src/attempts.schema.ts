@@ -12,6 +12,7 @@ export const termsSchema = z.strictObject({
   network: z.union([z.cidrv4(), z.cidrv6()]),
   settings: z.custom<Settings>(isSettings, 'Not valid Settings'),
   link: linkSchema.optional(),
+  timeout_seconds: z.int().positive().max(2_000_000).nullish(),
   thinking_param: z
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/)

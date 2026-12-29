@@ -1,6 +1,13 @@
+import type { ServerResponse } from 'node:http';
+import { Agent, fetch } from 'undici';
+import type { ReadableStream } from 'node:stream/web';
+import type { ProxyQueue } from './proxy-queue.js';
 import { classifyError, fault, type Failure } from './failure.js';
 import { readStream, readWhole, type Finished } from './reply.js';
 import type { Upstream } from './settings.js';
+
+// The gateway owns the silence timer. A shorter HTTP client timeout would mask long overrides.
+const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 export interface ChatCall {
   /** The body to send. */
@@ -12,9 +19,10 @@ export interface ChatCall {
   signal: AbortSignal;
 }
 
-/** The one address every model is reached through. It makes single tries and never waits. */
+/** The one address every model is reached through. Each try occupies one request slot through the last response byte. */
 export class ProxyLink {
   constructor(
+    private readonly queue: ProxyQueue,
     private readonly upstream: Exclude<Upstream, { kind: 'not_set' }>,
     private readonly silenceMs: number,
   ) {}
@@ -24,6 +32,7 @@ export class ProxyLink {
    * It throws only when the call's signal aborts.
    */
   async *try(call: ChatCall): AsyncGenerator<string, Finished | Failure> {
+    const release = await this.queue.acquire(call.signal);
     const silence = new SilenceLimit(this.silenceMs);
     try {
       const response = await silence.during(this.send(call, silence.signal));
@@ -42,12 +51,15 @@ export class ProxyLink {
         return { kind: 'fault', reason: 'it went silent', worthRetrying: false };
       }
       return fault(`it cannot be reached (${codeOf(error)})`);
+    } finally {
+      release();
     }
   }
 
-  private async send(call: ChatCall, silence: AbortSignal): Promise<Response> {
+  private async send(call: ChatCall, silence: AbortSignal) {
     const { upstream } = this;
     return fetch(`${upstream.url}/chat/completions`, {
+      dispatcher,
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -62,15 +74,21 @@ export class ProxyLink {
   }
 
   private async *readText(
-    body: ReadableStream<Uint8Array>,
+    body: ReadableStream<unknown>,
     silence: SilenceLimit,
   ): AsyncGenerator<string> {
     const decoder = new TextDecoder();
     const reader = body.getReader();
-    for (;;) {
-      const { done, value } = await silence.during(reader.read());
-      if (done) return;
-      yield this.hideKey(decoder.decode(value, { stream: true }));
+    try {
+      for (;;) {
+        const { done, value } = await silence.during(reader.read());
+        if (done) return;
+        if (!(value instanceof Uint8Array)) throw new Error('Invalid proxy response.');
+        yield this.hideKey(decoder.decode(value, { stream: true }));
+      }
+    } finally {
+      // A [DONE] event or a cancelled client can end consumption before the socket closes.
+      await reader.cancel().catch(() => undefined);
     }
   }
 
@@ -106,4 +124,13 @@ class SilenceLimit {
 function codeOf(error: unknown): string {
   const cause = error instanceof Error ? error.cause : undefined;
   return cause instanceof Error && 'code' in cause ? String(cause.code) : 'no answer';
+}
+
+/** Aborts when the connection closes before the answer is complete. */
+export function whenClosed(response: ServerResponse): AbortSignal {
+  const controller = new AbortController();
+  response.once('close', () => {
+    if (!response.writableFinished) controller.abort();
+  });
+  return controller.signal;
 }

@@ -54,8 +54,8 @@ def _ask(request: JudgeRequest) -> list[Mark]:
     if url.scheme not in ("http", "https") or not url.hostname:
         raise ValueError
     client = HTTPSConnection if url.scheme == "https" else HTTPConnection
-    connection = client(url.hostname, url.port, timeout=245)
-    data = request.model_dump_json(exclude={"gateway", "model", "token"})
+    connection = client(url.hostname, url.port, timeout=request.timeout_seconds)
+    data = request.model_dump_json(exclude={"gateway", "model", "token", "timeout_seconds"})
     body = {
         "model": request.model,
         "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": data}],

@@ -998,8 +998,9 @@ model ModelEntryVersion {
 
 model ProxyLink {
   id           Int      @id @default(1)
-  address      String
-  encryptedKey String
+  address      String?
+  encryptedKey String?
+  limits       Json     @default("{}")
   savedAt      DateTime @updatedAt @db.Timestamptz(3)
 }
 
