@@ -4,7 +4,7 @@ These routes use a signed-in project session under `/api/projects/{projectId}`. 
 
 ## Library
 
-- `GET /model-configs` and `GET /harness-configs` return the latest active versions. Use `GET /model-config-versions` and `GET /harness-config-versions` for all selectable versions. Append a version ID to read an exact pin. The corresponding `/model-configs/{configId}` and `/harness-configs/{configId}` include history.
+- `GET /model-configs` and `GET /harness-configs` return the latest non-archived versions, including disabled items. Use `GET /model-config-versions` and `GET /harness-config-versions` for all selectable versions. Append a version ID to read an exact pin. The corresponding `/model-configs/{configId}` and `/harness-configs/{configId}` include history.
 - To create an entry, POST to its library with `name`, `reason`, optional `settings` and either `modelEntryVersionId` or `harnessBuildId`. To revise an entry, POST to its `/{configId}/versions` with `baseVersionId` in place of `name`, the pin, complete settings and a reason. Use the latest version for `baseVersionId`. A mismatch returns HTTP 409. If the edit started from an older version, supply that version as `basedOnVersionId`. It must belong to the same config and defaults to `baseVersionId`. See [settings and version schemas](../../apps/api/src/configs/config.schema.ts).
 - Use `GET /skill-versions` and `GET /seed-memory-versions` for reusable harness resources. `POST /resolve-config` takes a saved pair and optional flat `overrides`. It checks support and returns the effective settings and warnings without creating a version.
 - Viewing and resolving require `config.view`. Writing a reusable config requires `config.edit`. Editors can read the current token ceiling at `GET /api/experiment-limits/token-budget` without run access. Running experiments does not grant edit access.
@@ -12,6 +12,15 @@ These routes use a signed-in project session under `/api/projects/{projectId}`. 
 For `model-configs`, `harness-configs`, `skills` and `seed-memories`, inspect `GET /library/{kind}/{versionId}/usage`. Duplicate a version with `POST /{kind}/{id}/copy`, supplying the destination `projectId`, source `versionId` and an optional new `name` for configs. A harness copy across projects includes independent copies of pinned resources. Editing those resources requires permission in the destination.
 
 Use `POST /{kind}/{id}/archive` or `POST /{kind}/{id}/restore` with `item.archive`. Archive checks include deployment dependencies. A conflict returns 409. `GET /library/{kind}/archived` lists archived entries.
+
+## Item management
+
+Use `GET /items?show=active`, `disabled`, `archived` or `unused` to list items within the caller’s `item.archive` scope. The item address is `/items/{kind}/{id}`. Use the library identity, not a version ID. Kinds include `model_config`, `harness_config`, `skill`, `seed_memory`, `task`, `task_set`, `saved_setup`, `deployment` and `experiment`. The built-in Project tasks set stays available.
+
+- PUT to the item’s `/name` with `{"name":"Returns"}` to rename a config, seed memory, task, task set, saved setup or deployment. This requires the corresponding edit, run or publication permission. Only the owner or an admin can rename a saved setup.
+- PUT to `/availability` with `{"disabled":true}` or `{"disabled":false}` for library items, tasks, task sets and saved setups. This uses `item.archive`. Deployments retain their separate enable and disable operation. Running experiments use pause, resume and cancel.
+- POST to `/archive` or `/restore` with `item.archive`. Archive a deployment only after disabling it. Finish or cancel running experiments first.
+- DELETE the item address with `item.delete`. Success returns 204. A dependency conflict returns 409 and can include `dependents` with names and permitted links. Archived references still count. DELETE on `/api/projects/{projectId}` removes an empty project and its initial starter library.
 
 ## Experiments
 

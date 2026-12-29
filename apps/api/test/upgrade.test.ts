@@ -5,18 +5,15 @@ import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
-import { readFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, runPrisma, usePasswordLink, Visitor } from './platform.js';
 
-/** The last migration of milestone 1. */
-const LAST = '20261227000000_awaiting_diagnosis';
-
-// As the database of milestone 1 held them: test/data/milestone-1.sql.
+// IDs in the historical-record fixture, expressed in the current schema.
 const sampleProject = {
   id: '01a2b457-dc1c-74cb-a737-8173c0698069',
   taskVersionId: '01a2b457-dc31-77af-8511-c37b040c9882',
@@ -41,34 +38,11 @@ let app: NestExpressApplication;
 let admin: Visitor;
 
 beforeAll(async () => {
+  // Start from a fresh baseline, load records, then let Platform.start run
+  // migrate deploy again. A second deployment must preserve all stored evidence.
   platform = await Platform.start({}, (url) => {
-    prepare(url, LAST, 'milestone-1.sql');
-    prepare(url, '20261227400000_runs', 'milestone-2.sql');
-    prepare(
-      url,
-      '20261228110200_deleted_spend',
-      'task-ownership.sql',
-      'milestone-8-live.sql',
-      'legacy-plans.sql',
-      'retirement.sql',
-    );
-    // Retry each conversion before deploying later migrations.
-    for (const migration of [
-      '20261229010000_task_ownership',
-      '20261229020000_harness_profiles',
-      '20261229030000_deployments',
-      '20261229130000_deployment_history',
-      '20261229170000_retire_agents',
-    ]) {
-      prepare(url, migration);
-      runPrisma(
-        url,
-        'db',
-        'execute',
-        '--file',
-        resolve(import.meta.dirname, '../prisma/migrations', migration, 'migration.sql'),
-      );
-    }
+    runPrisma(url, 'migrate', 'deploy');
+    loadHistory(url);
   });
   const started = await platform.startApi();
   ({ app, origin } = started);
@@ -81,33 +55,15 @@ afterAll(async () => {
   await platform.stop();
 });
 
-/** Install only the migrations available at each step and load its saved state. */
-function prepare(databaseUrl: string, last: string, ...files: string[]): void {
-  const prisma = resolve(import.meta.dirname, '../prisma');
-  const folder = mkdtempSync(join(tmpdir(), 'goblet-milestone-1-'));
+function loadHistory(databaseUrl: string) {
+  const folder = mkdtempSync(join(tmpdir(), 'goblet-history-'));
   try {
-    cpSync(join(prisma, 'migrations'), join(folder, 'migrations'), {
-      recursive: true,
-      filter: (path) => !/^\d+_/.test(basename(path)) || basename(path) <= last,
-    });
-    const config = join(folder, 'prisma.config.mjs');
-    const content = {
-      schema: join(prisma, 'schema.prisma'),
-      migrations: { path: join(folder, 'migrations') },
-      datasource: { url: databaseUrl },
-    };
-    writeFileSync(config, `export default ${JSON.stringify(content)};`);
-    runPrisma(databaseUrl, 'migrate', 'deploy', '--config', config);
-    // The dump anonymized the installed harness. Restore that release's identity so setup
-    // can match its shipped capability entry and kit without altering the saved config.
-    for (const file of files) {
-      const data = join(folder, file);
-      let sql = readFileSync(resolve(import.meta.dirname, 'data', file), 'utf8');
-      for (const [placeholder, key] of Object.entries(keys))
-        sql = sql.replaceAll(placeholder, createHash('sha256').update(key).digest('hex'));
-      writeFileSync(data, sql.replaceAll('a-harness', scriptHarness().manifest.name));
-      runPrisma(databaseUrl, 'db', 'execute', '--file', data);
-    }
+    const file = join(folder, 'history.sql');
+    let sql = readFileSync(resolve(import.meta.dirname, 'data/history.sql'), 'utf8');
+    for (const [placeholder, key] of Object.entries(keys))
+      sql = sql.replaceAll(placeholder, createHash('sha256').update(key).digest('hex'));
+    writeFileSync(file, sql.replaceAll('a-harness', scriptHarness().manifest.name));
+    runPrisma(databaseUrl, 'db', 'execute', '--file', file);
   } finally {
     rmSync(folder, { recursive: true });
   }
@@ -199,7 +155,7 @@ test('an unpublished integration protects its historical profile from cleanup', 
   });
 });
 
-test('upgrading twice keeps each publication on both channels in order and leaves inactive targets off', async () => {
+test('redeploying the baseline keeps each publication on both channels in order and leaves inactive targets off', async () => {
   const rows = await deployments();
   const history = [
     { configVersionId: '00000000-0000-7000-8000-000000000093' },

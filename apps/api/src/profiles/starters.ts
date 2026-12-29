@@ -34,8 +34,8 @@ export async function addStarters(
       reason,
     });
     const seed = await saveSeedMemory(database, projectId, null, { name, text: memory, reason });
-    if (build)
-      await createHarnessConfig(database, projectId, actorId, {
+    if (build) {
+      const config = await createHarnessConfig(database, projectId, actorId, {
         name,
         harnessBuildId: build.id,
         reason,
@@ -47,5 +47,10 @@ export async function addStarters(
           tokenBudget,
         },
       });
+      await database.harnessConfig.update({
+        where: { id: config.configId },
+        data: { starter: true },
+      });
+    }
   }
 }

@@ -34,7 +34,7 @@ export class ApiKeysController {
     if (
       !isId(id) ||
       !(await this.db.deployment.findUnique({
-        where: { id, projectId, channel: 'api' },
+        where: { id, projectId, channel: 'api', archivedAt: null },
         select: { id: true },
       }))
     )

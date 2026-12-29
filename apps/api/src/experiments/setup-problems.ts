@@ -22,6 +22,7 @@ export async function setupProblems(
   function checkItem(part: string, id: string, row: ({ name: string } & object) | undefined) {
     if (!row) report(part, id, 'Gone');
     else if ('archivedAt' in row && row.archivedAt) report(part, row.name, 'Archived');
+    else if ('disabled' in row && row.disabled) report(part, row.name, 'Disabled');
   }
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) }, task: { projectId } },

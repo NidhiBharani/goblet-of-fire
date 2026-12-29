@@ -43,7 +43,7 @@ export class ComponentsController {
   @Needs('config.view', projectInAddress)
   async skills(@Param('projectId') projectId: string, @Query('history') history: unknown) {
     const skills = await this.db.skill.findMany({
-      where: { projectId, ...(history === 'true' ? {} : { archivedAt: null }) },
+      where: { projectId, ...(history === 'true' ? {} : { archivedAt: null, disabled: false }) },
       orderBy: byCreation,
       include: { versions: { orderBy: { number: 'desc' } } },
     });
@@ -54,7 +54,7 @@ export class ComponentsController {
   @Needs('config.view', projectInAddress)
   async memories(@Param('projectId') projectId: string, @Query('history') history: unknown) {
     const memories = await this.db.seedMemory.findMany({
-      where: { projectId, ...(history === 'true' ? {} : { archivedAt: null }) },
+      where: { projectId, ...(history === 'true' ? {} : { archivedAt: null, disabled: false }) },
       orderBy: byCreation,
       include: { versions: { orderBy: { number: 'desc' } } },
     });

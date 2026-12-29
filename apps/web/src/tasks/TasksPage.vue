@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemMenu from '../project-settings/ItemMenu.vue';
 import { measureNames, taskListSchema, taskSetSchema, type TaskSummary } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
@@ -175,6 +176,7 @@ async function imported() {
           kind="task_set"
           :project-id
           :name="selected.name"
+          :disabled="selected.disabled"
           list
           @removed="taskSetId = ''"
         />
@@ -224,7 +226,9 @@ async function imported() {
     <FormField v-slot="{ field }" label="Filter by task set">
       <select v-bind="field" v-model="taskSetId">
         <option value="">All task sets</option>
-        <option v-for="set in sets" :key="set.id" :value="set.id">{{ set.name }}</option>
+        <option v-for="set in sets" :key="set.id" :value="set.id">
+          {{ set.name }}{{ set.disabled ? ' (disabled)' : '' }}
+        </option>
       </select>
     </FormField>
     <FormField v-slot="{ field }" label="Filter by focus">
@@ -261,6 +265,7 @@ async function imported() {
               <th scope="col">Graders</th>
               <th scope="col">Review</th>
               <th scope="col">Status</th>
+              <th v-if="!rubrics" scope="col"><span class="hidden-text">Actions</span></th>
               <th v-if="mayEdit && selected" scope="col">Order</th>
             </tr>
           </thead>
@@ -302,7 +307,21 @@ async function imported() {
               </td>
               <td class="nowrap">
                 <StateTag :state="taskState(task)" />
+                <div v-if="task.disabled">Disabled</div>
                 <div v-if="task.versionId" class="muted">Version {{ task.number }}</div>
+              </td>
+              <td v-if="!rubrics">
+                <ItemMenu
+                  :id="task.taskId"
+                  :name="task.name"
+                  kind="task"
+                  :project-id
+                  :disabled="task.disabled"
+                  :owner-id="task.ownerId"
+                  :edit-path="
+                    mayEdit && holds(session, 'answer.view', projectId) ? draftOf(task) : undefined
+                  "
+                />
               </td>
               <td v-if="mayEdit && selected">
                 <button

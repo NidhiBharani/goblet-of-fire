@@ -90,7 +90,7 @@ const limits = computed(() => {
           tone="neutral"
           sign="over"
           >Archived</StateBadge
-        ></template
+        ><StateBadge v-else-if="task.disabled" tone="warn">Disabled</StateBadge></template
       >
       <span class="muted">Version {{ task.number }}. {{ task.note }}</span>
       <template #actions
@@ -105,6 +105,7 @@ const limits = computed(() => {
             :name="task.name"
             :owner-id="task.ownerId"
             :archived-at="task.archivedAt"
+            :disabled="task.disabled"
           /><RouterLink
             v-if="mayEdit"
             class="button"
@@ -117,7 +118,7 @@ const limits = computed(() => {
             :project-id
             type="task"
           /><StartTrial
-            v-if="!task.archivedAt && holds(session, 'experiment.run', projectId)"
+            v-if="!task.archivedAt && !task.disabled && holds(session, 'experiment.run', projectId)"
             :project-id
             :task-version-id="versionId"
           /></div></template
@@ -132,7 +133,7 @@ const limits = computed(() => {
     <PageTabs label="Task"
       ><RouterLink :to="base + '/tasks/' + versionId">Definition</RouterLink>
       <RouterLink
-        v-if="!task.archivedAt && holds(session, 'rubric.edit', projectId)"
+        v-if="!task.archivedAt && !task.disabled && holds(session, 'rubric.edit', projectId)"
         :to="base + '/tasks/' + task.taskId + '/rubric'"
         >Rubric</RouterLink
       >

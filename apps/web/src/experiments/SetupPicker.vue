@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import ItemMenu from '../project-settings/ItemMenu.vue';
 import { setupsSchema } from '@goblet/api/experiment-options';
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
@@ -14,6 +15,7 @@ const {
   failure,
   retry,
 } = useAnswer(() => '/projects/' + props.projectId + '/saved-setups', setupsSchema);
+const current = computed(() => setups.value?.find((s) => s.id === selected.value));
 </script>
 <template>
   <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
@@ -28,4 +30,13 @@ const {
       <option v-for="s in setups" :key="s.id" :value="s.id">{{ s.name }}</option>
     </select>
   </FormField>
+  <ItemMenu
+    v-if="current"
+    :id="current.id"
+    kind="saved_setup"
+    :name="current.name"
+    :owner-id="current.ownerId"
+    :project-id
+    @removed="selected = ''"
+  />
 </template>

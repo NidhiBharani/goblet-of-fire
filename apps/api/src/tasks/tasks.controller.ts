@@ -43,7 +43,15 @@ import {
   type TaskSummary,
   type VersionContent,
 } from './task.schema.js';
-import { inspect, lockTask, readContent, refuse, snapshot, type Problem } from './versions.js';
+import {
+  availableTask,
+  inspect,
+  lockTask,
+  readContent,
+  refuse,
+  snapshot,
+  type Problem,
+} from './versions.js';
 
 const taskFilters = z.object({
   taskSetVersionId: z.guid().optional(),
@@ -90,6 +98,7 @@ function summary(
     taskSetId: t.taskSetId,
     taskSetName: t.taskSet.name,
     ownerId: t.ownerId,
+    ...(t.disabled && { disabled: true }),
     ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
     name: t.name,
@@ -216,7 +225,7 @@ export class TasksController {
           : undefined) ?? missing())
       : undefined;
     const versions = await readTaskVersions(this.db, {
-      task: { projectId, ...(ids ? {} : { archivedAt: null }) },
+      task: ids ? { projectId } : availableTask(projectId),
       ...(ids ? { id: { in: ids } } : {}),
     });
     if (!ids) return versions;

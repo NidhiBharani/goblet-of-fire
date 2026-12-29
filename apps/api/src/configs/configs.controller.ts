@@ -67,7 +67,6 @@ export class ConfigsController {
           id: true,
           number: true,
           profileId: true,
-          seedMemoryVersionId: true,
           ...profileRequirements,
         },
         orderBy: { number: 'desc' },

@@ -123,6 +123,7 @@ const versionInfo = z.object({
   ownerId: id,
   name: z.string(),
   archivedAt: z.iso.datetime().nullable(),
+  disabled: z.boolean().optional(),
   number: z.int(),
   note: z.string(),
   savedById: id,

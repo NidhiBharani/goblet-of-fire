@@ -44,3 +44,20 @@ test('archive hides a project until restored, keeping its name reserved', async 
   expect(restored).toMatchObject({ id, archivedAt: null, archivedById: null });
   expect(await read(projects)).toContainEqual(restored);
 });
+
+test('only an admin can delete an empty project, including its initial starter library', async () => {
+  const name = 'Unused workspace';
+  const { id } = named.parse(await make(projects, { name }));
+  const root = projects + '/' + id;
+  expect((await engineer.call('DELETE', root)).status).toBe(403);
+  const set = named.parse(await make(root + '/task-sets', { name: 'Custom tasks' }));
+  await make(root + '/items/task_set/' + set.id + '/archive', {});
+  expect((await admin.call('DELETE', root)).status).toBe(409);
+  expect(await read(root + '/harness-configs')).toHaveLength(4);
+  await call('DELETE', root + '/items/task_set/' + set.id);
+  await make(root + '/archive', {});
+  await call('DELETE', root);
+  expect((await admin.call('GET', root)).status).toBe(404);
+  expect(named.parse(await make(projects, { name })).id).not.toBe(id);
+  expect((await admin.call('DELETE', sample)).status).toBe(409);
+});

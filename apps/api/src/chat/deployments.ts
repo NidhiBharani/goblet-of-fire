@@ -57,7 +57,7 @@ export async function requireDeployment(
   if (!isId(id)) missing();
   await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR SHARE`;
   const d = await tx.deployment.findUnique({
-    where: { id, projectId, channel, project: { demo: false, archivedAt: null } },
+    where: { id, projectId, channel, archivedAt: null, project: { demo: false, archivedAt: null } },
   });
   if (!d) missing();
   if (!d.enabled || !d.configVersionId)

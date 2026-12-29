@@ -59,7 +59,7 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
     name: 'Removing',
     permissions: {
       'item.archive':
-        'Archive or restore model and harness configs, skills, seed memory, tasks, task sets, rubrics and experiments',
+        'Archive and restore project items, and disable or enable configs, skills, seed memory, tasks, task sets and saved setups',
     },
   },
 ];

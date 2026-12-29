@@ -1,3 +1,4 @@
+import { availableTask } from '../tasks/versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Database } from '../database/database.js';
@@ -31,10 +32,7 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
     database.taskVersion.findMany({
       where: {
         id: { in: taskVersionIds },
-        task: {
-          projectId,
-          archivedAt: null,
-        },
+        task: availableTask(projectId),
       },
       include: { task: true },
     }),
@@ -46,7 +44,7 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   const set =
     plan.taskSetVersionId &&
     (await database.taskSetVersion.findFirst({
-      where: { id: plan.taskSetVersionId, set: { projectId, archivedAt: null } },
+      where: { id: plan.taskSetVersionId, set: { projectId, archivedAt: null, disabled: false } },
     }));
   if (
     (plan.taskSetVersionId && !set) ||

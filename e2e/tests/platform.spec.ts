@@ -302,3 +302,61 @@ test('roles count active holders separately from invitations', async ({ page }) 
       .nth(1),
   ).toHaveText(String(count));
 });
+
+test('an admin manages a harness config from its list and the project archive', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  const response = await page.request.post('/api/projects', { data: { name: 'Library cleanup' } });
+  const project: unknown = await response.json();
+  if (!project || typeof project !== 'object' || !('id' in project))
+    throw new Error('Missing project');
+  const root = '/projects/' + String(project.id);
+  try {
+    await page.goto(root + '/harness-configs');
+    await button(page, 'Manage File analysis').click();
+    await expect(link(page, 'Edit')).toHaveAttribute('href', /\/edit$/);
+    await button(page, 'Rename').click();
+    await page
+      .getByRole('dialog', { name: 'Rename harness config' })
+      .getByLabel('Name')
+      .fill('Statement analysis');
+    await button(page, 'Save name').click();
+    await button(page, 'Manage Statement analysis').click();
+    await button(page, 'Disable').click();
+    await button(page, 'Confirm disable').click();
+    const row = page.getByRole('row').filter({ hasText: 'Statement analysis' });
+    await expect(row).toContainText('Disabled');
+    await page.reload();
+    await button(page, 'Manage Statement analysis').click();
+    await button(page, 'Enable').click();
+    await expect(row).not.toContainText('Disabled');
+    await button(page, 'Manage Statement analysis').click();
+    await button(page, 'Archive').click();
+    await expect(row).toHaveCount(0);
+    await link(page, 'Project settings').click();
+    await row.getByRole('button', { name: 'Restore' }).click();
+    await expect(row).toHaveCount(0);
+    const cleanup = page.getByRole('region', { name: 'Archive and cleanup' });
+    await cleanup.getByRole('button', { name: 'Unused' }).click();
+    await cleanup.getByLabel('Search by name or type').fill('Statement');
+    await row.getByRole('button', { name: 'Delete' }).click();
+    await button(page, 'Confirm deletion').click();
+    await expect(row).toHaveCount(0);
+    await page.goto(root + '/harness-configs');
+    await expect(link(page, 'File analysis')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Latest versions' })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await page.goto(root + '/settings');
+    const workspace = page
+      .getByRole('region', { name: 'Projects', exact: true })
+      .getByRole('row')
+      .filter({ hasText: 'Library cleanup' });
+    await workspace.getByRole('button', { name: 'Delete project' }).click();
+    await button(page, 'Confirm deletion').click();
+    await expect(page).not.toHaveURL(new RegExp(root + '/settings'));
+    await expect(workspace).toHaveCount(0);
+  } finally {
+    await page.request.post('/api' + root + '/archive');
+  }
+});

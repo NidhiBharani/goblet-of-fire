@@ -1,12 +1,15 @@
+import { availableTask } from '../tasks/versions.js';
 import { BadRequestException } from '@nestjs/common';
 import type { HarnessBuild, Prisma } from '../generated/prisma/client.js';
 import { configSettingsSchema, type ConfigSettings } from './config.schema.js';
+import { checkResources } from './component-support.js';
 import { profileCapabilities } from './adapter-settings.js';
 
 type Build = Pick<HarnessBuild, 'name' | 'version'>;
 export const profileRequirements = {
   instructions: true,
   skillVersionIds: true,
+  seedMemoryVersionId: true,
   seedMemoryVersion: { select: { text: true } },
   profile: { select: { name: true, harnessName: true } },
 } as const;
@@ -52,6 +55,7 @@ export async function lockProfiles(
       select: profileRequirements,
     });
     if (!found) throw new BadRequestException('This project has no such profile version.');
+    await checkResources(database, projectId, found);
     // A multi-harness legacy profile may continue on its proven publication.
     // It must still be visible in this project and fit this build's capabilities.
     const use = frozen?.profileVersionId === profiles.profileVersionId ? 'published' : 'new';
@@ -82,7 +86,7 @@ export async function trialProfiles(
     select: { id: true, settings: true, harnessBuild: true },
   });
   const tasks = await database.taskVersion.findMany({
-    where: { id: { in: taskVersionIds }, task: { projectId, archivedAt: null } },
+    where: { id: { in: taskVersionIds }, task: availableTask(projectId) },
     select: { id: true },
   });
   const knownTasks = new Set(tasks.map(({ id }) => id));

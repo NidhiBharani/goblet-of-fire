@@ -1,3 +1,4 @@
+import { recordActivity } from '../platform/activity.js';
 import { checkTarget } from '../access/access.guard.js';
 import { requireDraftOwner } from './matrix.js';
 import { reusedPlan } from './draft-profile.js';
@@ -37,7 +38,10 @@ export class SetupsController {
   @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
   async list(@Param('projectId') projectId: string) {
     return setupsSchema.parse(
-      await this.db.savedSetup.findMany({ where: { projectId }, orderBy: { name: 'asc' } }),
+      await this.db.savedSetup.findMany({
+        where: { projectId, archivedAt: null, disabled: false },
+        orderBy: { name: 'asc' },
+      }),
     );
   }
   @Post()
@@ -88,6 +92,23 @@ export class SetupsController {
     const setup = await this.db.savedSetup.findUnique({ where: { id, projectId } });
     if (!setup) throw new NotFoundException();
     if (!caller.admin && caller.id !== setup.ownerId) throw new ForbiddenException();
-    await this.db.savedSetup.delete({ where: { id } });
+    await this.db.$transaction(async (tx) => {
+      if (
+        !(
+          await tx.savedSetup.deleteMany({
+            where: { id, projectId, archivedAt: null, ownerId: setup.ownerId },
+          })
+        ).count
+      )
+        throw new ConflictException('This setup changed. Refresh and try again.');
+      await recordActivity(tx, {
+        projectId,
+        accountId: caller.id,
+        action: 'item_deleted',
+        targetKind: 'saved_setup',
+        targetId: id,
+        targetName: setup.name,
+      });
+    });
   }
 }

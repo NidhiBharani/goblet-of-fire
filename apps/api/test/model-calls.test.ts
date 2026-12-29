@@ -170,11 +170,21 @@ test('known pilot spend counts, missing prices stay visible, one alert is mailed
   }
 });
 
-test('trials from before the table have their rows after the migration', async () => {
+test('redeploying the baseline preserves model calls and their trace evidence', async () => {
   // The trace of the first holds characters that PostgreSQL cannot take out of JSON as text.
   const trials = [await platform.runTrial('Odd text'), await platform.runTrial('Priced calls')];
 
-  await platform.migrateModelCallsAgain();
+  expect(
+    await platform.compose(
+      'run',
+      '--rm',
+      '--no-deps',
+      'migrate',
+      'node_modules/.bin/prisma',
+      'migrate',
+      'deploy',
+    ),
+  ).toContain('No pending migrations to apply.');
 
   for (const trial of trials) {
     expect(await platform.readTrial(trial.id)).toEqual(trial);

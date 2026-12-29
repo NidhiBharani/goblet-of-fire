@@ -28,7 +28,7 @@ export class ChatController {
   async options(@Param('projectId') projectId: string, @CurrentCaller() caller: Caller) {
     // Chat members need the selected version and state, without deployment management access.
     const deployments = await this.db.deployment.findMany({
-      where: { projectId, channel: 'chat' },
+      where: { projectId, channel: 'chat', archivedAt: null },
       select: {
         id: true,
         name: true,

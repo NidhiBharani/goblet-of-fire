@@ -92,7 +92,11 @@ export class ApiController {
         hash: digest(token),
         revokedAt: null,
         legacyArchivedAt: null,
-        deployment: { channel: 'api', project: { archivedAt: null, demo: false } },
+        deployment: {
+          channel: 'api',
+          archivedAt: null,
+          project: { archivedAt: null, demo: false },
+        },
       },
       select: {
         id: true,

@@ -26,8 +26,24 @@ export async function checkWrite(db: Database, request: Request<Record<string, s
     select: { demo: true, archivedAt: true },
   });
   if (project?.demo) throw new ForbiddenException('The canned-model demo is read-only.');
+  if (path.length === 3 && request.method === 'DELETE') return;
   if (project?.archivedAt) throw new ConflictException('Restore the archived project first.');
   if (path[3] === 'items') return;
+  const { deploymentId, setupId } = request.params;
+  if (
+    isId(deploymentId) &&
+    (await db.deployment.findFirst({
+      where: { id: deploymentId, projectId, archivedAt: { not: null } },
+    }))
+  )
+    throw new ConflictException('Restore the archived deployment first.');
+  if (
+    isId(setupId) &&
+    (await db.savedSetup.findFirst({
+      where: { id: setupId, projectId, archivedAt: { not: null } },
+    }))
+  )
+    throw new ConflictException('Restore the archived setup first.');
   const ids = Object.values(request.params).filter(isId);
   const archived = await db.$queryRaw<
     unknown[]

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { projectListSchema, projectSchema } from '@goblet/api/project';
+import { z } from 'zod';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { holds, readSession, useProject, useSession } from '../access/session';
@@ -36,6 +37,21 @@ const archived = computed(() =>
 );
 const archiving = ref<{ name: string; id: string }>();
 const { busy, failure, notice, run } = useAction();
+const deleting = ref<{ name: string; id: string }>();
+function remove() {
+  const target = deleting.value;
+  if (!target) return;
+  return run(async () => {
+    await callApi('DELETE', '/projects/' + target.id, { answer: z.undefined() });
+    deleting.value = undefined;
+    const [updated] = await Promise.all([readSession(), readAgain()]);
+    if (route.params['projectId'] === target.id) {
+      const next = updated.projects.find((p) => !p.demo);
+      await router.replace(next ? '/projects/' + next.id + '/settings' : '/setup');
+    }
+    return target.name + ' deleted.';
+  });
+}
 const editing = ref<{ id?: string; name: string }>();
 function edit(project?: { id: string; name: string }) {
   failure.value = undefined;
@@ -101,7 +117,7 @@ function archive({ id, name }: { id: string; name: string }, restore: boolean) {
   <ExperimentLimitsCard v-if="holds(session, 'limits.configure') && project && !project.demo" />
   <ArchiveCard v-if="project && !project.demo" :project-id="project.id" />
   <AppCard v-if="holds(session, 'project.manage')" title="Projects">
-    <ErrorNote v-if="readFailure || (!editing && !archiving && failure)" :retry>{{
+    <ErrorNote v-if="readFailure || (!editing && !archiving && !deleting && failure)" :retry>{{
       readFailure || failure
     }}</ErrorNote>
     <LoadingState v-if="!projects && !readFailure" />
@@ -146,12 +162,44 @@ function archive({ id, name }: { id: string; name: string }, restore: boolean) {
               >
                 {{ p.archivedAt ? 'Restore' : 'Archive project' }}
               </button>
+              <button
+                v-if="!p.demo && holds(session, 'item.delete')"
+                type="button"
+                class="link destructive"
+                :disabled="busy"
+                @click="
+                  failure = undefined;
+                  deleting = p;
+                "
+              >
+                Delete project
+              </button>
             </div>
           </td>
         </tr>
       </tbody>
     </DataTable>
   </AppCard>
+  <ModalDialog
+    v-if="deleting"
+    title="Delete project"
+    @close="
+      deleting = undefined;
+      failure = undefined;
+    "
+  >
+    <p>
+      Delete <b>{{ deleting.name }}</b> and its starter library permanently? Only an empty project
+      can be deleted. This cannot be undone.
+    </p>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <template #actions="{ close: dismiss }">
+      <button type="button" class="button" :disabled="busy" @click="dismiss">Cancel</button>
+      <button type="button" class="button destructive" :disabled="busy" @click="remove">
+        Confirm deletion
+      </button>
+    </template>
+  </ModalDialog>
   <ModalDialog v-if="archiving" title="Archive project" @close="archiving = undefined">
     <p>
       Archive {{ archiving.name }}? It will be hidden from everyone and cannot be changed until

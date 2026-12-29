@@ -1,3 +1,4 @@
+import { availableTask } from '../tasks/versions.js';
 import { recordActivity } from '../platform/activity.js';
 import { admitSpend, checkCap } from './project-budget.js';
 import { ConflictException } from '@nestjs/common';
@@ -100,9 +101,16 @@ export async function lockPlan(
   const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
 
   const versions = await transaction.taskVersion.findMany({
-    where: { id: { in: tasks.map((t) => t.taskVersionId) } },
+    where: {
+      id: { in: tasks.map((t) => t.taskVersionId) },
+      task: availableTask(projectId),
+    },
     select: { id: true, limits: true },
   });
+  if (versions.length !== tasks.length)
+    throw new ConflictException(
+      'Restore or enable the selected tasks and task set before starting.',
+    );
   const byVersion = new Map(versions.map((v) => [v.id, v.limits]));
   const profileFor = repeatedFromId
     ? null

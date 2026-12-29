@@ -42,6 +42,9 @@ export const activityAction = z.enum([
   'setting_changed',
   'config_made_live',
   'experiment_started',
+  'item_renamed',
+  'item_disabled',
+  'item_enabled',
   'item_archived',
   'item_restored',
   'item_deleted',
@@ -102,13 +105,28 @@ export const setupAnswer = z.object({
 export type SetupItem = z.infer<typeof setupItem>;
 export type SetupAnswer = z.infer<typeof setupAnswer>;
 
-export const itemKind = z.enum(['experiment', 'config', 'task', 'task_set', 'profile']);
-export const itemQuery = z.object({ show: z.enum(['archived', 'unused']) });
+export const itemKind = z.enum([
+  'experiment',
+  'config',
+  'task',
+  'task_set',
+  'profile',
+  'model_config',
+  'harness_config',
+  'skill',
+  'seed_memory',
+  'deployment',
+  'saved_setup',
+]);
+export const itemQuery = z.object({ show: z.enum(['archived', 'unused', 'active', 'disabled']) });
 export const itemAnswer = z.object({
   kind: itemKind,
   id: z.guid(),
   name: z.string(),
-  ownerId: z.guid(),
+  ownerId: z.guid().nullable(),
+  disabled: z.boolean(),
+  channel: z.enum(['api', 'chat']).nullable().optional(),
+  running: z.boolean().optional(),
   projectId: z.guid(),
   archivedAt: z.iso.datetime().nullable(),
   archivedById: z.guid().nullable(),
@@ -126,3 +144,27 @@ export const deleteConflict = z.object({
   ),
 });
 export type ItemAnswer = z.infer<typeof itemAnswer>;
+
+export const itemEdit = z.strictObject({ name: typedText.min(1).max(120) });
+export const itemAvailability = z.strictObject({ disabled: z.boolean() });
+export const renamePermissions: Partial<
+  Record<ItemAnswer['kind'], (typeof permissionNames)[number]>
+> = {
+  model_config: 'config.edit',
+  harness_config: 'config.edit',
+  seed_memory: 'profile.edit',
+  task_set: 'task.edit',
+  task: 'task.edit',
+  deployment: 'config.live',
+  saved_setup: 'experiment.run',
+};
+export const canDisable = (kind: ItemAnswer['kind']) =>
+  [
+    'model_config',
+    'harness_config',
+    'skill',
+    'seed_memory',
+    'task',
+    'task_set',
+    'saved_setup',
+  ].includes(kind);

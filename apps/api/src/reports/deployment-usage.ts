@@ -13,7 +13,7 @@ export async function deploymentUsage(db: Db, projectId: string | null) {
   const callsByDay = Array.from({ length: days }, () => 0);
   const rows = projectId
     ? await db.deployment.findMany({
-        where: { projectId },
+        where: { projectId, archivedAt: null },
         orderBy: [{ name: 'asc' }, { channel: 'asc' }],
         include: {
           sharedAllowance: { include: { deployments: { select: { id: true } } } },

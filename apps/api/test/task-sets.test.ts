@@ -1,3 +1,4 @@
+import { channelPair } from './channel-pair.js';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { privateDraftSchema } from '../src/tasks/task.schema.js';
@@ -241,4 +242,26 @@ test('step-only edits change the matching version parts and hide references in t
   ]);
   expect(JSON.stringify(history)).not.toContain('private');
   expect(JSON.stringify(await read(path + '/versions'))).toContain('private test');
+});
+
+test('disabled tasks remain readable but cannot be started by a saved version ID', async () => {
+  const [first] = z
+    .array(z.object({ taskId: z.guid(), versionId: z.guid() }))
+    .parse(await read(sample + '/tasks'));
+  if (!first) throw new Error('Missing sample task');
+  const { pair } = await channelPair(admin, sample, 'Single trial');
+  const item = sample + '/items/task/' + first.taskId;
+  expect((await engineer.call('PUT', item + '/name', { name: 'Other name' })).status).toBe(403);
+  await call('PUT', item + '/availability', { disabled: true });
+  try {
+    expect(await read(sample + '/task-versions/' + first.versionId)).toMatchObject({
+      disabled: true,
+    });
+    expect(
+      (await admin.call('POST', sample + '/trials', { taskVersionId: first.versionId, ...pair }))
+        .status,
+    ).toBe(404);
+  } finally {
+    await call('PUT', item + '/availability', { disabled: false });
+  }
 });

@@ -26,6 +26,7 @@ export const deployments = limits
     id: z.guid(),
     name: z.string(),
     ...pins,
+    ownerId: z.guid().nullable().optional(),
     channel: z.enum(['chat', 'api']),
     configVersionId: z.guid().nullable(),
     enabled: z.boolean(),

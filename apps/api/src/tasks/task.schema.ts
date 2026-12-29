@@ -153,6 +153,7 @@ export const taskSetVersionSchema = z.object({
   incompleteReviewIds: z.array(z.string()),
 });
 export const taskSetSchema = z.object({
+  disabled: z.boolean().optional(),
   id: z.string(),
   name: z.string(),
   taskIds: z.array(z.string()),
@@ -188,6 +189,7 @@ export const privateDraftSchema = z.object({
 });
 export type TaskDraftAnswer = z.infer<typeof privateDraftSchema>;
 const taskSummarySchema = z.object({
+  disabled: z.boolean().optional(),
   taskSetId: z.guid(),
   taskSetName: z.string().default('Project tasks'),
   ownerId: z.guid().optional(),

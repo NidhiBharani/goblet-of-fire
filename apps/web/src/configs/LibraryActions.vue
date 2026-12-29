@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemActions from '../project-settings/ItemActions.vue';
 import { seedMemorySchema, skillSchema } from '@goblet/api/profile';
 import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
@@ -20,11 +21,23 @@ const props = defineProps<{
   number: number;
   name: string;
   ownerId?: string | undefined;
-  archived?: boolean;
+  archivedAt?: string | null;
+  disabled?: boolean | undefined;
   hasResources?: boolean;
 }>();
 const emit = defineEmits<{ select: [resource: Resource]; archived: [] }>();
+const archived = computed(() => !!props.archivedAt);
 const session = useSession();
+const kinds = {
+  'model-configs': 'model_config',
+  'harness-configs': 'harness_config',
+  skills: 'skill',
+  'seed-memories': 'seed_memory',
+} as const;
+function removed() {
+  mode.value = undefined;
+  if (!config.value) emit('archived');
+}
 const config = computed(() => isConfig(props.kind));
 const edit = (id: string) =>
   holds(session.value, config.value ? 'config.edit' : 'profile.edit', id);
@@ -100,9 +113,9 @@ function archive() {
       props.projectId,
       props.kind,
       props.id,
-      props.archived ? 'restore' : 'archive',
+      archived.value ? 'restore' : 'archive',
     );
-    if (!props.archived) emit('archived');
+    if (!archived.value) emit('archived');
     await refreshProject(props.projectId);
     mode.value = undefined;
   });
@@ -147,6 +160,20 @@ function archive() {
           >
             {{ archived ? 'Restore' : 'Archive' }}
           </button>
+          <ItemActions
+            :id
+            :project-id
+            :name
+            :owner-id
+            :kind="kinds[kind]"
+            hide-archive
+            :archived-at
+            :disabled
+            :list="!config"
+            :after-delete="'/projects/' + projectId + '/' + kind"
+            @removed="removed"
+            @changed="mode = undefined"
+          />
         </div>
       </template>
       <template v-else-if="mode === 'archive'">

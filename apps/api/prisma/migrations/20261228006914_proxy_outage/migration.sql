@@ -1,3 +1,0 @@
-ALTER TABLE "Experiment"
-    ADD COLUMN "providerFaults" INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN "firstFaultAt" TIMESTAMPTZ(3);

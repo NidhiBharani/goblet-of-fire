@@ -1,8 +1,11 @@
+import { deleteEmptyProject } from './delete-project.js';
 import { demoId, demoLabel } from '../platform/demo-id.js';
 import { recordActivity } from '../platform/activity.js';
 import { addStarters } from '../profiles/starters.js';
 import {
   Body,
+  Delete,
+  HttpCode,
   Query,
   Post,
   Put,
@@ -82,6 +85,13 @@ export class ProjectsController {
       })
       .then(describe)
       .catch(explainSaveError);
+  }
+
+  @Delete(':projectId')
+  @HttpCode(204)
+  @Needs('item.delete')
+  remove(@Param('projectId') id: string, @CurrentCaller() caller: Caller) {
+    return deleteEmptyProject(this.database, id, caller.id);
   }
 
   @Put(':projectId')

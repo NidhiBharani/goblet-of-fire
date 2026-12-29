@@ -14,7 +14,7 @@ import {
 } from './failures.schema.js';
 import { configSettingsSchema, harnessSettingsSchema } from '../configs/config.schema.js';
 import { rubrics } from '../judge/assessments.js';
-import { readContent } from '../tasks/versions.js';
+import { availableTask, readContent } from '../tasks/versions.js';
 import { versionLabel } from '../reviews/labels.js';
 import { reviewsSchema } from '../reviews/label.schema.js';
 import { officialScore, trialScoring } from '../judge/score-versions.js';
@@ -133,7 +133,7 @@ export class Trials {
 
   private async checkTask(projectId: string, taskVersionId: string, pilot: boolean) {
     const task = await this.database.taskVersion.findUnique({
-      where: { id: taskVersionId, task: { projectId, archivedAt: null } },
+      where: { id: taskVersionId, task: availableTask(projectId) },
       include: { state: true },
     });
     if (!task) throw new NotFoundException('This project has no such task version.');

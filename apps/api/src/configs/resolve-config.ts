@@ -103,10 +103,16 @@ export function materializeConfig(
       note: 'Selected for execution',
       savedBy: { connect: { id: actorId } },
       modelConfigVersion: {
-        connect: { id: modelConfigVersionId, config: { projectId, archivedAt: null } },
+        connect: {
+          id: modelConfigVersionId,
+          config: { projectId, archivedAt: null, disabled: false },
+        },
       },
       harnessConfigVersion: {
-        connect: { id: harnessConfigVersionId, config: { projectId, archivedAt: null } },
+        connect: {
+          id: harnessConfigVersionId,
+          config: { projectId, archivedAt: null, disabled: false },
+        },
       },
       modelEntryVersion: { connect: { id: modelEntryVersionId, modelEntryId } },
       modelEntry: { connect: { id: modelEntryId } },

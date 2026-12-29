@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemActions from '../project-settings/ItemActions.vue';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { holds, useSession } from '../access/session';
@@ -159,6 +160,17 @@ async function saved(id: string) {
                 >
                   History
                 </button>
+                <ItemActions
+                  v-if="publish"
+                  :id="d.id"
+                  :project-id
+                  kind="deployment"
+                  :name="d.name"
+                  :owner-id="d.ownerId"
+                  :running="d.enabled"
+                  list
+                  @removed="notice = ''"
+                />
               </div>
             </td>
           </tr>

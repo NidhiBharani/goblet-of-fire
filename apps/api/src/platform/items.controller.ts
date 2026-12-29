@@ -1,4 +1,6 @@
 import {
+  Body,
+  Put,
   ConflictException,
   Controller,
   Delete,
@@ -20,8 +22,18 @@ import { Database } from '../database/database.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { recordActivity } from './activity.js';
+import { changeLibraryArchive } from '../configs/library-archive.js';
+import { explainSaveError } from '../projects/names.js';
+import { updateItem } from './update-item.js';
 import { removeItem } from './delete.js';
-import { itemAnswer, itemKind, itemQuery, type ItemAnswer } from './platform.schema.js';
+import {
+  itemAvailability,
+  itemEdit,
+  itemAnswer,
+  itemKind,
+  itemQuery,
+  type ItemAnswer,
+} from './platform.schema.js';
 
 type Address = { projectId: string; kind: string; itemId: string };
 const row = itemAnswer
@@ -32,10 +44,23 @@ async function lookup(tx: Tx, { projectId, kind, itemId }: Partial<Address>) {
   return row
     .array()
     .parse(
-      await tx.$queryRaw`SELECT * FROM platform_item WHERE "projectId"=${projectId}::uuid AND kind=${kind} AND id=${itemId}::uuid`,
+      await tx.$queryRaw`SELECT * FROM managed_item WHERE "projectId"=${projectId}::uuid AND kind=${kind} AND id=${itemId}::uuid`,
     )[0];
 }
-const target: FindTarget = (p, db) => lookup(db, p);
+function accessTarget({ projectId, ownerId }: ItemAnswer) {
+  return ownerId ? { projectId, ownerId } : { projectId };
+}
+const target: FindTarget = async (p, db) => {
+  const item = await lookup(db, p);
+  return item && accessTarget(item);
+};
+const libraries: Partial<Record<ItemAnswer['kind'], string>> = {
+  model_config: 'model-configs',
+  harness_config: 'harness-configs',
+  skill: 'skills',
+  seed_memory: 'seed-memories',
+} as const;
+
 async function setArchived(
   tx: Tx,
   { kind, id, projectId }: ItemAnswer,
@@ -44,6 +69,13 @@ async function setArchived(
   const data = { archivedById, archivedAt: archivedById ? new Date() : null };
   const update = { where: { id }, data };
   switch (kind) {
+    case 'deployment':
+      if (!(await tx.deployment.updateMany({ where: { id, enabled: false }, data })).count)
+        throw new ConflictException('Disable this deployment before archiving it.');
+      break;
+    case 'saved_setup':
+      await tx.savedSetup.update(update);
+      break;
     case 'config':
       if (archivedById) {
         const active = await tx.deployment.findFirst({
@@ -110,8 +142,12 @@ export class ItemsController {
     if (!isId(projectId)) throw new NotFoundException();
     const where =
       q.show === 'archived'
-        ? Prisma.sql`"archivedAt" IS NOT NULL`
-        : Prisma.sql`"archivedAt" IS NULL AND NOT EXISTS(SELECT FROM item_dependents(i.kind,i.id))
+        ? Prisma.sql`i."archivedAt" IS NOT NULL`
+        : q.show === 'active'
+          ? Prisma.sql`i."archivedAt" IS NULL AND NOT i.disabled`
+          : q.show === 'disabled'
+            ? Prisma.sql`i."archivedAt" IS NULL AND i.disabled`
+            : Prisma.sql`i."archivedAt" IS NULL AND NOT EXISTS(SELECT FROM managed_dependents(i.kind,i.id))
           AND (i.kind <> 'task_set' OR (
             NOT EXISTS(SELECT FROM "Task" WHERE "taskSetId"=i.id)
             AND NOT EXISTS(SELECT FROM "TaskSetVersion" WHERE "setId"=i.id)
@@ -120,9 +156,48 @@ export class ItemsController {
       .array()
       .parse(
         await this.db
-          .$queryRaw`SELECT * FROM platform_item i WHERE "projectId"=${projectId}::uuid AND ${where} ORDER BY kind,name,id`,
+          .$queryRaw`SELECT i.*,d.channel::text channel, coalesce(e.state IN ('running','paused'),d.enabled,false) running
+          FROM managed_item i LEFT JOIN "Deployment" d ON i.kind='deployment' AND i.id=d.id
+          LEFT JOIN "Experiment" e ON i.kind='experiment' AND i.id=e.id WHERE i."projectId"=${projectId}::uuid AND ${where} ORDER BY i.kind,i.name,i.id`,
       )
-      .filter((r) => scope === 'yes' || (scope === 'own') === (r.ownerId === caller.id));
+      .filter(
+        (r) =>
+          scope === 'yes' ||
+          (r.ownerId !== null && (scope === 'own') === (r.ownerId === caller.id)),
+      );
+  }
+  @Put(':kind/:itemId/name')
+  @Needs('project.view', target)
+  rename(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: itemEdit }) input: z.infer<typeof itemEdit>,
+  ) {
+    return this.update(p, caller, input);
+  }
+  @Put(':kind/:itemId/availability')
+  @Needs('item.archive', target)
+  availability(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: itemAvailability }) input: z.infer<typeof itemAvailability>,
+  ) {
+    return this.update(p, caller, input);
+  }
+  private update(
+    p: Address,
+    caller: Caller,
+    input: z.infer<typeof itemEdit> | z.infer<typeof itemAvailability>,
+  ) {
+    return this.db
+      .$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${p.projectId}::uuid FOR UPDATE`;
+        const item = await lookup(tx, p);
+        if (!item) throw new NotFoundException();
+        if ('disabled' in input) checkTarget(caller, 'item.archive', accessTarget(item));
+        return updateItem(tx, item, caller, input);
+      })
+      .catch(explainSaveError);
   }
   @Post(':kind/:itemId/archive')
   @Needs('item.archive', target)
@@ -138,7 +213,18 @@ export class ItemsController {
   @Needs('item.delete')
   @HttpCode(204)
   async remove(@Param() p: Address, @CurrentCaller() caller: Caller) {
-    await this.change(p, caller, 'item_deleted');
+    try {
+      await this.change(p, caller, 'item_deleted');
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        ['P2003', 'P2034'].includes(error.code)
+      )
+        throw new ConflictException(
+          'Other work still depends on this item. Refresh the list and check its usage.',
+        );
+      throw error;
+    }
   }
   private change(
     p: Address,
@@ -153,7 +239,19 @@ export class ItemsController {
           await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.itemId}::uuid AND "projectId"=${p.projectId}::uuid FOR UPDATE`;
         const item = await lookup(tx, p);
         if (!item) throw new NotFoundException();
-        if (action !== 'item_deleted') checkTarget(caller, 'item.archive', item);
+        if (action !== 'item_deleted') {
+          checkTarget(caller, 'item.archive', accessTarget(item));
+          const libraryKind = libraries[item.kind];
+          if (libraryKind) {
+            const result = await changeLibraryArchive(
+              tx,
+              { id: item.id, projectId: item.projectId, kind: libraryKind },
+              caller,
+              action === 'item_archived',
+            );
+            return { ...item, ...result };
+          }
+        }
         await recordActivity(tx, {
           accountId: caller.id,
           action,
@@ -172,9 +270,10 @@ export class ItemsController {
       // Serializable takes its snapshot before that wait.
       {
         isolationLevel:
+          action !== 'item_deleted' ||
           p.kind === 'task_set' ||
-          (p.kind === 'task' && action !== 'item_deleted') ||
-          ((p.kind === 'config' || p.kind === 'profile') && action === 'item_archived')
+          p.kind === 'deployment' ||
+          Object.hasOwn(libraries, p.kind)
             ? 'ReadCommitted'
             : 'Serializable',
       },

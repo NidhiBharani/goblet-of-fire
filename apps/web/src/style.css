@@ -275,6 +275,14 @@ textarea:is(:disabled, :read-only) {
   text-decoration-color: transparent;
 }
 
+.link.destructive,
+.button.destructive {
+  color: var(--bad);
+}
+.button.destructive {
+  border-color: var(--bad-line);
+}
+
 button.link {
   display: inline;
   padding: 0;

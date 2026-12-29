@@ -39,6 +39,7 @@ function describe(row: ModelRow | HarnessRow) {
     versionId: id,
     name: config.name,
     ownerId: config.ownerId,
+    ...(config.disabled && { disabled: true }),
     archivedAt: config.archivedAt?.toISOString() ?? null,
     number,
     note,
@@ -215,7 +216,7 @@ export async function selectedVersions(
     JOIN "HarnessConfigVersion" hv ON hv."configId"=h.id
     WHERE mv.id=${modelId}::uuid AND hv.id=${harnessId}::uuid AND m."projectId"=${projectId}::uuid
     FOR SHARE OF m,h,e`;
-  const config = { projectId, archivedAt: null };
+  const config = { projectId, archivedAt: null, disabled: false };
   const [model, harness] = await Promise.all([
     tx.modelConfigVersion.findUnique({ where: { id: modelId, config }, include: withModel }),
     tx.harnessConfigVersion.findUnique({ where: { id: harnessId, config }, include: withBuild }),
@@ -240,7 +241,10 @@ export async function readModelConfigs(
   const { configId, versionId, latest } = query;
   const config = configId
     ? inProject(projectId, configId)
-    : { projectId, ...(versionId ? {} : { archivedAt: null }) };
+    : {
+        projectId,
+        ...(versionId ? {} : { archivedAt: null, ...(!latest && { disabled: false }) }),
+      };
   const rows = await tx.modelConfigVersion.findMany({
     where: { config, ...(versionId ? { id: inProject(projectId, versionId).id } : {}) },
     include: withModel,
@@ -258,7 +262,10 @@ export async function readHarnessConfigs(
   const { configId, versionId, latest } = query;
   const config = configId
     ? inProject(projectId, configId)
-    : { projectId, ...(versionId ? {} : { archivedAt: null }) };
+    : {
+        projectId,
+        ...(versionId ? {} : { archivedAt: null, ...(!latest && { disabled: false }) }),
+      };
   const rows = await tx.harnessConfigVersion.findMany({
     where: { config, ...(versionId ? { id: inProject(projectId, versionId).id } : {}) },
     include: withBuild,

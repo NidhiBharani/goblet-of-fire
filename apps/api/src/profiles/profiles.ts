@@ -4,6 +4,7 @@ import type {
   BehaviourProfile,
   BehaviourProfileVersion,
 } from '../generated/prisma/client.js';
+import { checkResources } from '../configs/component-support.js';
 import { describeSkill } from './skills.js';
 import { describeSeedMemory } from './seed-memories.js';
 import { describe, inProject, newest, versionFields } from './versions.js';
@@ -95,6 +96,7 @@ export async function saveProfile(
   const { instructions, seedMemoryVersionId, skillVersionIds, reason } = input;
   const content = { instructions, seedMemoryVersionId, skillVersionIds };
   const parts = await profileParts(database, projectId, content);
+  await checkResources(database, projectId, content);
   const version = await database.behaviourProfileVersion.create({
     data: {
       profileId: item.id,

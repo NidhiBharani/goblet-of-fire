@@ -15,7 +15,7 @@ import type { ModelSettings, HarnessSettings } from './config.schema.js';
 export async function checkResources(
   tx: Prisma.TransactionClient,
   projectId: string,
-  settings: HarnessSettings,
+  settings: Pick<HarnessSettings, 'skillVersionIds' | 'seedMemoryVersionId'>,
 ) {
   const { skillVersionIds, seedMemoryVersionId } = settings;
   if (skillVersionIds.length) {
@@ -23,7 +23,7 @@ export async function checkResources(
       await tx.$queryRaw`
       SELECT s.name FROM "Skill" s JOIN "SkillVersion" v ON v."skillId"=s.id
       WHERE v.id=ANY(${skillVersionIds}::uuid[]) AND s."projectId"=${projectId}::uuid
-      AND s."archivedAt" IS NULL ORDER BY s.id FOR SHARE OF s`,
+      AND s."archivedAt" IS NULL AND NOT s.disabled ORDER BY s.id FOR SHARE OF s`,
     );
     if (
       skills.length !== skillVersionIds.length ||
@@ -36,7 +36,7 @@ export async function checkResources(
       await tx.$queryRaw`
       SELECT char_length(v.text) AS characters FROM "SeedMemory" s JOIN "SeedMemoryVersion" v ON v."seedMemoryId"=s.id
       WHERE v.id=${seedMemoryVersionId}::uuid AND s."projectId"=${projectId}::uuid
-      AND s."archivedAt" IS NULL FOR SHARE OF s`,
+      AND s."archivedAt" IS NULL AND NOT s.disabled FOR SHARE OF s`,
     );
     if (!seed)
       throw new BadRequestException('Choose an available seed memory version in this project.');

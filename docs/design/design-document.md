@@ -57,17 +57,17 @@ The [Prisma schema](../../apps/api/prisma/schema.prisma) separates editable iden
 
 ### Database enforcement of insert-only records
 
-The [SQL migrations](../../apps/api/prisma/migrations) define the guards. A version number, hash or foreign key alone does not prevent edits.
+The [PostgreSQL baseline](../../apps/api/prisma/migrations/20261230000000_baseline/migration.sql) defines the guards. A version number, hash or foreign key alone does not prevent edits.
 
 | Tables | What PostgreSQL refuses |
 | --- | --- |
-| `ModelConfigVersion`, `HarnessConfigVersion`, `HarnessBuild`, `TaskSetVersion`, `ModelEntryVersion`, `CapabilityEntry`, `ModelAssignment`, `SkillVersion`, `SeedMemoryVersion`, `ExperimentLimitsVersion`, `LiveConfig` | The `insert_only` row trigger rejects updates to any column and deletes. |
+| `HarnessBuild`, `TaskSetVersion`, `ModelEntryVersion`, `CapabilityEntry`, `ModelAssignment`, `ExperimentLimitsVersion`, `LiveConfig` | The `insert_only` row trigger rejects updates to any column and deletes. |
 | `ProjectBudget`, `BudgetAlert`, `CapabilityTest`, `CalibrationLabel`, `SuggestionResponse`, `ReportVersion`, `ReportDecision`, `DemoPage` | The same unconditional row guard rejects updates and deletes. |
-| `ConfigVersion`, `TaskVersion`, `BehaviourProfileVersion`, `Diagnosis`, `RevisedResults`, `FailureLabel`, `PlatformModelCall` | Updates always fail. Deletes fail unless the transaction sets `goblet.delete_item` to `on`. The [archive migration](../../apps/api/prisma/migrations/20261228008613_archive/migration.sql) permits this exception for [permanent deletion](../../apps/api/src/platform/delete.ts). |
+| `ModelConfigVersion`, `HarnessConfigVersion`, `SkillVersion`, `SeedMemoryVersion`, `DeploymentChange`, `ConfigVersion`, `TaskVersion`, `BehaviourProfileVersion`, `Diagnosis`, `RevisedResults`, `FailureLabel`, `PlatformModelCall` | Updates always fail. Deletes fail unless the transaction sets `goblet.delete_item` to `on`. The baseline permits this exception for [permanent deletion](../../apps/api/src/platform/delete.ts). |
 | `AddedReply` | Updates and deletes fail only when the old state is `labelled`. The transition into that state is allowed. |
 | `ActivityEntry` | The statement trigger rejects UPDATE, DELETE and TRUNCATE, even when no row matches. The row guards above do not cover TRUNCATE. |
 
-No insert-only guard applies just to deletes or just to particular columns. The `slug` triggers on `Agent` and `Config` generate a slug on insert or an update targeting that column. They do not refuse changes. The [model versions migration](../../apps/api/prisma/migrations/20261228006661_model_versions/migration.sql) dropped the original guard on `ModelEntry`. The temporary suspension of the `TaskVersion` guard during backfill ended within its migration.
+No insert-only guard applies just to deletes or just to particular columns. The `slug` triggers on `Agent` and `Config` generate a slug on insert or an update targeting that column. They do not refuse changes. The `index_steps` trigger projects each saved task into ordered `TaskStep` rows. A separate trigger refuses direct changes to those rows.
 
 The following records have **no insert-only trigger**. Application rules and relational constraints still apply.
 

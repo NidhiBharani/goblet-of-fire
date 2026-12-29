@@ -54,9 +54,8 @@ const selection = computed(() =>
       ><RouterLink :to="root">{{ titles[kind] }}</RouterLink></template
     >
     <template #state
-      ><StateBadge v-if="version.archivedAt" tone="neutral" sign="over"
-        >Archived</StateBadge
-      ></template
+      ><StateBadge v-if="version.archivedAt" tone="neutral" sign="over">Archived</StateBadge
+      ><StateBadge v-else-if="version.disabled" tone="warn">Disabled</StateBadge></template
     >
     <span class="muted">Version {{ version.number }}</span>
     <template #actions
@@ -69,14 +68,15 @@ const selection = computed(() =>
           :version-id="version.versionId"
           :number="version.number"
           :owner-id="version.ownerId"
-          :archived="!!version.archivedAt"
+          :archived-at="version.archivedAt"
+          :disabled="version.disabled"
           :has-resources="
             'harness' in version &&
             !!(version.settings.skillVersionIds.length || version.settings.seedMemoryVersionId)
           "
         />
         <RouterLink
-          v-if="!version.archivedAt && holds(session, 'chat.use', projectId)"
+          v-if="!version.archivedAt && !version.disabled && holds(session, 'chat.use', projectId)"
           class="button"
           :to="{ path: project + '/playground', query: selection }"
           >Open in Playground</RouterLink

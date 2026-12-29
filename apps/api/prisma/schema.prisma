@@ -203,6 +203,7 @@ model ModelEntry {
 }
 
 model ModelConfig {
+  disabled Boolean @default(false)
   id           String               @id @default(uuid(7)) @db.Uuid
   projectId    String               @db.Uuid
   project      Project              @relation(fields: [projectId], references: [id])
@@ -243,6 +244,8 @@ model ModelConfigVersion {
 }
 
 model HarnessConfig {
+  starter Boolean @default(false)
+  disabled Boolean @default(false)
   id           String               @id @default(uuid(7)) @db.Uuid
   projectId    String               @db.Uuid
   project      Project              @relation(fields: [projectId], references: [id])
@@ -374,6 +377,7 @@ enum Measure {
 }
 
 model Task {
+  disabled Boolean @default(false)
   taskSetId   String        @db.Uuid
   taskSet     TaskSet       @relation(fields: [taskSetId, projectId], references: [id, projectId])
   archivedAt DateTime? @db.Timestamptz(3)
@@ -895,6 +899,7 @@ model TaskValidation {
 }
 
 model TaskSet {
+  disabled Boolean @default(false)
   archivedAt DateTime? @db.Timestamptz(3)
   archivedById String? @db.Uuid
   tasks     Task[]
@@ -1112,6 +1117,7 @@ model AccessRequest {
 }
 
 model Skill {
+  disabled Boolean @default(false)
   archivedAt   DateTime? @db.Timestamptz(3)
   archivedById String?   @db.Uuid
   id        String         @id @default(uuid(7)) @db.Uuid
@@ -1144,6 +1150,7 @@ model SkillVersion {
 }
 
 model SeedMemory {
+  disabled Boolean @default(false)
   archivedAt   DateTime? @db.Timestamptz(3)
   archivedById String?   @db.Uuid
   id        String              @id @default(uuid(7)) @db.Uuid
@@ -1225,6 +1232,8 @@ enum DeploymentChannel {
 }
 
 model Deployment {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   legacyProfiles LegacyDeploymentProfile[]
   id              String             @id @default(uuid(7)) @db.Uuid
   projectId       String             @db.Uuid
@@ -1412,6 +1421,9 @@ model BudgetAlert {
 }
 
 model SavedSetup {
+  disabled Boolean @default(false)
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   id String @id @default(uuid(7)) @db.Uuid
   projectId String @db.Uuid
   project Project @relation(fields:[projectId],references:[id])

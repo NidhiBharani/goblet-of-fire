@@ -44,7 +44,11 @@ async function lock(tx: Tx, projectId: string) {
 async function existing(tx: Tx, { projectId, deploymentId }: Address) {
   if (!isId(deploymentId)) missing();
   await lock(tx, projectId);
-  return (await tx.deployment.findUnique({ where: { id: deploymentId, projectId } })) ?? missing();
+  return (
+    (await tx.deployment.findUnique({
+      where: { id: deploymentId, projectId, archivedAt: null },
+    })) ?? missing()
+  );
 }
 
 async function record(
@@ -148,7 +152,7 @@ export class DeploymentsController {
   @Needs('deployment.view', projectInAddress)
   async deployments(@Param('projectId') projectId: string) {
     const deployments = await this.db.deployment.findMany({
-      where: { projectId },
+      where: { projectId, archivedAt: null },
       orderBy: [{ name: 'asc' }, { channel: 'asc' }],
       include: {
         legacyProfiles: true,
@@ -206,6 +210,7 @@ export class DeploymentsController {
         const current = history.find((c) => c.configVersionId === deployment.configVersionId);
         return {
           ...deployment,
+          ownerId: changes.find((c) => c.action === 'created')?.changedById ?? null,
           modelConfigVersionId: current?.version?.modelConfigVersionId ?? null,
           harnessConfigVersionId: current?.version?.harnessConfigVersionId ?? null,
           contentHash: current?.version?.contentHash ?? null,

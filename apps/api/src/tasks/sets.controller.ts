@@ -66,7 +66,7 @@ async function changes(db: Prisma.TransactionClient, p: Address) {
       validation: { state: 'passed' },
     });
   const active = await db.task.findMany({
-    where: { projectId: p.projectId, taskSetId: set.id, archivedAt: null },
+    where: { projectId: p.projectId, taskSetId: set.id, archivedAt: null, disabled: false },
     select: {
       id: true,
       versions: {
@@ -183,6 +183,8 @@ export class SetsController {
       // Deletion checks published membership under the same project lock.
       await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${p.projectId}::uuid FOR UPDATE`;
       await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
+      if ((await findSet(tx, p)).disabled)
+        throw new ConflictException('Enable this task set before publishing.');
       const { diff, number, startedFromId } = await changes(tx, p);
       const { taskVersionIds, incompleteReviewIds, blocked } = diff;
       if (

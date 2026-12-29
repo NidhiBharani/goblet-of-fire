@@ -1,3 +1,4 @@
+import { Prisma } from '../generated/prisma/client.js';
 import { retainSpend } from '../experiments/project-budget.js';
 import { ConflictException } from '@nestjs/common';
 import type { Tx } from '../accounts/people.js';
@@ -51,14 +52,37 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     await tx.taskSet.delete({ where: { id } });
     return;
   }
+  if (kind === 'deployment') {
+    const deployment = await tx.deployment.findUniqueOrThrow({ where: { id } });
+    if (deployment.enabled)
+      throw new ConflictException('Disable this deployment before deleting it.');
+    if (deployment.legacyAgentId)
+      throw new ConflictException(
+        'Migrated deployments retain their publication history. Archive this deployment instead.',
+      );
+  }
+  // Wait for shared locks held by config selection and resource validation.
+  // The following dependency query must see any pins those transactions saved.
+  const libraryTables: Partial<Record<ItemAnswer['kind'], Prisma.Sql>> = {
+    model_config: Prisma.sql`"ModelConfig"`,
+    harness_config: Prisma.sql`"HarnessConfig"`,
+    skill: Prisma.sql`"Skill"`,
+    seed_memory: Prisma.sql`"SeedMemory"`,
+  };
+  const table = libraryTables[kind];
+  if (table)
+    await tx.$executeRaw`SELECT 1 FROM ${table} WHERE id=${id}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
   const dependents = deleteConflict.shape.dependents.parse(
     await tx.$queryRaw`SELECT DISTINCT d.kind, d.id,
     CASE WHEN trial.id IS NOT NULL THEN task.name || ', trial ' || trial.index || ' · ' || config.name
     WHEN d.kind='chat' THEN coalesce(person.name, 'API key') || ', ' || to_char(chat."createdAt" AT TIME ZONE 'UTC', 'FMDD Mon YYYY')
     ELSE d.name END AS name,
     -- A chat opens only for the person who had it.
-    CASE WHEN d.kind='historical_agent' THEN NULL WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
+    CASE WHEN d.kind IN ('historical_agent','api_key','saved_setup','profile') THEN NULL WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
     CASE d.kind
+    WHEN 'harness_config' THEN 'harness-configs/' || d.id
+    WHEN 'deployment' THEN (SELECT channel::text FROM "Deployment" WHERE id=d.id) || '-deployments?deployment=' || d.id
+    WHEN 'project_defaults' THEN 'settings'
     WHEN 'experiment' THEN 'experiments/' || d.id
     WHEN 'report' THEN 'experiments/' || d.id || '/report?version=' || substring(d.name from '[0-9]+$')
     WHEN 'report_decision' THEN 'experiments/' || ${id}::text || '/report?version=' || decision.number
@@ -71,7 +95,7 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     WHEN 'calibration_reply' THEN 'trials/' || reply."trialId"
     ELSE 'trials/' || d.id
     END END AS "openAt"
-    FROM item_dependents(${kind},${id}::uuid) d
+    FROM managed_dependents(${kind},${id}::uuid) d
     LEFT JOIN "ReportDecision" decision ON d.kind='report_decision' AND decision.id=d.id
     LEFT JOIN "AddedReply" reply ON d.kind='calibration_reply' AND reply.id=d.id
     LEFT JOIN "Trial" trial ON d.kind IN ('trial','suggestion_response') AND trial.id=d.id
@@ -88,6 +112,42 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
   await tx.$executeRaw`SET LOCAL goblet.delete_item = 'on'`;
   await tx.versionDraft.deleteMany({ where: { itemId: id } });
   switch (kind) {
+    case 'deployment':
+      await tx.deploymentChange.deleteMany({ where: { deploymentId: id } });
+      await tx.deployment.delete({ where: { id } });
+      break;
+    case 'saved_setup':
+      await tx.savedSetup.delete({ where: { id } });
+      break;
+    case 'model_config':
+    case 'harness_config':
+    case 'skill':
+    case 'seed_memory': {
+      // All references have been checked, including private chats and draft plans.
+      const orphaned = await tx.$queryRaw<
+        { id: string; parent: string }[]
+      >`SELECT * FROM library_snapshots(${kind},${id}::uuid)`;
+      if (orphaned.length) {
+        await tx.configVersion.deleteMany({ where: { id: { in: orphaned.map((s) => s.id) } } });
+        await tx.config.deleteMany({
+          where: { projectId, id: { in: orphaned.map((s) => s.parent) }, versions: { none: {} } },
+        });
+      }
+      if (kind === 'model_config') {
+        await tx.modelConfigVersion.deleteMany({ where: { configId: id } });
+        await tx.modelConfig.delete({ where: { id } });
+      } else if (kind === 'harness_config') {
+        await tx.harnessConfigVersion.deleteMany({ where: { configId: id } });
+        await tx.harnessConfig.delete({ where: { id } });
+      } else if (kind === 'skill') {
+        await tx.skillVersion.deleteMany({ where: { skillId: id } });
+        await tx.skill.delete({ where: { id } });
+      } else {
+        await tx.seedMemoryVersion.deleteMany({ where: { seedMemoryId: id } });
+        await tx.seedMemory.delete({ where: { id } });
+      }
+      break;
+    }
     case 'experiment':
       return removeExperiment(tx, id, projectId);
     case 'config':

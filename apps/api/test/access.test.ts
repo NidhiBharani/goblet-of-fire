@@ -525,6 +525,7 @@ const routes: Record<string, Access> = {
   'GET /api/session': { permission: 'project.view' },
   'GET /api/projects': 'any account',
   'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
+  'DELETE /api/projects/:projectId': { permission: 'item.delete', refusedWith: 404 },
   'PUT /api/projects/:projectId': {
     permission: 'project.manage',
     at: ({ id }: Project) => '/api/projects/' + id,
@@ -1226,6 +1227,16 @@ const routes: Record<string, Access> = {
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/:kind/:id/restore': {
+    permission: 'item.archive',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'PUT /api/projects/:projectId/items/:kind/:itemId/name': {
+    permission: 'project.view',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'PUT /api/projects/:projectId/items/:kind/:itemId/availability': {
     permission: 'item.archive',
     missingTarget: true,
     refusedWith: 404,

@@ -6,7 +6,7 @@ Read the [design document](docs/design/design-document.md), [known limits](docs/
 
 ## Set up
 
-**Start with a fresh dataset.** This release does not convert old configs, profiles, plans, evidence or deployment links. Keep any existing installation and its volumes separate. On a shared Docker host, use a new checkout and set a unique `COMPOSE_PROJECT_NAME` and `IMAGE_TAG` in its `.env`, plus unused `WEB_PORT` and `INBOX_PORT` values. See [ADR-0016](docs/adr/0016-compose-configs.md).
+**Start with a fresh dataset.** The [single PostgreSQL baseline](apps/api/prisma/migrations/20261230000000_baseline/migration.sql) requires a new database. Keep installations using the previous migration history on their own volumes. This release does not convert old configs, profiles, plans, evidence or deployment links. On a shared Docker host, use a new checkout and set a unique `COMPOSE_PROJECT_NAME` and `IMAGE_TAG` in its `.env`, plus unused `WEB_PORT` and `INBOX_PORT` values. See [ADR-0016](docs/adr/0016-compose-configs.md).
 
 1. Install Git and Docker Engine 28 or later with Buildx and Compose 2.36 or later. Use Linux containers. Allow internet access for image builds. From a fresh checkout of this revision, run
 
@@ -99,6 +99,15 @@ The upload limit is 10 MiB, including expanded files. Workbooks allow 20,000 row
 6. In **Results** → **Task matrix**, choose a task and open a cell for its settings, trials and traces. Check the differences before attributing a change to one setting. Exploratory comparisons and shared memory cannot yield a verdict. Editors can use **Save evaluated settings** to create a model config, a harness config or both from what ran.
 
 The matrix supports up to 1,000 generated cells, 10,000 planned comparisons and 20,000 trials. Sample size planning, follow-up planning and statistical calibration support up to 100 comparisons. See the [project API](docs/reference/configs.md) for request fields and access rules.
+
+## Manage project items
+
+Use **Manage** beside a config, task or experiment. For a skill or seed memory, open **Usage and actions** in the harness editor. Select a saved setup in **New experiment** to manage it. Deployment controls are on the Chat and API deployment pages.
+
+- **Edit** opens the editor. Changes to versioned content create a new version. **Rename** changes its display name.
+- **Disable** prevents new use while keeping the item available for management. Use **Enable** to resume. Switch or disable a live deployment before disabling one of its dependencies.
+- **Archive** hides an item. Find it in **Project settings → Archive and cleanup** and choose **Restore**. Restoring a disabled item leaves it disabled.
+- **Delete** permanently removes the item and its versions after confirmation. Dependencies can block deletion even if archived. Admins can delete unused items and empty projects, including their starter library. Setup owners can also delete their own saved setups.
 
 ## Try and deploy a pair
 

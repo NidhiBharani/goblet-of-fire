@@ -1,3 +1,4 @@
+import { availableTask } from '../tasks/versions.js';
 import { checkTarget } from '../access/access.guard.js';
 import type { Caller } from '../access/caller.js';
 import { copyMatrix, requireDraftOwner, retainMatrix, selectMatrix } from './matrix.js';
@@ -279,7 +280,7 @@ export class Experiments {
   ): Promise<MadeExperiment> {
     if (savedSetupId) {
       const setup = await this.database.savedSetup.findUnique({
-        where: { projectId, id: savedSetupId },
+        where: { projectId, id: savedSetupId, archivedAt: null, disabled: false },
       });
       if (!setup) throw new MissingSetup('No such setup.');
       const { matrixRequest, ...stored } = storedSetupSchema.parse(setup).plan;
@@ -340,7 +341,7 @@ export class Experiments {
     return (
       (
         await this.database.taskSetVersion.findFirst({
-          where: { set: { projectId, archivedAt: null } },
+          where: { set: { projectId, archivedAt: null, disabled: false } },
           orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
         })
       )?.id ?? null
@@ -389,7 +390,7 @@ export class Experiments {
     if (newerTaskVersionIds.length) {
       const published = await this.database.taskSetVersion.findFirst({
         where: {
-          set: { projectId, archivedAt: null },
+          set: { projectId, archivedAt: null, disabled: false },
           taskVersionIds: { hasEvery: plan.tasks.map((t) => t.taskVersionId) },
         },
         orderBy: { createdAt: 'desc' },
@@ -587,7 +588,7 @@ export class Experiments {
             : []
           : (
               await transaction.taskSetVersion.findMany({
-                where: { set: { projectId, archivedAt: null } },
+                where: { set: { projectId, archivedAt: null, disabled: false } },
                 select: { id: true, number: true, set: { select: { name: true } } },
                 orderBy: [{ set: { name: 'asc' } }, { number: 'desc' }],
               })
@@ -898,7 +899,10 @@ export class Experiments {
       ? await database.taskSetVersion.findUnique({
           where: {
             id: plan.taskSetVersionId,
-            set: { projectId, ...(isDraft && original ? { archivedAt: null } : {}) },
+            set: {
+              projectId,
+              ...(isDraft && original ? { archivedAt: null, disabled: false } : {}),
+            },
           },
         })
       : null;
@@ -1168,7 +1172,9 @@ async function readParts(
     }),
     readHarnessBuilds(database),
     readModelEntries(database),
-    readTaskVersions(database, { task: scope }),
+    readTaskVersions(database, {
+      task: active ? availableTask(projectId) : { projectId },
+    }),
   ]);
   return { configVersions, harnessBuilds, modelEntries, taskVersions };
 }

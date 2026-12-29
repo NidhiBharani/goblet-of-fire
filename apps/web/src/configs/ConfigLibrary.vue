@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemMenu from '../project-settings/ItemMenu.vue';
 import { computed, ref, watch } from 'vue';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
@@ -71,6 +72,7 @@ const found = computed(() =>
           <th scope="col">{{ kind === 'model-configs' ? 'Model entry' : 'Harness build' }}</th>
           <th scope="col">Change note</th>
           <th scope="col">Saved</th>
+          <th scope="col"><span class="hidden-text">Actions</span></th>
         </tr>
       </thead>
       <tbody>
@@ -80,12 +82,27 @@ const found = computed(() =>
               v.name
             }}</RouterLink>
           </th>
-          <td>v{{ v.number }}</td>
+          <td>v{{ v.number }}<StateLine v-if="v.disabled" tone="warn">Disabled</StateLine></td>
           <td>
             {{ pin(v) }}<StateLine v-if="v.warning" tone="warn">{{ v.warning }}</StateLine>
           </td>
           <td>{{ v.note }}</td>
           <td>{{ showDayOf(v.createdAt) }}</td>
+          <td>
+            <ItemMenu
+              :id="v.configId"
+              :kind="kind === 'model-configs' ? 'model_config' : 'harness_config'"
+              :name="v.name"
+              :project-id
+              :disabled="v.disabled"
+              :owner-id="v.ownerId"
+              :edit-path="
+                holds(session, 'config.edit', projectId)
+                  ? path + '/' + v.configId + '/' + v.versionId + '/edit'
+                  : undefined
+              "
+            />
+          </td>
         </tr>
       </tbody>
     </DataTable>

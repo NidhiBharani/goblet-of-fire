@@ -40,6 +40,12 @@ export function deed({
       return `made ${target} live`;
     case 'experiment_started':
       return `started ${target}`;
+    case 'item_renamed':
+      return `renamed the ${plainWords(targetKind)} ${target} to ${detail}`;
+    case 'item_disabled':
+      return `disabled the ${plainWords(targetKind)} ${target}`;
+    case 'item_enabled':
+      return `enabled the ${plainWords(targetKind)} ${target}`;
     case 'item_archived':
       return `archived the ${plainWords(targetKind)} ${target}`;
     case 'item_restored':
@@ -52,6 +58,10 @@ export function deed({
 /** The rest of an entry in the full log, where the action and the target have columns of their own. */
 export function detailOf({ action, targetKind, detail }: Entry): string {
   switch (action) {
+    case 'item_renamed':
+      return 'New name: ' + detail;
+    case 'item_disabled':
+    case 'item_enabled':
     case 'item_archived':
     case 'item_restored':
     case 'item_deleted':

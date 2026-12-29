@@ -307,3 +307,13 @@ export function snapshot(c: VersionContent) {
 export async function lockTask(tx: Prisma.TransactionClient, id: string) {
   await tx.$executeRaw`SELECT 1 FROM "Task" WHERE id=${id}::uuid FOR UPDATE`;
 }
+
+/** New trials and plans require both the task and its owning set to be available. */
+export function availableTask(projectId: string) {
+  return {
+    projectId,
+    archivedAt: null,
+    disabled: false,
+    taskSet: { archivedAt: null, disabled: false },
+  };
+}
