@@ -43,7 +43,8 @@ const trials: Partial<Record<Report['limitations'][number]['code'], Record<strin
             >{{ e.name }}</RouterLink
           >
           <p v-for="v in e.verdicts" :key="v.referenceId + '/' + v.configVersionId" class="verdict">
-            <span class="muted">{{ v.label }}</span> <VerdictBadge :verdict="v.verdict" />
+            <span class="muted">{{ v.label }}</span>
+            <VerdictBadge :verdict="v.verdict" :points="v.points" />
           </p>
           <p v-if="!e.verdicts.length" class="muted">No verdict recorded</p>
         </li>

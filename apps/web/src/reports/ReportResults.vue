@@ -84,7 +84,7 @@ const comparisons = computed(() =>
         <p v-if="revised.length" class="muted">Original figures and verdict · Score version 1</p>
         <ComparisonAxis v-if="c.axis" :comparison="c.axis" />
         <p v-if="c.revision">
-          Revised verdict <VerdictBadge :verdict="c.revision.verdict" />
+          Revised accuracy <VerdictBadge :verdict="c.revision.verdict" />
           <template v-if="c.revision.main_tasks"
             >{{ showPoints(c.revision.main_tasks.points) }} points</template
           >

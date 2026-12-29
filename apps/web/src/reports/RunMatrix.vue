@@ -28,6 +28,16 @@ const props = defineProps<{
   /** The two runs were never planned as a comparison, so neither column has a verdict. */
   unplanned: boolean;
 }>();
+const hasVerdicts = computed(
+  () =>
+    props.unplanned ||
+    props.runs.some(
+      (r) =>
+        !isOver(r.state) ||
+        (r.verdict && r.verdict !== 'inconclusive') ||
+        (r.revised && r.revised.verdict !== 'inconclusive'),
+    ),
+);
 const { library } = useMatrixLibrary(props.projectId);
 const sources = computed(() => {
   const versions = [...(library.value?.models ?? []), ...(library.value?.harnesses ?? [])];
@@ -271,11 +281,11 @@ onBeforeUnmount(() => {
                 <span v-else class="muted">{{ missingFigure(r.state, m.key) }}</span>
               </td>
             </tr>
-            <tr v-if="m.key === 'passRate'">
+            <tr v-if="m.key === 'passRate' && hasVerdicts">
               <th scope="row" class="side">Verdict</th>
               <td v-for="r in runs" :key="r.id" :class="{ chosen: selected.includes(r.id) }">
                 <VerdictBadge v-if="unplanned && isOver(r.state)" verdict="no_verdict" narrow />
-                <VerdictBadge v-else-if="r.verdict" :verdict="r.verdict" narrow />
+                <VerdictBadge v-else-if="r.verdict" :verdict="r.verdict" narrow>—</VerdictBadge>
                 <span v-else class="muted">{{
                   r.role === 'reference'
                     ? 'Reference'
@@ -287,7 +297,12 @@ onBeforeUnmount(() => {
                   v-if="!unplanned && r.revised && r.revised.verdict !== r.verdict"
                   class="revised"
                 >
-                  Revised <VerdictBadge :verdict="r.revised.verdict" narrow />
+                  <template v-if="r.revised.verdict === 'inconclusive'"
+                    >The original verdict no longer holds.</template
+                  >
+                  <template v-else
+                    >Revised <VerdictBadge :verdict="r.revised.verdict" narrow
+                  /></template>
                 </p>
               </td>
             </tr>

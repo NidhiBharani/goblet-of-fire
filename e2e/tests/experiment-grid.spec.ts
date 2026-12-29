@@ -103,7 +103,8 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   // A reload before the page has changed would load the Run tab again.
   await expect(page).toHaveURL(/\/results$/);
   await waitForVerdict(page);
-  await expect(region(page, 'Verdict')).toContainText('Inconclusive');
+  await expect(region(page, 'Verdict')).toContainText('0 points');
+  await expect(page.getByRole('main')).not.toContainText(/inconclusive/i);
   await expect(region(page, 'Follow-up experiment')).toContainText('No gap was observed');
   await page.getByLabel('Gap to detect, points').fill('5');
   await button('Plan follow-up').click();
@@ -112,11 +113,24 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   });
   await expect(page.getByLabel('Trials per main task')).toHaveValue('1000');
   await expect(page.getByText(/additional main tasks needed/).first()).toBeVisible();
-  await expect(region(page, 'Earlier experiments')).toContainText('Inconclusive');
+  await expect(region(page, 'Earlier experiments')).toContainText('0 points');
+  await expect(page.getByRole('main')).not.toContainText(/inconclusive/i);
   const followUp = page.url();
   await page.goto(followUp + '/report');
   await expect(region(page, 'Earlier experiments')).toContainText('Equal outcomes');
-  await expect(region(page, 'Earlier experiments')).toContainText('Inconclusive');
+  await expect(region(page, 'Earlier experiments')).toContainText('0 points');
+  await expect(page.getByRole('main')).not.toContainText(/inconclusive/i);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Dashboard' })
+    .click();
+  const observations = region(page, 'Observed outcomes');
+  await expect(observations).toContainText('Observed tie');
+  await expect(page.getByRole('main')).not.toContainText(/inconclusive/i);
+  await observations.getByRole('link', { name: 'Compare runs' }).click();
+  await expect(region(page, 'Run figures')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText(/inconclusive/i);
+  await expect(page.getByRole('row', { name: /Accuracy/ })).toContainText('Observed tie');
   await button('Sign out').click();
   await signIn(page, 'decision maker');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();

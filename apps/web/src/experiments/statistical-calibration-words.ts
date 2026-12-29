@@ -70,7 +70,11 @@ function foundVerdicts(calibrated: CalibratedEffect): Omit<EffectRow, 'effect'> 
   if (isAlwaysStopped(calibrated)) return { detected, ...noVerdict };
   return share >= RELIABLE
     ? { detected, tone: 'good', reading: 'Reliable' }
-    : { detected, tone: 'warn', reading: 'Often inconclusive' };
+    : {
+        detected,
+        tone: 'warn',
+        reading: `Detected in fewer than ${String(RELIABLE * 100)}% of runs`,
+      };
 }
 
 const noVerdict = { tone: 'neutral', reading: 'No verdict' } as const;

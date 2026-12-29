@@ -32,6 +32,11 @@ const experiments = computed(() => {
   return [...groups.values()].flatMap((runs) => (runs[0] ? [{ first: runs[0], runs }] : []));
 });
 /** Runs of one experiment stand together, even when two experiments ran at once. */
+const hasVerdicts = computed(() =>
+  props.runs.some(
+    (r) => r.role !== 'baseline' && (!isOver(r.state) || r.verdict !== 'inconclusive'),
+  ),
+);
 const ordered = computed(() => experiments.value.flatMap(({ runs }) => runs));
 /** An interval has no upper end when the API could not work one out. */
 const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
@@ -82,11 +87,11 @@ const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
         <th scope="row"><span class="hidden-text">Config</span></th>
         <td v-for="run in ordered" :key="run.id" class="config">{{ run.configVersion.name }}</td>
       </tr>
-      <tr>
+      <tr v-if="hasVerdicts">
         <th scope="row"><span class="hidden-text">Verdict</span></th>
         <td v-for="run in ordered" :key="run.id" class="verdict">
           <span v-if="run.role === 'baseline'" class="muted">Baseline</span>
-          <VerdictBadge v-else-if="isOver(run.state)" :verdict="run.verdict" narrow />
+          <VerdictBadge v-else-if="isOver(run.state)" :verdict="run.verdict" narrow>—</VerdictBadge>
           <span v-else class="muted">Pending</span>
         </td>
       </tr>

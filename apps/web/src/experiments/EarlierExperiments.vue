@@ -12,7 +12,7 @@ defineProps<{ projectId: string; earlier: ExperimentAnswer['earlierExperiments']
       <thead>
         <tr>
           <th scope="col">Experiment</th>
-          <th scope="col">Recorded verdicts</th>
+          <th scope="col">Recorded accuracy</th>
         </tr>
       </thead>
       <tbody>
@@ -26,7 +26,7 @@ defineProps<{ projectId: string; earlier: ExperimentAnswer['earlierExperiments']
             <dl v-if="one.verdicts.length">
               <template v-for="v in one.verdicts" :key="v.referenceId + '/' + v.configVersionId">
                 <dt>{{ v.label }}</dt>
-                <dd><VerdictBadge :verdict="v.verdict" /></dd>
+                <dd><VerdictBadge :verdict="v.verdict" :points="v.points">—</VerdictBadge></dd>
               </template>
             </dl>
             <span v-else class="muted">No verdict</span>

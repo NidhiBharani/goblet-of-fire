@@ -65,7 +65,7 @@ export async function followUp(
       : null;
   if (!comparison?.main_tasks)
     throw new ConflictException(
-      'A follow-up needs a completed experiment with an Inconclusive verdict.',
+      'Choose a completed comparison that needs more evidence for a follow-up.',
     );
   const plan = await reusedPlan(db, projectId, effectivePlan(first));
   const baselinePassRate = comparison.main_tasks.baseline_pass_rate;
@@ -147,6 +147,7 @@ export function describeEarlier(
       configVersionId: c.config,
       label: comparisonLabel(plan, c.reference, c.config),
       verdict: c.verdict,
+      points: c.main_tasks?.points ?? null,
       mainTasks: c.main_tasks?.tasks ?? null,
     })),
   };

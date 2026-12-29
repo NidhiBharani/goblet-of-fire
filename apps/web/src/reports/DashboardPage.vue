@@ -49,6 +49,8 @@ const may = (permission: Parameters<typeof holds>[1]) =>
   holds(session.value, permission, props.projectId);
 
 const NEWEST_VERDICTS = 6;
+const recent = computed(() => shown.value?.latestVerdicts.slice(0, NEWEST_VERDICTS) ?? []);
+const hasVerdicts = computed(() => recent.value.some((v) => v.verdict !== 'inconclusive'));
 const kinds: Record<Dashboard['pendingActions'][number]['kind'], string> = {
   decision: 'Decision',
   task_review: 'Task review',
@@ -292,7 +294,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
           </li>
         </ul>
       </AppCard>
-      <AppCard v-if="shown.latestVerdicts.length" title="Latest verdicts">
+      <AppCard v-if="recent.length" :title="hasVerdicts ? 'Latest verdicts' : 'Latest comparisons'">
         <template #aside
           ><RouterLink class="link" :to="{ path: root + '/experiments', query }"
             >View experiments</RouterLink
@@ -302,7 +304,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
           <thead>
             <tr>
               <th scope="col" class="comparison">Comparison</th>
-              <th scope="col" class="verdict">Verdict</th>
+              <th v-if="hasVerdicts" scope="col" class="verdict">Verdict</th>
               <th scope="col" class="scale">
                 <span class="ends"
                   ><span>Worse</span><span>No change</span><span>Better</span></span
@@ -313,17 +315,14 @@ const trialsOf = (config: string, agent: string | undefined) => ({
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="v in shown.latestVerdicts.slice(0, NEWEST_VERDICTS)"
-              :key="v.experimentId + v.configVersionId"
-            >
+            <tr v-for="v in recent" :key="v.experimentId + v.configVersionId">
               <th scope="row">
                 <RouterLink class="name" :to="{ path: v.openAt, query }"
                   >{{ v.config }} vs {{ v.baseline }}</RouterLink
                 >
                 <p class="muted">{{ v.name }}</p>
               </th>
-              <td><VerdictBadge :verdict="v.verdict" /></td>
+              <td v-if="hasVerdicts"><VerdictBadge :verdict="v.verdict">—</VerdictBadge></td>
               <template v-if="v.interval && v.points !== null">
                 <td class="scale">
                   <IntervalPlot

@@ -133,8 +133,10 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
         }}</TrialsLink>
         awaiting diagnosis
         {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict counts
-        {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures' }}:
-        {{ verdictNames[leftOut.recorded] }}.
+        {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures'
+        }}<template v-if="verdictNames[leftOut.recorded]"
+          >: {{ verdictNames[leftOut.recorded] }}</template
+        >.
       </AppNote>
     </div>
     <div v-if="main" class="stack">

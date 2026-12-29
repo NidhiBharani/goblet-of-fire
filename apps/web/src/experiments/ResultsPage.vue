@@ -148,6 +148,9 @@ const revisions = computed(() => {
   ];
 });
 
+const showRevisionVerdicts = computed(() =>
+  revisions.value.some((r) => r.comparison.verdict !== 'inconclusive'),
+);
 const axis = computed(() =>
   experiment.value?.review.comparisons.find(
     (c) => c.referenceId === outcome.value?.reference && c.configVersionId === outcome.value.config,
@@ -319,7 +322,7 @@ const scored = computed(() => {
             <thead>
               <tr>
                 <th scope="col">Result</th>
-                <th scope="col">Verdict</th>
+                <th v-if="showRevisionVerdicts" scope="col">Verdict</th>
                 <th scope="col" class="number">Points</th>
                 <th scope="col" class="number">Interval</th>
                 <th scope="col" class="number">Evidence</th>
@@ -328,7 +331,9 @@ const scored = computed(() => {
             <tbody>
               <tr v-for="one in revisions" :key="one.name">
                 <th scope="row">{{ one.name }}</th>
-                <td><VerdictBadge :verdict="one.comparison.verdict" /></td>
+                <td v-if="showRevisionVerdicts">
+                  <VerdictBadge :verdict="one.comparison.verdict">—</VerdictBadge>
+                </td>
                 <td class="number">
                   {{
                     one.comparison.main_tasks ? showPoints(one.comparison.main_tasks.points) : '—'

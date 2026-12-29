@@ -43,7 +43,7 @@ const rates = computed(() => {
 
 <template>
   <AppCard :title="`Run ${pair.b.number} against run ${pair.a.number}`">
-    <template #aside
+    <template v-if="pair.verdict !== 'inconclusive'" #aside
       ><VerdictBadge
         v-if="!pair.planned || pair.verdict"
         :verdict="pair.verdict ?? 'no_verdict'"

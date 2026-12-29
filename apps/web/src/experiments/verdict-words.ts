@@ -2,10 +2,10 @@ import type { ComparisonOutcome, StoppingRule } from '@goblet/contracts';
 
 export type Verdict = ComparisonOutcome['verdict'];
 
-export const verdictNames: Record<Verdict, string> = {
+export const verdictNames: Record<Verdict, string | null> = {
   better: 'Better',
   worse: 'Worse',
-  inconclusive: 'Inconclusive',
+  inconclusive: null,
   same: 'Same',
   no_verdict: 'No verdict',
 };
@@ -14,7 +14,7 @@ export const verdictNames: Record<Verdict, string> = {
 export const verdictTones = {
   better: 'good',
   worse: 'bad',
-  inconclusive: 'warn',
+  inconclusive: 'neutral',
   same: 'neutral',
   no_verdict: 'neutral',
 } as const satisfies Record<Verdict, string>;
@@ -63,6 +63,11 @@ export function describeRule(rule: StoppingRule, nameOf: (config: string) => str
     }
     case 'flips_if_missing_failed': {
       const [now, then] = [verdictNames[rule.verdict], verdictNames[rule.verdict_if_failed]];
+      if (!then)
+        return now
+          ? `Counting the missing trials as failures would remove the evidence for ${now}.`
+          : 'The comparison depends on how missing trials are counted.';
+      if (!now) return `Counting the missing trials as failures would give a verdict of ${then}.`;
       return `The verdict would change from ${now} to ${then} if the missing trials were failures.`;
     }
     case 'shared_memory':

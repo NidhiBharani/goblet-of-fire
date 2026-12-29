@@ -67,11 +67,11 @@ test('a locked plan follows statistical calibration as grading recovers', async 
   ]);
   await expect(cells('Large effect')).toHaveText([
     /^(6[7-9]|7[0-7])% of runs$/,
-    'Often inconclusive',
+    'Detected in fewer than 80% of runs',
   ]);
   await expect(cells('Small effect')).toHaveText([
     /^([789]|1[0-3])% of runs$/,
-    'Often inconclusive',
+    'Detected in fewer than 80% of runs',
   ]);
 });
 

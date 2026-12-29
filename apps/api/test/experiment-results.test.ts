@@ -199,6 +199,11 @@ test('a config that passes less is worse, and one that passes the same is inconc
     })
     .parse((await platform.admin.call('GET', address + '/report')).body);
   expect(draft.findings[1]?.words).toContain('more independent main tasks');
+  expect(draft.findings[1]?.words).not.toMatch(/inconclusive/i);
+  expect((await listed(address))?.verdicts[1]).toMatchObject({
+    verdict: 'inconclusive',
+    points: 0,
+  });
   expect(draft.overrides).toContainEqual({ setting: 'confidenceLevel', default: '95%' });
   for (const code of ['earlier_attempts', 'tasks_used_before', 'looser_analysis'])
     expect(draft.limitations).toContainEqual({ code, limits: true });
@@ -214,7 +219,7 @@ test('a config that passes less is worse, and one that passes the same is inconc
     state: 'draft',
     follows: { id: first.id },
     earlierExperiments: [
-      { id: first.id, verdicts: [{ verdict: 'worse' }, { verdict: 'inconclusive' }] },
+      { id: first.id, verdicts: [{ verdict: 'worse' }, { verdict: 'inconclusive', points: 0 }] },
     ],
     plan: {
       hypothesis: first.plan.hypothesis,

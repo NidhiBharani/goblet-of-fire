@@ -87,6 +87,7 @@ export const experimentListSchema = z.array(
         configVersionId: z.string(),
         label: z.string(),
         verdict: z.enum(['better', 'worse', 'same', 'inconclusive', 'no_verdict']),
+        points: z.number().nullish(),
         mainTasks: z.number().nullable(),
       }),
     ),

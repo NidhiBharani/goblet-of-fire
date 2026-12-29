@@ -263,6 +263,7 @@ export class Experiments {
           configVersionId: config,
           label: comparisonLabel(plan, reference, config),
           verdict,
+          points: main_tasks?.points ?? null,
           mainTasks:
             stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
             main_tasks?.tasks ??

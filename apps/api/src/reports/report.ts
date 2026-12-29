@@ -156,7 +156,7 @@ export function present(
       verdict,
       words:
         verdict === 'inconclusive'
-          ? 'Inconclusive. Use the sample size planner for the difference that matters and repeat with more independent main tasks.'
+          ? 'Use the sample size planner for the difference that matters and repeat with more independent main tasks.'
           : verdict === 'no_verdict'
             ? 'No verdict. ' + stopped_by.map((rule) => rule.fix).join(' ')
             : verdict,

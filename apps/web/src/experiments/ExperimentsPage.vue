@@ -155,7 +155,7 @@ const naming = ref(false);
           <th scope="col">Experiment</th>
           <th scope="col">Variable</th>
           <th scope="col">Status</th>
-          <th scope="col">Verdict</th>
+          <th scope="col">Accuracy</th>
           <th scope="col">Owner</th>
           <th scope="col" class="number">Spend</th>
           <th scope="col" class="number">Ended</th>
@@ -213,7 +213,7 @@ const naming = ref(false);
                       >No verdict,
                       {{ counted(one.mainTasks ?? experiment.mainTasks, 'main task') }}</StateBadge
                     >
-                    <VerdictBadge v-else :verdict="one.verdict"
+                    <VerdictBadge v-else :verdict="one.verdict" :points="one.points"
                   /></span>
                 </template>
               </div>

@@ -288,7 +288,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await expect(verdict).toContainText('Only 1 main task was compared, and a verdict needs 10.');
   await expect(verdict).toContainText('Compare at least 10 main tasks.');
   await expect(region(page, 'Analysis conditions')).toContainText(
-    /Changed from the defaults\s*Spending cap\s*1,000,000 tokens, default none\s*Scoring\s*\d+ of \d+ trials scored/,
+    /Changed from the defaults\s*Tasks used\s*1 of \d+, default all \d+\s*Spending cap\s*1,000,000 tokens, default none\s*Scoring\s*\d+ of \d+ trials scored/,
   );
   await expect(filter(page)).toHaveText('Awaiting diagnosis: none');
   await expect(filter(page).getByRole('button')).toHaveCount(0);
@@ -325,7 +325,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
       'a verdict that would flip',
       [
         'No verdict',
-        'The verdict would change from Better to Inconclusive if the missing trials were failures.',
+        'Counting the missing trials as failures would remove the evidence for Better.',
         'Run the trials that were not scored again.',
       ],
     ],
@@ -343,7 +343,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   shown = readExample('worse, and inconclusive', { 'candidate-v2': comparedId });
   await page.reload();
   await page.getByRole('group', { name: 'Compared config' }).getByRole('button').last().click();
-  await expect(verdict).toContainText('Inconclusive');
+  await expect(page.getByRole('main')).not.toContainText(/inconclusive/i);
   await expect(verdict).toContainText('A difference of up to 20 points could still be hidden.');
   // The sample size planner itself answers, for the pass rates shown and the size of this experiment.
   await expect(region(page, 'Follow-up experiment')).toContainText(
