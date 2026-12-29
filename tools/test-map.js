@@ -15,6 +15,7 @@ export const roles = ['admin', 'engineer', 'author', 'reviewer', 'decision-maker
 
 // First matching rule wins. More specific entries precede shared directories.
 const sources = [
+  [/^ops\//, 'platform'],
   [/^apps\/api\/src\/orchestrator\/chat-worker\./, 'chat'],
   [/^apps\/api\/src\/orchestrator\/task-work\./, 'tasks reviews'],
   [/^apps\/api\/src\/orchestrator\/(rescore|trial-grader)\./, 'results reviews tasks'],

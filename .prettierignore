@@ -8,3 +8,4 @@ skills-lock.json
 **/test-results/
 *.md
 apps/api/demo/recording.json
+/data/
