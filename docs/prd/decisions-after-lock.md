@@ -30,3 +30,11 @@ Milestone 9 and [ADR-0015](../adr/0015-configs-and-deployments.md) retire `agent
 | Area | Permission | What it allows | Applies | Admin | Engineer | Author | Reviewer | Decision maker |
 |---|---|---|---|---|---|---|---|---|
 | Building | deployment.view | List deployments, including selected versions, status, limits and change history. List or read historical Agent names and IDs. | Their projects | Yes | Yes | Yes |  | Yes |
+
+## Failure diagnosis
+
+[ADR-0020](../adr/0020-one-oracle-for-review-and-grading.md) allows an Oracle acting for an authorized user to record a cause immediately. A human can override it. Reviewers can inspect the failed trial without general access to experiments.
+
+| Area | Permission | What it allows | Applies | Admin | Engineer | Author | Reviewer | Decision maker |
+|---|---|---|---|---|---|---|---|---|
+| Running | trial.diagnose | Inspect failed trials and record or override their diagnosis | Their projects | Yes | Yes |  | Yes |  |

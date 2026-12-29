@@ -173,6 +173,21 @@ const routes: Record<string, Access> = {
     ),
     refusedWith: 404,
   },
+  'GET /api/projects/:projectId/oracle-reviews': {
+    permission: 'answer.view',
+    at: inProject(() => 'oracle-reviews'),
+  },
+  'GET /api/projects/:projectId/oracle-reviews/:versionId': {
+    permission: 'answer.view',
+    at: inProject(() => 'oracle-reviews/' + randomUUID()),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/oracle-reviews/:versionId': {
+    permission: 'answer.view',
+    at: inProject((p) => 'oracle-reviews/' + p.taskVersionId),
+    body: () => ({}),
+    refusedWith: 400,
+  },
   'GET /api/projects/:projectId/tasks/:taskId/reviewers': {
     permission: 'review.assign',
     missingTarget: true,
@@ -522,6 +537,36 @@ const routes: Record<string, Access> = {
   'POST /api/password-link/read': 'open',
   'POST /api/password-link/use': 'open',
   'DELETE /api/session': 'sign out',
+  'GET /api/mcp/operations': { permission: 'project.view' },
+  'POST /api/projects/:projectId/task-versions/:versionId/oracle-grade': {
+    permission: 'rubric.view',
+    at: inProject((p) => 'task-versions/' + p.taskVersionId + '/oracle-grade'),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/oracle-scores': {
+    permission: 'score.regrade',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/oracle-scores'),
+    refusedWith: 400,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/oracle-scores/:scoreId': {
+    permission: 'score.regrade',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/oracle-scores/' + p.experimentId),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/oracle-scores/:scoreId/:assessmentId': {
+    permission: 'score.regrade',
+    at: inProject(
+      (p) => 'experiments/' + p.experimentId + '/oracle-scores/' + p.experimentId + '/' + p.trialId,
+    ),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/oracle-scores/:scoreId/:assessmentId': {
+    permission: 'score.regrade',
+    at: inProject(
+      (p) => 'experiments/' + p.experimentId + '/oracle-scores/' + p.experimentId + '/' + p.trialId,
+    ),
+    refusedWith: 400,
+  },
   'GET /api/session': { permission: 'project.view' },
   'GET /api/projects': 'any account',
   'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
@@ -875,6 +920,17 @@ const routes: Record<string, Access> = {
     permission: 'task.view',
     at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
   },
+  'GET /api/projects/:projectId/task-versions/:versionId/oracle-validation': {
+    permission: 'task.edit',
+    also: 'answer.view',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/oracle-validation`),
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/oracle-validation': {
+    permission: 'task.edit',
+    also: 'answer.view',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/oracle-validation`),
+    refusedWith: 400,
+  },
   'POST /api/projects/:projectId/task-versions/:versionId/validation': {
     permission: 'task.edit',
     at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
@@ -961,6 +1017,7 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/trials/:trialId/suggestions/:id/accept': {
     permission: 'trial.label',
+    also: 'trial.diagnose',
     at: inProject((p) => 'trials/' + p.trialId + '/suggestions/abc/accept'),
     refusedWith: 409,
     body: () => ({ note: 'Evidence' }),
@@ -971,8 +1028,23 @@ const routes: Record<string, Access> = {
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/trials/:trialId/diagnoses': {
-    permission: 'trial.label',
+    permission: 'trial.diagnose',
     at: inProject(({ trialId }) => 'trials/' + trialId + '/diagnoses'),
+    body: () => ({ cause: 'model', note: 'Evidence' }),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/oracle-failures': {
+    permission: 'trial.diagnose',
+    at: inProject(() => 'oracle-failures'),
+  },
+  'GET /api/projects/:projectId/trials/:trialId/oracle-failure': {
+    permission: 'trial.diagnose',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/oracle-failure'),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/trials/:trialId/oracle-diagnoses': {
+    permission: 'trial.diagnose',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/oracle-diagnoses'),
     body: () => ({ cause: 'model', note: 'Evidence' }),
     refusedWith: 409,
   },
@@ -1509,7 +1581,7 @@ function granted(
 test('an admin holds what every row of the sheet gives an Admin, on the whole platform', async () => {
   const session = await sessionOf(admin);
 
-  expect(sheet).toHaveLength(45);
+  expect(sheet).toHaveLength(46);
   expect(session.roles).toEqual(['admin']);
   expect(session.permissions).toEqual(granted(sheet, 'admin'));
 });

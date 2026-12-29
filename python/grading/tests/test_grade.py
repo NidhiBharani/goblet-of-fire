@@ -454,6 +454,29 @@ def test_only_changed_compares_omitted_files_by_bytes_across_steps() -> None:
     assert result["checks"][0]["found"] == '["binary.dat", "large"]'
 
 
+def test_decimal_weights_at_a_pass_mark_and_slash_text_in_a_reply() -> None:
+    request = {
+        "checks": [
+            dict(type="final_answer_equals", name="Code", expected="1/3", weight=0.17),
+            dict(type="final_answer_equals", name="Other", expected="0.33", weight=0.17),
+        ],
+        "files": [],
+        "final_answer": "1/3",
+        "scoring": {"rule": "weighted", "passMark": 50, "rubricWeight": 0},
+    }
+    client = TestClient(app)
+    result = client.post("/grade", json=request).json()
+    assert result["score"] == 50 and result["passed"]
+    assert result["checks"][0]["found"] == "1/3"
+    assert not client.post(
+        "/grade",
+        json={
+            **request,
+            "scoring": {"rule": "weighted", "passMark": 50.00000001, "rubricWeight": 0},
+        },
+    ).json()["passed"]
+
+
 def test_weighted_workspace_and_required_check() -> None:
     checks: list[dict[str, object]] = [
         {
@@ -678,3 +701,24 @@ def test_full_marks_with_decimal_step_weights_meet_a_hundred_percent_cutoff() ->
     assert response.status_code == 200, response.text
     assert response.json()["score"] == 100
     assert response.json()["passed"]
+
+
+def test_complementary_step_scores_meet_the_exact_overall_pass_mark() -> None:
+    client = TestClient(app)
+    checks = [
+        dict(type="final_answer_contains", name="Tax", expected="tax", weight=1),
+        dict(type="final_answer_contains", name="Total", expected="total", weight=5),
+    ]
+    # The two steps earn 1/6 and 5/6. Their mean is exactly 50%.
+    rows: list[dict[str, object]] = []
+    for step, reply in enumerate(("tax", "total"), 1):
+        response = client.post(
+            "/grade", json={"checks": checks, "files": [], "final_answer": reply}
+        )
+        assert response.status_code == 200, response.text
+        rows.append({"step": step, "grade": response.json()})
+    for mark, passed in [(50, True), (50.00000000000001, False)]:
+        result = client.post("/aggregate", json={"assessments": rows, "pass_mark": mark})
+        assert result.status_code == 200, result.text
+        assert result.json()["score"] == 50
+        assert result.json()["passed"] is passed

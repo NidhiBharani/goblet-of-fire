@@ -16,6 +16,11 @@ import { ChatController } from './chat/chat.controller.js';
 import { DeploymentsController } from './chat/deployments.controller.js';
 import { Chats } from './chat/chats.js';
 import { ChatConfigs } from './chat/config.js';
+import { DiscoveryModule } from '@nestjs/core';
+import { OperationsController } from './mcp/operations.controller.js';
+import { OracleValidationController } from './tasks/oracle-validation.controller.js';
+import { OracleGradesController } from './judge/oracle-grades.controller.js';
+import { OracleReviewsController } from './reviews/oracle-reviews.controller.js';
 import { ImportsController } from './tasks/imports.controller.js';
 import { SetsController } from './tasks/sets.controller.js';
 import { PlatformCalls } from './models/platform-calls.js';
@@ -61,6 +66,7 @@ class AppModule {
     return {
       module: AppModule,
       imports: [
+        DiscoveryModule,
         SettingsModule.with(settings),
         DatabaseModule,
         RedisModule,
@@ -72,6 +78,10 @@ class AppModule {
       ],
       providers: [ChatConfigs, Chats, PlatformCalls, AdapterSettings],
       controllers: [
+        OperationsController,
+        OracleGradesController,
+        OracleValidationController,
+        OracleReviewsController,
         HealthController,
         SetupController,
         ItemsController,
@@ -126,6 +136,14 @@ export async function createApp(
   );
   // Only Caddy reaches the API, and it reports the visitor's own address.
   app.set('trust proxy', 1);
+  // A private task draft carries its UTF-8 input and reference files inline.
+  app.useBodyParser('json', {
+    limit: '10mb',
+    type: (req) =>
+      req.method === 'PUT' &&
+      /^\/api\/projects\/[^/?]+\/tasks\/[^/?]+\/draft\/?(?:\?|$)/.test(req.url ?? '') &&
+      req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() === 'application/json',
+  });
   // Parse at the usual limit before the public API's error handler. Controller filters run too late.
   app.useBodyParser('json');
   app.use('/api/v1', chatBodyError);

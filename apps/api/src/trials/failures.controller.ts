@@ -1,6 +1,8 @@
 import { RecordedPages } from '../platform/demo.js';
 import { trialTarget } from './trial-target.js';
 import { suggestions } from './suggestions.js';
+import { Trials } from './trials.js';
+import { evidenceText, oracleFailure, oracleFailures } from './oracle-failures.js';
 import { toJson } from '../database/to-json.js';
 import {
   Body,
@@ -26,6 +28,7 @@ import { effectiveResult, resultFields } from './effective-result.js';
 import {
   categorySchema,
   diagnosisInput,
+  oraclePagination,
   acceptSuggestion,
   rejectSuggestion,
   filtersSchema,
@@ -76,7 +79,10 @@ export async function failedTrial(
 
 @Controller('projects/:projectId')
 export class FailuresController {
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(Trials) private readonly trials: Trials,
+  ) {}
   @Put('trials/:trialId/category')
   @Needs('trial.label', trialTarget)
   async label(
@@ -105,7 +111,7 @@ export class FailuresController {
     return suggestions(this.db, projectId, id, target.score?.number ?? 1, !!target.previous);
   }
   @Post('trials/:trialId/suggestions/:id/accept')
-  @Needs('trial.label', trialTarget)
+  @Needs(['trial.label', 'trial.diagnose'], trialTarget)
   accept(
     @Param() p: { projectId: string; trialId: string; id: string },
     @Body({ schema: acceptSuggestion }) body: z.infer<typeof acceptSuggestion>,
@@ -123,8 +129,40 @@ export class FailuresController {
     return this.record(p.projectId, p.trialId, caller, { id: p.id, ...body });
   }
 
+  @Get('oracle-failures')
+  @Needs('trial.diagnose', projectInAddress)
+  listFailures(
+    @Param('projectId') projectId: string,
+    @Query({ schema: oraclePagination }) page: z.infer<typeof oraclePagination>,
+  ) {
+    return oracleFailures(this.db, projectId, page);
+  }
+
+  @Get('trials/:trialId/oracle-failure')
+  @Needs('trial.diagnose', trialTarget)
+  async inspect(@Param('projectId') projectId: string, @Param('trialId') trialId: string) {
+    return oracleFailure(await this.trials.read(projectId, trialId, false));
+  }
+
+  @Post('trials/:trialId/oracle-diagnoses')
+  @Needs('trial.diagnose', trialTarget)
+  oracleDiagnosis(
+    @Param('projectId') projectId: string,
+    @Param('trialId') trialId: string,
+    @Body({ schema: diagnosisInput }) input: z.infer<typeof diagnosisInput>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.record(
+      projectId,
+      trialId,
+      caller,
+      { ...input, note: evidenceText(input.note) },
+      'oracle',
+    );
+  }
+
   @Post('trials/:trialId/diagnoses')
-  @Needs('trial.label', trialTarget)
+  @Needs('trial.diagnose', trialTarget)
   async diagnose(
     @Param('projectId') projectId: string,
     @Param('trialId') trialId: string,
@@ -142,11 +180,12 @@ export class FailuresController {
       | z.infer<typeof diagnosisInput>
       | { id: string; note: string }
       | { id: string; reason: string },
+    source: 'human' | 'oracle' = 'human',
   ) {
     if (!isId(trialId)) throw new NotFoundException();
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "Experiment" e JOIN "Run" r ON r."experimentId"=e.id JOIN "Trial" t ON t."runId"=r.id WHERE t.id=${trialId}::uuid AND t."projectId"=${projectId}::uuid FOR UPDATE OF e`;
-      await tx.$executeRaw`SELECT 1 FROM "Trial" WHERE id=${trialId}::uuid FOR UPDATE`;
+      await tx.$executeRaw`SELECT 1 FROM "Trial" WHERE id=${trialId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
       const { trial, experiment, score, previous } = await failedTrial(
         tx,
         projectId,
@@ -181,6 +220,7 @@ export class FailuresController {
       return tx.diagnosis.create({
         data: {
           ...input,
+          source,
           suggestionId: 'id' in choice ? choice.id : null,
           crossCheckId: input.crossCheckId ?? null,
           trialId,

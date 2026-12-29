@@ -675,6 +675,7 @@ enum TrialState {
 }
 
 model Trial {
+  oracleAssessments OracleAssessment[]
   labels FailureLabel[]
   diagnoses Diagnosis[]
   crossCheckId String? @db.Uuid
@@ -872,6 +873,7 @@ model VersionDraft {
 }
 
 model TaskDraft {
+  oracleAdvice Json?
   id String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   taskId           String  @db.Uuid
   task             Task    @relation(fields: [taskId], references: [id])
@@ -892,6 +894,7 @@ model TaskVersionState {
 }
 
 model TaskValidation {
+  oracle Json? @db.Json
   versionId String      @id @db.Uuid
   version   TaskVersion @relation(fields: [versionId], references: [id])
   state     String      @default("waiting")
@@ -1468,7 +1471,26 @@ model JudgeCalibration {
   @@index([modelEntryId, createdAt])
 }
 
+model OracleAssessment {
+  id String @id @default(uuid(7)) @db.Uuid
+  scoreVersionId String @db.Uuid
+  scoreVersion ScoreVersion @relation(fields: [scoreVersionId], references: [id], onDelete: Cascade)
+  trialId String @db.Uuid
+  trial Trial @relation(fields: [trialId], references: [id], onDelete: Cascade)
+  /// Zero denotes the whole-task assessment.
+  position Int
+  evidence Json @db.Json
+  rubric Json? @db.Json
+  submittedById String? @db.Uuid
+  submittedAt DateTime? @db.Timestamptz(3)
+  @@unique([scoreVersionId, trialId, position])
+  @@index([scoreVersionId, submittedAt])
+  @@index([trialId])
+}
+
 model ScoreVersion {
+  oracleAssessments OracleAssessment[]
+  oracle Boolean @default(false)
   scoredAt DateTime? @db.Timestamptz(3)
   id String @id @default(uuid(7)) @db.Uuid
   experimentId String @db.Uuid
@@ -1515,6 +1537,7 @@ model FailureLabel {
 }
 
 model Diagnosis {
+  source String @default("human")
   suggestionId String?
   id String @id @default(uuid(7)) @db.Uuid
   trialId String @db.Uuid

@@ -142,6 +142,8 @@ export const comparisonPairSchema = z.strictObject({
 export type ComparisonPair = z.infer<typeof comparisonPairSchema>;
 
 export const planSchema = z.strictObject({
+  /** External marks are explicitly requested before locking. Normal plans keep their API Judge. */
+  oracle: z.boolean().optional(),
   taskSetVersionId: versionId.nullable().default(null),
   /** What the experiment varies. Empty in one planned by hand, and in a draft from before presets. */
   presets: z

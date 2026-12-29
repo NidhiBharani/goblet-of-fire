@@ -106,6 +106,10 @@ function submit() {
       },
       answer: taskVersionSchema,
     });
+    if (props.review.ai?.submittedBy) {
+      submitted.value = saved.versionId;
+      return;
+    }
     await callApi('POST', props.base + '/task-versions/' + saved.versionId + '/validation', {
       answer: z.object({ state: z.string() }),
     });
@@ -115,7 +119,7 @@ function submit() {
 </script>
 <template>
   <ReviewChecklist
-    v-if="review.mode === 'ai_only'"
+    v-if="review.mode === 'ai_only' && !review.ai?.submittedBy"
     :review="review"
     :can-review="false"
     :busy="pending"
@@ -125,14 +129,18 @@ function submit() {
       <ReturnedChange v-for="c in ofFinding(finding.id)" :key="c.path" v-bind="bound(c)" />
     </template>
   </ReviewChecklist>
+  <AppCard v-if="submitted && review.ai?.submittedBy" title="Version saved">
+    <RouterLink class="link" :to="base + '/tasks/' + submitted">Open the new version</RouterLink>
+    to validate it before acceptance.
+  </AppCard>
   <SubmittedVersion
-    v-if="submitted"
+    v-else-if="submitted"
     :base="base"
     :version-id="submitted"
     :reviewer-id="review.reviewerId"
   />
   <template v-else>
-    <template v-if="review.mode !== 'ai_only'">
+    <template v-if="review.mode !== 'ai_only' || review.ai?.submittedBy">
       <AppCard
         v-for="(change, i) in changes"
         :key="change.path"
@@ -143,7 +151,10 @@ function submit() {
       </AppCard>
     </template>
     <AppCard title="Next version">
-      <p>
+      <p v-if="review.ai?.submittedBy">
+        Apply the changes or edit the draft, then save a new version for the Oracle to review.
+      </p>
+      <p v-else>
         Apply changes to the private draft or edit it directly. Submit to save, validate and send
         the new version to {{ review.reviewer ?? 'the AI reviewer' }}.
       </p>
@@ -170,7 +181,7 @@ function submit() {
           :disabled="busy || pending || different || (!matching && !dirty.length)"
           @click="submit"
         >
-          Submit version {{ review.number + 1 }}
+          {{ review.ai?.submittedBy ? 'Save' : 'Submit' }} version {{ review.number + 1 }}
         </button>
       </div>
     </AppCard></template

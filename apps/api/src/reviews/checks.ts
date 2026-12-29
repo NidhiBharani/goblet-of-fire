@@ -59,7 +59,9 @@ export async function carry(
 }
 export function undecided(record: ReviewRecord) {
   return [
-    ...checks.filter((check) => !record.answers.some((a) => a.check === check)),
+    ...checks.filter(
+      (check) => !record.ai?.submittedBy && !record.answers.some((a) => a.check === check),
+    ),
     ...record.findings.filter((f) => !f.decision).map((f) => f.id + ' ' + f.reason),
   ];
 }
@@ -70,6 +72,8 @@ export function outcomeOf(
 ): CheckOutcome {
   const decision = record.answers.find((a) => a.check === check)?.decision;
   const found = record.findings.filter((f) => f.check === check);
+  if (record.ai?.submittedBy && state === 'finished')
+    return found.some((f) => f.decision === 'change') ? 'change_requested' : 'no_issue';
   if (mode === 'ai_only') {
     if (state !== 'finished') return 'not_finished';
     if (!found.length) return 'no_issue';
@@ -87,8 +91,13 @@ export function rubricProblems(c: Pick<VersionContent, 'criteria'>) {
     !x.passExample.trim() && !x.failExample.trim() ? [x.id + ' has no example.'] : [],
   );
 }
-export async function scoring(db: Prisma.TransactionClient, versionId: string, c: VersionContent) {
+export async function scoring(
+  db: Prisma.TransactionClient,
+  versionId: string | null,
+  c: VersionContent,
+) {
   const issues = [...c.steps, c].flatMap(rubricProblems);
+  if (!versionId) return issues.map((reason) => flag('scoring', reason));
   if ([...c.steps, c].some((a) => a.criteria.length)) {
     const tests = await db.rubricTest.findMany({
       where: { versionId, state: 'completed' },

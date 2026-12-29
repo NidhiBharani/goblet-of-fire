@@ -67,7 +67,7 @@ const next = props.review.number + 1;
         Apply change
       </button>
       <button
-        v-if="review.mode === 'ai_only'"
+        v-if="review.mode === 'ai_only' && !review.ai?.submittedBy"
         class="button"
         :disabled="busy"
         @click="

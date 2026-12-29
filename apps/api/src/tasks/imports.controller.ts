@@ -206,6 +206,7 @@ export class ImportsController {
             drafts.push(
               await tx.taskDraft.upsert({
                 where: { taskId_accountId: { taskId, accountId } },
+                omit: { oracleAdvice: true },
                 create: { taskId, accountId, ...data },
                 update: data,
               }),

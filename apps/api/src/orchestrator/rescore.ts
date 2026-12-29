@@ -1,3 +1,4 @@
+import { AwaitingOracle } from '../judge/oracle-marks.js';
 import type { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { readComparisonRequest } from '../experiments/comparison-request.js';
@@ -32,6 +33,7 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
     select: { id: true },
     orderBy: { place: 'asc' },
   });
+  let awaiting = false;
   for (const { id: trialId } of waiting) {
     const trial = await db.trial.findUniqueOrThrow({
       where: { id: trialId },
@@ -75,6 +77,10 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
       );
       await db.trialScore.create({ data: score });
     } catch (error) {
+      if (error instanceof AwaitingOracle) {
+        awaiting = true;
+        continue;
+      }
       if (!(error instanceof RerunRequired)) throw error;
       await db.scoreVersion.update({
         where: { id },
@@ -82,6 +88,12 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
       });
       return;
     }
+  }
+  if (awaiting) {
+    // Marks are only accepted after the whole pass has stopped. One more pass may
+    // reveal another step, depending on whether these grades stop the task.
+    await db.scoreVersion.update({ where: { id }, data: { state: 'awaiting_marks' } });
+    return;
   }
   if (judgeModelEntryId) {
     const judge = await judgeChoice(db, judgeModelEntryId);

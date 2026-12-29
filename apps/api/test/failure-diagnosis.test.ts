@@ -2,6 +2,7 @@ import { savedPair } from './platform.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
+import { oracleFailureSchema, oracleFailuresSchema } from '../src/trials/trial.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { replayExport } from './replay-export.js';
 import { expect, test } from 'vitest';
@@ -11,6 +12,106 @@ import { spendReportSchema } from '../src/experiments/results.schema.js';
 import { readExperiment } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import { platform, readResults, start, waitFor, waitForResults } from './result-fixture.js';
+
+test('the Oracle diagnoses a failure immediately and a Reviewer can correct it from limited evidence', async () => {
+  const { admin, engineer, project } = platform;
+  const reviewer = await platform.reviewer();
+  const address = await start({ main: ['Wrong answer', 'Recall 01, second model only'] });
+  await waitForResults(address);
+  const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+  const failed = rows.find((t) => t.taskName === 'Wrong answer');
+  const passed = rows.find((t) => t.countsAs === 'passed');
+  if (!failed || !passed) throw new Error('Missing trials');
+  const root = '/api/projects/' + project;
+  const list = root + '/oracle-failures';
+  const path = root + '/trials/' + failed.id;
+  const page = async (offset: number) =>
+    oracleFailuresSchema.parse(
+      (await reviewer.call('GET', list + '?limit=1&offset=' + String(offset))).body,
+    );
+  expect((await reviewer.call('GET', address)).status).toBe(403);
+  expect((await reviewer.call('GET', path)).status).toBe(403);
+  expect((await reviewer.call('PUT', path + '/category', { category: 'loop' })).status).toBe(403);
+  expect((await reviewer.call('GET', list + '?limit=101')).status).toBe(400);
+  expect((await reviewer.call('GET', list + '?offset=-1')).status).toBe(400);
+  const first = await page(0);
+  expect(first.failures).toHaveLength(1);
+  expect(first.total).toBeGreaterThanOrEqual(3);
+  expect((await page(1)).failures[0]?.trialId).not.toBe(first.failures[0]?.trialId);
+  expect(await page(first.total)).toMatchObject({ total: first.total, failures: [] });
+  const evidence = async () => {
+    const { body } = await reviewer.call('GET', path + '/oracle-failure');
+    expect(body).not.toHaveProperty('grade');
+    expect(body).not.toHaveProperty('modelEntryVersion');
+    expect(body).not.toHaveProperty('grading.answer');
+    expect(body).not.toHaveProperty('attempts.0.output');
+    return oracleFailureSchema.parse(body);
+  };
+  const before = await evidence();
+  expect(before).toMatchObject({
+    trialId: failed.id,
+    taskName: 'Wrong answer',
+    diagnosis: null,
+    result: 'failed_wrong_result',
+  });
+  expect(before.attempts.at(-1)?.trace.some((e) => e.type === 'model_call')).toBe(true);
+  const good = root + '/trials/' + passed.id;
+  const input = { cause: 'platform', note: 'Unavailable test environment' };
+  expect((await reviewer.call('GET', good + '/oracle-failure')).status).toBe(409);
+  expect((await reviewer.call('POST', good + '/oracle-diagnoses', input)).status).toBe(409);
+  expect(
+    (await engineer.call('POST', path + '/diagnoses', { ...input, source: 'oracle' })).status,
+  ).toBe(400);
+  expect(
+    (await engineer.call('POST', path + '/oracle-diagnoses', { ...input, note: '  ' })).status,
+  ).toBe(400);
+  for (const [i, cause] of ['model', 'harness', 'config', 'task', 'platform'].entries()) {
+    const result =
+      cause === 'task' || cause === 'platform'
+        ? 'not_scored_' + cause + '_fault'
+        : 'failed_wrong_result';
+    const diagnosis = { cause, source: 'oracle', number: i + 1, trialId: failed.id };
+    const saved = await engineer.call('POST', path + '/oracle-diagnoses', { ...input, cause });
+    expect(saved).toMatchObject({ status: 201, body: diagnosis });
+    expect(await evidence()).toMatchObject({ diagnosis, result });
+  }
+  const excluded = oracleFailuresSchema.parse((await reviewer.call('GET', list)).body);
+  expect(excluded.failures.find((row) => row.trialId === failed.id)).toMatchObject({
+    result: 'not_scored_platform_fault',
+    diagnosis: { source: 'oracle', cause: 'platform' },
+  });
+  const sibling = rows.find((t) => t.taskName === failed.taskName && t.id !== failed.id);
+  if (!sibling) throw new Error('Missing second failure');
+  const offers = suggestionsSchema.parse(
+    (await engineer.call('GET', root + '/trials/' + sibling.id + '/suggestions')).body,
+  );
+  expect(offers.find((s) => s.fix === input.note)?.basedOn).toMatchObject([
+    { trialId: failed.id, by: 'Oracle' },
+  ]);
+  const corrected = await reviewer.call('POST', path + '/diagnoses', {
+    cause: 'model',
+    note: 'The environment worked. The reply gave the wrong number.',
+  });
+  expect(corrected).toMatchObject({ status: 201, body: { number: 6, source: 'human' } });
+  const after = await evidence();
+  expect(after.result).toBe('failed_wrong_result');
+  expect(after.diagnoses.map((d) => d.source)).toEqual([
+    'human',
+    'oracle',
+    'oracle',
+    'oracle',
+    'oracle',
+    'oracle',
+  ]);
+  expect((await platform.readTrial(failed.id)).diagnoses).toEqual(after.diagnoses);
+  const trail = await admin.call('GET', root + '/trail?kind=diagnosis&itemId=' + failed.id);
+  expect(trail.body).toMatchObject({
+    entries: containsRow({
+      number: 6,
+      differences: containsRow({ name: 'Diagnosis source', before: 'oracle', after: 'human' }),
+    }),
+  });
+});
 
 test('drill-down, labels and corrections use the same failures, preserving recorded results', async () => {
   const { admin, engineer, project } = platform;

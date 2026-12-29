@@ -56,6 +56,10 @@ export async function listRuns(
   q: Filters,
   ids?: string[],
 ) {
+  const selectedRuns = {
+    ...(ids ? { id: { in: ids } } : {}),
+    ...(q.experiment ? { experimentId: q.experiment } : {}),
+  };
   const configs = await readConfigVersions(db, {
     config: { projectId, ...(q.config ? { id: q.config } : {}) },
     ...(q['config-version'] ? { id: q['config-version'] } : {}),
@@ -69,14 +73,14 @@ export async function listRuns(
         ? { harnessBuildId: q.harness }
         : { harnessBuild: { name: q.harness } }
       : {}),
-    runs: { some: ids ? { id: { in: ids } } : {} },
+    runs: { some: selectedRuns },
   });
   const rows = await db.run.findMany({
     where: {
       projectId,
       ...(!ids ? { experiment: { archivedAt: null } } : {}),
       configVersionId: { in: configs.map((c) => c.versionId) },
-      ...(ids ? { id: { in: ids } } : {}),
+      ...selectedRuns,
       ...(q.agent ? { trials: { some: { taskVersion: { task: { agentId: q.agent } } } } } : {}),
     },
     include: {
@@ -127,7 +131,7 @@ export async function listRuns(
       id: true,
       experimentId: true,
       number: true,
-
+      oracle: true,
       judgeModelEntryId: true,
       realModel: true,
     },
@@ -308,9 +312,10 @@ export async function listRuns(
         const choice = judge ?? selected;
         const model = choice?.realModel;
         const differentJudge =
-          score.judgeModelEntryId !== (judge?.modelEntryId ?? selected?.judgeModelEntryId) ||
-          !model ||
-          !sameRealModel(score.realModel, model);
+          !selected?.oracle &&
+          (score.judgeModelEntryId !== (judge?.modelEntryId ?? selected?.judgeModelEntryId) ||
+            !model ||
+            !sameRealModel(score.realModel, model));
         if (
           rubric &&
           (changed ||
@@ -439,6 +444,7 @@ export async function listRuns(
       taskSetVersionId: plan.taskSetVersionId,
       taskSet: sets.get(plan.taskSetVersionId ?? '') ?? null,
       modelEntryVersionId: r.trials[0]?.modelEntryVersionId ?? null,
+      ...(selected?.oracle && { oracle: true }),
       judge: selected?.judgeModelEntryId
         ? {
             scoreVersionId: selected.id,

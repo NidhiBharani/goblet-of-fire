@@ -69,7 +69,7 @@ export async function suggestions(
         !row.scores.some((s) => s.reason === error && s.ending === 'failed_awaiting_diagnosis'))
     )
       continue;
-    // Notes are the only human-authored evidence for a fix. Identical advice stays rejected even if repeated.
+    // Identical advice stays rejected even if another diagnosis repeats it.
     const id = contentHash({ trialId, cause: d.cause, fix: d.note });
     if (saved.some((s) => s.id === id)) continue;
     const suggestion: Suggestion = offered.get(id) ?? {
@@ -82,7 +82,7 @@ export async function suggestions(
     suggestion.basedOn.push({
       trialId: row.id,
       note: d.note,
-      by: names.get(d.byId) ?? d.byId,
+      by: d.source === 'oracle' ? 'Oracle' : (names.get(d.byId) ?? d.byId),
       at: d.at.toISOString(),
     });
     offered.set(id, suggestion);

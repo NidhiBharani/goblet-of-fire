@@ -4,6 +4,56 @@ import { signIn } from '../sign-in.js';
 import { resultOf } from '../trial-page.js';
 import { filter, openExperiments, region, waitForVerdict } from '../results-page.js';
 test.setTimeout(300_000);
+test('a Reviewer inspects and corrects an Oracle diagnosis without opening experiments', async ({
+  page,
+  browser,
+}) => {
+  await openExperiments(page);
+  const name = 'Wrong answer';
+  const { address } = await startExperiment(page, 'Oracle diagnoses', {
+    main: [name],
+    trialsPerTask: { main: 1, other: 1 },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await region(page, 'Main tasks').getByRole('button', { name }).click();
+  await page
+    .getByRole('table', { name: 'Trials of ' + name })
+    .getByRole('link', { name: 'Trial 1', exact: true })
+    .first()
+    .click();
+  await expect(resultOf(page)).toHaveText('Failed: wrong result');
+  const path = new URL(page.url()).pathname;
+  const response = await page.request.post('/api' + path + '/oracle-diagnoses', {
+    data: { cause: 'platform', note: 'The test environment failed.' },
+  });
+  expect(response.status()).toBe(201);
+  const reader = await browser.newPage();
+  try {
+    await signIn(reader, 'reviewer');
+    const nav = reader.getByRole('navigation', { name: 'Main' });
+    await expect(nav.getByRole('link', { name: 'Experiments' })).toHaveCount(0);
+    await nav.getByRole('link', { name: 'Diagnoses' }).click();
+    const row = region(reader, 'Failed trials')
+      .getByRole('row')
+      .filter({ hasText: name })
+      .filter({ hasText: 'Oracle' });
+    await expect(row).toContainText('Not scored: platform fault');
+    await row.getByRole('link').click();
+    await expect(region(reader, 'Timeline')).toBeVisible();
+    await expect(reader.getByRole('link', { name: 'Full trial' })).toHaveCount(0);
+    const diagnosis = region(reader, 'Diagnosis');
+    await expect(diagnosis).toContainText('The test environment failed.');
+    await diagnosis.getByLabel('Cause').selectOption('model');
+    await diagnosis.getByLabel('Diagnosis note').fill('The check ran and the reply was incorrect.');
+    await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
+    await expect(diagnosis.getByRole('listitem')).toHaveText([/Human/, /Oracle/]);
+    await expect(reader.locator('.page-head')).toContainText('Failed: wrong result');
+  } finally {
+    await reader.close();
+  }
+});
+
 test('from verdict to a failed trial, a cross-check and a corrected diagnosis', async ({
   page,
   browser,

@@ -9,6 +9,9 @@ import {
   type TaskVersionAnswer,
 } from '@goblet/api/task';
 import { isRubricResult, type RubricResult } from '@goblet/contracts';
+import { checks, recordSchema, type ReviewRecord } from '@goblet/api/reviews';
+import { titles } from '../reviews/review';
+import ValueChange from '../ui/ValueChange.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { z } from 'zod';
@@ -51,6 +54,7 @@ const basedOn = ref<string | null>(null),
   newer = ref<TaskVersionAnswer>(),
   problems = ref<Refusal['problems']>();
 const latest = ref<TaskVersionAnswer>();
+const advice = ref<ReviewRecord | null>();
 const selected = ref(0);
 const assessment = computed(() => draft.value?.steps[selected.value] ?? draft.value);
 watch(selected, () => {
@@ -93,7 +97,7 @@ watch(
       );
       if (!t) throw new Refusal(404, 'Task not found.', undefined);
       const saved = await callApi(t.hasMyDraft ? 'GET' : 'POST', path.value + '/draft', {
-        answer: privateDraftSchema,
+        answer: privateDraftSchema.extend({ oracleAdvice: recordSchema.nullish() }),
         body: t.hasMyDraft ? undefined : { fromVersionId: t.versionId },
       });
       latest.value = t.versionId
@@ -105,6 +109,7 @@ watch(
       task.value = t;
       originalMode = t.reviewMode;
       draft.value = editorSchema.parse(saved.content);
+      advice.value = saved.oracleAdvice;
       const index = Number(router.currentRoute.value.query.step);
       selected.value =
         Number.isInteger(index) && index >= -1 && index < draft.value.steps.length
@@ -121,7 +126,8 @@ watch(
 );
 watch(
   draft,
-  () => {
+  (current, previous) => {
+    if (current === previous) advice.value = null;
     result.value = undefined;
     notice.value = undefined;
   },
@@ -256,6 +262,21 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
       ><RouterLink v-if="task.versionId" :to="path + '/versions'">Versions</RouterLink></PageTabs
     >
     <ActionNote :failure :notice />
+    <AppCard v-if="advice?.ai?.answers" title="Oracle feedback">
+      <template #aside>Private draft</template>
+      <p v-for="check in checks" :key="check">
+        <b>{{ titles[check] }}</b> · {{ advice.ai.answers[check] }}
+      </p>
+      <p v-if="!advice.findings.length" class="muted">No issues found.</p>
+      <div v-for="finding in advice.findings" :key="finding.id" class="stack">
+        <StateLine tone="warn">{{ finding.reason }}</StateLine>
+        <ValueChange
+          v-if="finding.suggestion"
+          :before="finding.suggestion.old"
+          :after="finding.suggestion.new || null"
+        />
+      </div>
+    </AppCard>
     <template v-if="problems">
       <ErrorNote>
         <b>The version was not saved.</b>

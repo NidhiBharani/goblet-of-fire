@@ -83,7 +83,7 @@ The maximum number of model calls the **Harness** may make. A single **TaskStep*
 Why an answer is right, written by the author for the **Judge**.
 
 **Answer**:
-The reference solution, or an example reply that passes.
+The author's reference solution or one example of a passing reply. Different replies can satisfy the same **Rubric**.
 
 **Session**:
 One conversation within a **Trial**. Consecutive **TaskStep** instructions in the same **Session** share conversation history. The author controls workspace resets separately.
@@ -168,7 +168,7 @@ _Avoid_: quota, resource config
 The single outcome of a **Trial** that ended: passed, one of the failed results, or one of the not scored results. Cancelled is not one: a cancelled **Trial** has no result and is in no **Pass rate**.
 
 **Not scored**:
-A **Trial result** caused by the provider, the container, the **Judge** or a settings mismatch. Left out of the pass rate, never counted against a **Config**.
+A **Trial result** excluded from the **Pass rate** because of a provider, container, **Judge**, **Task** or platform fault, or a settings mismatch.
 _Avoid_: infra error, skipped
 
 **Trace**:
@@ -180,18 +180,21 @@ One entry in a **Trace**: a message, model call, tool call, tool result, memory 
 
 ### How it is scored
 
+**Oracle**:
+An agent a user runs to review a **Task** and its **Rubric**. The same agent can act as the **Judge** in a separate grading step and investigate a failure after grading.
+
 **Check**:
-A deterministic test of a **Task** or **TaskStep** against an expected result.
+A deterministic test of an observable requirement of a **Task** or **TaskStep**, such as a file's contents or the result of a unit test.
 _Avoid_: assertion, deterministic grader (in the UI)
 
 **Rubric**:
-A list of **Criteria** for a **Task** or **TaskStep**, with a pass mark.
+The weighted **Criteria**, required conditions and pass mark that define success for a **Task** or **TaskStep**. Many different replies can meet them.
 
 **Criterion**:
 One statement in a **Rubric**, simply met or not met, with a weight.
 
 **Judge**:
-The model that applies a **Rubric** to a reply. It never sees which **Config** it is scoring.
+The grading role in which a model applies a **Rubric** to one **Trial**'s reply and relevant files. It records evidence for each **Criterion** without seeing which **Config** produced the work.
 _Avoid_: LLM grader, evaluator
 
 **Calibration**:
@@ -225,7 +228,7 @@ The same **Task** version run on other **Configs**, started by a person from a f
 _Avoid_: retry, rerun
 
 **Diagnosis**:
-The cause a person assigns to a failed **Trial**: model, harness, config, task or platform. The platform never assigns one.
+The recorded cause of a failed **Trial**. An **Oracle** or authorized person can assign a model, **Harness**, **Config**, **Task** or platform fault. A human can override the **Oracle**.
 _Avoid_: root cause, auto-label
 
 ### Review

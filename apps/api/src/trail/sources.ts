@@ -245,7 +245,7 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
           kind,
           { id: d.trialId, name: d.trial.taskVersion.task.name },
           { ...d, savedById: d.byId, startedFromId: before, createdAt: d.at },
-          { cause: d.cause },
+          { cause: d.cause, source: d.source },
         );
       });
     }

@@ -85,6 +85,8 @@ Sessions share the trial's home. Off disables memory, On starts fresh and On fro
 
 ## Graders and validation
 
+[Oracle review and rubric grading](oracle-and-rubrics.md) covers different valid replies and the separate review, grading and diagnosis steps. [MCP](../reference/mcp.md) supports an explicit external Judge for experiments and rescoring. The following calibration details describe the built-in model route.
+
 [Checks](../../python/grading/src/grading/checks.py) compare answer text, patterns, file presence, content, JSON values and allowed changes. Invalid patterns are rejected on save. Matching has a one-second timeout. After the agent finishes, the orchestrator reconstructs the workspace and supplies hidden tests to a fresh offline test container. Exit zero passes, nonzero fails and a missing exit means the check could not run. A grader unable to run a check leaves Failed: awaiting diagnosis. It counts as failure by default. The exclusion view treats it as missing. A person can cross-check on other configs outside the verdict and diagnose a task or platform fault as Not scored.
 
 The [judge](../../python/grading/src/grading/judge.py) sees task material and output without config identity. It must return one binary mark per criterion, a reason and a quote found in the normalized evidence. Empty output earns no marks. Four unsuccessful attempts to obtain valid marks leave a judge fault, Not scored. The rubric uses the percentage of weight met, its pass mark and required criteria. All-must-pass requires every check and the rubric to pass. Weighted scoring combines check weights and the rubric's fractional score at its weight, enforces required items and the combined pass mark, and blocks a check that could not run.

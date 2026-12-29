@@ -39,11 +39,12 @@ const {
       excluded: excludedSchema,
       changes: changesSchema,
       realModel: z.string().nullable(),
+      oracle: z.boolean().optional(),
       error: z.string().nullable(),
       limitations: z.string().array(),
     }),
   ),
-  (vs) => (vs?.some((v) => pending(v.state)) ? 1200 : false),
+  (vs) => (vs?.some((v) => pending(v.state) || v.state === 'awaiting_marks') ? 1200 : false),
 );
 const {
   data: tasks,
@@ -106,6 +107,8 @@ function stateOf({ official, state }: { official: boolean; state: string }): {
   words: string;
 } {
   if (official) return { tone: 'good', words: 'Official' };
+  if (state === 'awaiting_marks')
+    return { tone: 'warn', sign: 'waiting', words: 'Awaiting Oracle marks' };
   if (state === 'waiting') return { tone: 'neutral', sign: 'waiting', words: 'Waiting' };
   if (state === 'running') return { tone: 'warn', sign: 'live', words: 'Running' };
   if (state === 'failed') return { tone: 'bad', words: 'Failed' } as const;
@@ -129,7 +132,8 @@ const mayRescore = computed(
             <StateBadge :tone="stateOf(v).tone" :sign="stateOf(v).sign">{{
               stateOf(v).words
             }}</StateBadge>
-            <span v-if="v.realModel" class="muted">Judge {{ v.realModel }}</span>
+            <span v-if="v.oracle" class="muted">External Oracle via MCP</span>
+            <span v-else-if="v.realModel" class="muted">Judge {{ v.realModel }}</span>
           </p>
           <p>{{ v.reason }}</p>
           <p v-for="c in v.changes" :key="c.taskId" class="muted">

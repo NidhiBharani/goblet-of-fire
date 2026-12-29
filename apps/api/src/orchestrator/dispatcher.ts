@@ -6,7 +6,7 @@ import { Database } from '../database/database.js';
 import { mayStart } from '../experiments/may-run.js';
 import { TrialQueue } from '../trials/trial-queue.js';
 import { TrialStates } from '../trials/trial-states.js';
-import { handedOver, unfinished } from '../trials/unfinished.js';
+import { handedOver, readyForOracleGrade, unfinished } from '../trials/unfinished.js';
 import { checkProxy } from './proxy-outage.js';
 import { ModelGateway } from './model-gateway.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
@@ -57,7 +57,7 @@ export class Dispatcher {
 
   /**
    * To call when a trial has left the queue, so that its place does not stay empty until the next
-   * look. It is over, unless its experiment was paused before it started: then it waits again.
+   * look. A trial can still be waiting for a start or for Oracle marks.
    */
   async freePlace(trialId: string): Promise<void> {
     this.left.add(trialId);
@@ -74,6 +74,7 @@ export class Dispatcher {
       while (this.lookAgain) {
         this.lookAgain = false;
         await this.takeBack();
+        await this.resumeOracleGrades();
         await this.completeExperiments();
         const budgets = await this.database.projectBudget.findMany({
           distinct: ['projectId'],
@@ -98,6 +99,18 @@ export class Dispatcher {
       await this.states.move(id, 'queued', 'planned');
       this.left.delete(id);
     }
+  }
+
+  /** A submitted mark may arrive before the previous job leaves Redis or during an outage.
+   * Trial IDs deduplicate deliveries. Grading can finish even if new starts are paused. */
+  private async resumeOracleGrades(): Promise<void> {
+    const ready = await this.database.trial.findMany({
+      where: readyForOracleGrade,
+      select: { id: true },
+      orderBy: [{ createdAt: 'asc' }, { place: 'asc' }],
+      take: this.orchestrator.concurrentTrials,
+    });
+    for (const { id } of ready) await this.queue.add(id);
   }
 
   private async completeExperiments(): Promise<void> {
@@ -173,7 +186,9 @@ ${link.href}`,
           experimentId,
           OR: [
             { configVersion: { NOT: { settings: { path: ['memoryMode'], equals: 'shared' } } } },
-            { trials: { none: handedOver } },
+            // A shared-memory successor needs the previous trial's committed result, even if
+            // that trial released its worker to wait for the Oracle.
+            { trials: { none: { AND: [unfinished, { state: { not: 'planned' } }] } } },
           ],
         },
         configVersion: { modelEntry: { name: { notIn: limitedModels } } },

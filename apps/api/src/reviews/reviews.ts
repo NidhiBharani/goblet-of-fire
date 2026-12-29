@@ -27,7 +27,7 @@ export type Db = Prisma.TransactionClient;
 export type Address = { projectId: string; reviewId: string };
 // Follow the base of each draft, including restores. Only the first change
 // encountered going backwards introduced the current value of that part.
-async function authors(db: Db, v: TaskVersion) {
+export async function authors(db: Db, v: TaskVersion) {
   const rows = await db.taskVersion.findMany({
     where: { taskId: v.taskId, number: { lte: v.number } },
     orderBy: { number: 'asc' },
@@ -209,7 +209,7 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     aiCalls: await db.platformModelCall.count({ where: { workId: r.id, purpose: 'ai_review' } }),
     answersHidden: hidden,
     ...(hidden ? {} : { task: readContent(v) }),
-    undecided: hidden || r.mode === 'ai_only' ? [] : undecided(record),
+    undecided: hidden || r.mode === 'ai_only' || r.state === 'advisory' ? [] : undecided(record),
     outcomes: checks.map((check) => ({ check, outcome: outcomeOf(check, r, stored) })),
   };
 }
@@ -246,6 +246,9 @@ export async function persist(db: Db, r: TaskReview, record: ReviewRecord) {
 }
 export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, state: string) {
   let label = r.state === 'ai_failed' ? aiFailed : 'review not finished';
+  const oracle = record.ai?.submittedBy;
+  if (oracle && state === 'changes_requested')
+    label = 'changes requested by Oracle via ' + oracle.name;
   const dismissed = record.findings.flatMap((f) =>
     f.decision === 'dismiss' && f.decisionReason
       ? [{ finding: f.reason, reason: f.decisionReason }]
@@ -260,21 +263,23 @@ export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, 
       targetId: r.versionId,
       targetKind: 'task_version',
       targetName: task.name,
-      detail: r.mode,
+      detail: oracle ? 'Oracle (' + r.mode + ')' : r.mode,
     });
     const approval = r.reviewerId ? 'approved by ' + (await person(db, r.reviewerId)) : '';
-    label = [
-      r.mode !== 'human_only' ? 'checked by AI' : '',
-      approval,
-      dismissed.length
-        ? String(dismissed.length) +
-          ' issue' +
-          (dismissed.length === 1 ? '' : 's') +
-          ' dismissed by the author'
-        : '',
-    ]
-      .filter(Boolean)
-      .join(', ');
+    label = oracle
+      ? 'accepted by Oracle via ' + oracle.name
+      : [
+          r.mode !== 'human_only' ? 'checked by AI' : '',
+          approval,
+          dismissed.length
+            ? String(dismissed.length) +
+              ' issue' +
+              (dismissed.length === 1 ? '' : 's') +
+              ' dismissed by the author'
+            : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
     const { number } = await db.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
     const active = { version: { taskId: r.taskId }, state: { in: inUseStates } };
     if (

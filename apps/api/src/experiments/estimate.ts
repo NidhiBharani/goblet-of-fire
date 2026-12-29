@@ -39,6 +39,7 @@ export function judgeAllowance(calls: number, price?: Price) {
   return { calls, inputTokens, outputTokens, costUsd };
 }
 export function rubricCalls(plan: Plan, basis: EstimateBasis) {
+  if (plan.oracle) return 0;
   const counts = new Map(
     basis.tasks.map((t) => [t.versionId, t.rubricCount ?? Number(!!t.hasRubric)]),
   );

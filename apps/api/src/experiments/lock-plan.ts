@@ -50,7 +50,8 @@ export async function lockPlan(
   }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
-  const { required, judge, limitations } = await planJudge(transaction, plan);
+  const { required, judge, limitations, oracleConflict } = await planJudge(transaction, plan);
+  if (oracleConflict) throw new ConflictException(oracleConflict);
   const review = await planReviews(transaction, projectId, tasks);
   if (review.blocked) throw new ConflictException(review.message);
   if (review.warn) limitations.push(review.message);
@@ -64,6 +65,7 @@ export async function lockPlan(
       changes: [],
       excluded: [],
       reason: 'Original scoring',
+      oracle: plan.oracle === true,
       judgeModelEntryId: judge?.modelEntryId ?? null,
       realModel: judge?.realModel ?? null,
       limitations,

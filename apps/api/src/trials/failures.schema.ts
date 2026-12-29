@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typedText } from '../typed-text.js';
 export const categorySchema = z.enum([
   'harness_crash',
   'loop',
@@ -10,7 +11,7 @@ export const categorySchema = z.enum([
   'unknown',
 ]);
 export type Category = z.infer<typeof categorySchema>;
-const note = z.string().trim().min(1).max(5000);
+const note = typedText.min(1).max(5000);
 export const labelInput = z.strictObject({ category: categorySchema, note: note.optional() });
 export const diagnosisInput = z.strictObject({
   cause: z.enum(['model', 'harness', 'config', 'task', 'platform']),
@@ -18,6 +19,7 @@ export const diagnosisInput = z.strictObject({
   crossCheckId: z.guid().optional(),
 });
 export const diagnosisSchema = diagnosisInput.extend({
+  source: z.enum(['human', 'oracle']).default('human'),
   suggestionId: z.string().nullish(),
   id: z.string(),
   number: z.number(),
@@ -27,6 +29,10 @@ export const diagnosisSchema = diagnosisInput.extend({
   taskVersionId: z.string(),
   afterCompletion: z.boolean(),
   trialId: z.string(),
+});
+export const oraclePagination = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).max(2147483647).default(0),
 });
 export const evidenceSchema = z.array(
   z.object({ position: z.number().int().positive(), quote: z.string().trim().min(1) }),

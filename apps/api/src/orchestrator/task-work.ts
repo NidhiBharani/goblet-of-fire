@@ -17,6 +17,7 @@ import { toJson } from '../database/to-json.js';
 import { RedisConnection, BlockingRedisConnection } from '../redis/redis-connection.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { references } from '../tasks/reference.js';
+import { validationId, verifiedValidation } from '../tasks/oracle-validation.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import type { TaskValidationAnswer } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
@@ -167,19 +168,22 @@ export class TaskWork implements OnApplicationBootstrap {
     }
   }
   private async validate(versionId: string) {
-    const claimed = await this.db.taskValidation.updateMany({
+    const [claimed] = await this.db.taskValidation.updateManyAndReturn({
       where: { versionId, state: { in: ['waiting', 'running'] } },
       data: { state: 'running' },
+      select: { oracle: true },
     });
-    if (!claimed.count) return;
+    if (!claimed) return;
+    const oracle = claimed.oracle === null ? null : verifiedValidation.parse(claimed.oracle);
     const version = await this.db.taskVersion.findUniqueOrThrow({
       where: { id: versionId },
       include: { task: true },
     });
     const task = readContent(version);
-    const selected = [...task.steps, task].some((a) => a.criteria.length)
-      ? await judgeChoice(this.db)
-      : null;
+    const selected =
+      !oracle && [...task.steps, task].some((a) => a.criteria.length)
+        ? await judgeChoice(this.db)
+        : null;
     const context = {
       projectId: version.task.projectId,
       purpose: 'rubric_test' as const,
@@ -190,21 +194,29 @@ export class TaskWork implements OnApplicationBootstrap {
     for (const { step, content } of references(task)) {
       const { answer, criteria } = content;
       const judge = criteria.length ? selected : null;
-      const judgeUnavailable = judge
-        ? 'The judge returned no usable marks.'
-        : 'Choose an approved judge.';
+      const judgeUnavailable = oracle
+        ? 'The saved Oracle marks are missing.'
+        : judge
+          ? 'The judge returned no usable marks.'
+          : 'Choose an approved judge.';
       for (const reference of [true, false]) {
-        const marking = judge
-          ? await mark(
-              this.db,
-              this.settings,
-              judge,
-              context,
-              content,
-              reference ? (answer.finalAnswer ?? '') : '',
-              reference ? answer.files : [],
-            )
-          : null;
+        const marking =
+          oracle && criteria.length
+            ? {
+                rubric: oracle.rubrics[validationId(step, reference ? 'reference' : 'empty')],
+                judgeCalibrated: false,
+              }
+            : judge
+              ? await mark(
+                  this.db,
+                  this.settings,
+                  judge,
+                  context,
+                  content,
+                  reference ? (answer.finalAnswer ?? '') : '',
+                  reference ? answer.files : [],
+                )
+              : null;
         const result =
           criteria.length && !marking?.rubric
             ? null
@@ -245,9 +257,16 @@ export class TaskWork implements OnApplicationBootstrap {
           const examples = good ? answer.goodReplies : answer.badReplies;
           const name = good ? 'good_replies' : 'bad_replies';
           const results = [];
-          for (const reply of examples) {
+          for (const [index, reply] of examples.entries()) {
             results.push(
-              judge ? await mark(this.db, this.settings, judge, context, content, reply) : null,
+              oracle
+                ? {
+                    rubric: oracle.rubrics[validationId(step, good ? 'good' : 'bad', index)],
+                    judgeCalibrated: false,
+                  }
+                : judge
+                  ? await mark(this.db, this.settings, judge, context, content, reply)
+                  : null,
             );
           }
           const unmarked = results.some((r) => !r?.rubric);
@@ -257,7 +276,7 @@ export class TaskWork implements OnApplicationBootstrap {
             name,
             outcome: unmarked ? 'not_run' : passed ? 'passed' : 'failed',
             detail:
-              unmarked || !judge
+              unmarked || (!judge && !oracle)
                 ? judgeUnavailable
                 : passed
                   ? `Every ${good ? 'good reply passed' : 'bad reply failed'}.`

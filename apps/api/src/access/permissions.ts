@@ -107,6 +107,7 @@ export const permissions = {
   },
   'score.regrade': { applies: theirProjects, admin: 'yes', engineer: 'own' },
   'trial.label': { applies: theirProjects, admin: 'yes', engineer: 'yes' },
+  'trial.diagnose': { applies: theirProjects, admin: 'yes', engineer: 'yes', reviewer: 'yes' },
   'report.edit': { applies: theirProjects, admin: 'yes', engineer: 'own' },
   'report.decide': { applies: theirProjects, admin: 'yes', decision_maker: 'yes' },
   'result.export': { applies: theirProjects, admin: 'yes', engineer: 'yes', decision_maker: 'yes' },

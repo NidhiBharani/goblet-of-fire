@@ -50,7 +50,10 @@ const canReview = computed(
   () => !!r.value?.mine && !author.value && !r.value.answersHidden && r.value.state === 'open',
 );
 const returned = computed(
-  () => manage.value && r.value?.outcome === 'changes_requested' && r.value.mode !== 'ai_only',
+  () =>
+    manage.value &&
+    r.value?.outcome === 'changes_requested' &&
+    (r.value.mode !== 'ai_only' || !!r.value.ai?.submittedBy),
 );
 const {
   data: queue,
@@ -72,7 +75,11 @@ const accepted = computed(() =>
   ),
 );
 const revising = computed(
-  () => manage.value && r.value?.mode === 'ai_only' && r.value.outcome === 'changes_requested',
+  () =>
+    manage.value &&
+    r.value?.mode === 'ai_only' &&
+    !r.value.ai?.submittedBy &&
+    r.value.outcome === 'changes_requested',
 );
 const declining = ref(false);
 const reason = ref('');
@@ -135,7 +142,15 @@ function edit({ path: part, method, body, success }: Edit) {
         >
         <StateTag v-else :state="reviewState(r)" />
       </template>
-      <span v-if="returned" class="muted"
+      <span v-if="r.state === 'advisory'" class="muted">
+        Oracle feedback
+        <template v-if="r.ai?.submittedBy">submitted by {{ r.ai.submittedBy.name }}</template>
+        on {{ showMoment(r.createdAt) }}. The review status is unchanged.
+      </span>
+      <span v-else-if="r.ai?.submittedBy" class="muted">
+        Oracle review submitted by {{ r.ai.submittedBy.name }} on {{ showMoment(r.ai.at) }}.
+      </span>
+      <span v-else-if="returned" class="muted"
         >Version {{ r.number }}, reviewed by {{ r.reviewer }}</span
       >
       <span v-else class="muted"
@@ -145,7 +160,7 @@ function edit({ path: part, method, body, success }: Edit) {
       >
       <template #actions>
         <div class="page-actions">
-          <ShareDialog :key="reviewId" :project-id :id="reviewId" type="review" />
+          <ShareDialog :id="reviewId" :key="reviewId" :project-id type="review" />
           <RouterLink
             v-if="
               r.mode === 'ai_only' &&
@@ -168,7 +183,7 @@ function edit({ path: part, method, body, success }: Edit) {
             Retry AI review
           </button>
           <button
-            v-if="manage && !['finished', 'withdrawn'].includes(r.state)"
+            v-if="manage && !['finished', 'withdrawn', 'advisory'].includes(r.state)"
             class="button"
             :disabled="busy"
             @click="edit({ path: '/withdraw' })"
@@ -239,7 +254,7 @@ function edit({ path: part, method, body, success }: Edit) {
         </AppCard>
       </div>
       <div class="column">
-        <AppCard v-if="returned" title="Accepted">
+        <AppCard v-if="returned && !r.ai?.submittedBy" title="Accepted">
           <p v-if="!accepted?.length" class="muted">No item was accepted.</p>
           <StateLine v-for="a in accepted" :key="a.check" tone="good"
             >{{ titles[a.check] }}{{ r.ai?.answers ? ': ' + r.ai.answers[a.check] : '' }}</StateLine

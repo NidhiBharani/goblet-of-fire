@@ -15,6 +15,8 @@ import { opens } from '../experiment-limits/tidy-address.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { awaitsGrading } from '../trials/awaits-grading.js';
+import { waitingForOracle } from '../trials/unfinished.js';
+import { AwaitingOracle } from '../judge/oracle-marks.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { trialTermsSchema, type TrialTerms } from '../trials/trial.schema.js';
 import { mayStart, mayTryAgain } from '../experiments/may-run.js';
@@ -101,7 +103,8 @@ export class TrialRunner {
     await this.states.move(trialId, 'planned', 'queued');
     for (let may = mayStart; ; may = mayTryAgain) {
       const trial = await this.database.trial.findUnique({
-        where: { id: trialId },
+        // A stale queue delivery after a restart must not repeat checks while marks are pending.
+        where: { id: trialId, NOT: waitingForOracle },
         include: withVersions,
       });
       if (!trial) return;
@@ -116,7 +119,14 @@ export class TrialRunner {
           )
         )
           await this.containers.remove(last.id);
-        return this.grader.grade(last, trial.taskVersion, terms);
+        try {
+          await this.grader.grade(last, trial.taskVersion, terms);
+        } catch (error) {
+          // The assessment and the attempt are durable. Complete only the queue job, so another
+          // trial can run until the dispatcher sees the submitted marks.
+          if (!(error instanceof AwaitingOracle)) throw error;
+        }
+        return;
       }
       if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial, terms, may);

@@ -31,6 +31,9 @@ describe('task validation and offline suites', () => {
   async function validate(id: string, restart = false) {
     const target = 'task-versions/' + id + '/validation';
     expect((await call('POST', target)).status).toBe(201);
+    return finished(target, restart);
+  }
+  async function finished(target: string, restart = false) {
     for (let i = 0; i < 300; i++) {
       const result = validationSchema.parse((await call('GET', target)).body);
       if (restart && result.state === 'running') {
@@ -47,6 +50,94 @@ describe('task validation and offline suites', () => {
     }
     throw new Error('Validation did not finish');
   }
+  test('Oracle validation checks saved reference and example evidence without a configured Judge', async () => {
+    const { taskId } = privateDraftSchema.parse(
+      (
+        await call('POST', 'tasks', {
+          key: 'ORACLE-VALIDATE',
+          name: 'Oracle totals',
+          taskSetId: platform.project,
+          reviewMode: 'none',
+          tags: { focus: 'Arithmetic', measures: 'control' },
+        })
+      ).body,
+    );
+    const assessment = {
+      criteria: [{ id: 'total', text: 'States 42', weight: 0.17 }],
+      answer: { finalAnswer: '42', goodReplies: ['Total 42'], badReplies: ['41'] },
+    };
+    const task = 'tasks/' + taskId;
+    await call('PUT', task + '/draft', {
+      ...assessment,
+      steps: [
+        {
+          ...assessment,
+          prompt: 'Give the total.',
+          checks: [{ name: 'Total', type: 'final_answer_equals', expected: '42' }],
+        },
+      ],
+    });
+    const { versionId } = taskVersionSchema.parse(
+      (await call('POST', task + '/versions', { note: 'Check totals', basedOnVersionId: null }))
+        .body,
+    );
+    const base = 'task-versions/' + versionId;
+    const oracle = base + '/oracle-validation';
+    expect((await platform.engineer.call('GET', path(oracle))).status).toBe(403);
+    expect((await call('GET', oracle)).body).toMatchObject({
+      versionId,
+      state: null,
+      assessments: ['1', 'task'].flatMap((scope) => [
+        { id: scope + ':reference', reply: '42' },
+        { id: scope + ':good:1', reply: 'Total 42' },
+        { id: scope + ':bad:1', reply: '41' },
+      ]),
+    });
+    const total = { id: 'total', met: true, reason: 'Correct sum', quote: '42' };
+    const assessments = ['1', 'task'].flatMap((scope) => [
+      { id: scope + ':reference', marks: [total] },
+      { id: scope + ':good:1', marks: [total] },
+      {
+        id: scope + ':bad:1',
+        marks: [{ id: 'total', met: false, reason: 'Wrong sum', quote: '41' }],
+      },
+    ]);
+    expect((await call('POST', oracle, { assessments: assessments.slice(1) })).status).toBe(400);
+    expect(
+      (
+        await call('POST', oracle, {
+          assessments: [
+            ...assessments.slice(1),
+            { id: '1:reference', marks: [{ ...total, quote: 'not present' }] },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    expect((await call('GET', oracle)).body).toMatchObject({ state: null, checks: [] });
+    expect(await call('POST', oracle, { assessments })).toMatchObject({
+      status: 201,
+      body: { state: 'waiting' },
+    });
+    const checked = await finished(base + '/validation');
+    expect(checked.state).toBe('passed');
+    expect(checked.checks).toHaveLength(8);
+    expect(checked.checks.every((c) => c.outcome === 'passed' && c.judgeCalibrated === false)).toBe(
+      true,
+    );
+    expect(checked.checks[0]?.grade).toMatchObject({
+      checks: [{ outcome: 'passed' }],
+      rubric_result: { score: 100 },
+    });
+    expect(checked.checks[1]?.grade).toMatchObject({ passed: false, rubric_result: { score: 0 } });
+    const wrong = assessments.map((a) =>
+      a.id === 'task:bad:1' ? { ...a, marks: [{ ...total, quote: '41' }] } : a,
+    );
+    expect((await call('POST', oracle, { assessments: wrong })).status).toBe(201);
+    const failed = await finished(base + '/validation');
+    expect(failed.state).toBe('failed');
+    expect(failed.checks.at(-1)).toMatchObject({ name: 'bad_replies', outcome: 'failed' });
+    expect((await validate(versionId)).checks[0]?.outcome).toBe('not_run');
+  });
   test('a later failed reference cannot be hidden by a passing whole-task assessment', async () => {
     const { taskId } = privateDraftSchema.parse(
       (

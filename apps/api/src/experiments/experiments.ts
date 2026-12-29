@@ -1124,12 +1124,13 @@ async function checkSaved(
   plan: Plan,
 ): Promise<{ checks: ReadinessItem[]; limitations: string[] }> {
   const { reviews, blocked, warn, message } = await planReviews(database, projectId, plan.tasks);
-  const { required, judge, limitations } = await planJudge(database, plan);
+  const { required, judge, limitations, oracleConflict } = await planJudge(database, plan);
   if (warn) limitations.push(message);
   const checks: ReadinessItem[] = [];
   if (blocked) checks.push({ state: 'missing', text: message });
   else if (reviews.length > 0 && !warn) checks.push(countReviews(reviews.map((t) => t.review)));
   checks.push(...limitations.map((text) => ({ state: 'warning' as const, text })));
+  if (oracleConflict) checks.push({ state: 'blocked', text: oracleConflict });
   if (required && !judge?.eligible) {
     checks.push({ state: 'blocked', text: 'A rubric needs an eligible, calibrated judge.' });
   }

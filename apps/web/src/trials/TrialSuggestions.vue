@@ -13,10 +13,7 @@ import FormField from '../ui/FormField.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { counted, inWords } from '../ui/words';
 
-/**
- * Causes and fixes from what people found in like failures. Each is only an offer: the trial has no
- * cause until a person accepts one, with a note of their own (ADR-0011).
- */
+/** Accepting a suggestion records a new human diagnosis, with a note of its own. */
 const props = defineProps<{ projectId: string; trialId: string }>();
 const emit = defineEmits<{ saved: [] }>();
 const session = useSession();
@@ -108,7 +105,13 @@ function save() {
             </div>
           </form>
           <div v-else class="page-actions">
-            <button class="button" type="button" :disabled="busy" @click="answer(s.id, true)">
+            <button
+              v-if="holds(session, 'trial.diagnose', projectId)"
+              class="button"
+              type="button"
+              :disabled="busy"
+              @click="answer(s.id, true)"
+            >
               Accept
             </button>
             <button class="button" type="button" :disabled="busy" @click="answer(s.id, false)">

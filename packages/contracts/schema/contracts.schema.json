@@ -61,6 +61,8 @@
     {
       "$ref": "#/$defs/JudgeResult"
     },
+    { "$ref": "#/$defs/JudgeMarksRequest" },
+    { "$ref": "#/$defs/RubricResult" },
     {
       "$ref": "#/$defs/JudgeAgreementRequest"
     },
@@ -3238,6 +3240,18 @@
         }
       }
     },
+    "SubmittedMark": {
+      "description": "The Judge supplies only its decision and evidence for one Criterion.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "met", "reason", "quote"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "met": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string", "minLength": 1 }
+      }
+    },
     "JudgeMark": {
       "type": "object",
       "additionalProperties": false,
@@ -3363,6 +3377,21 @@
           "type": "string",
           "minLength": 1
         }
+      }
+    },
+    "JudgeMarksRequest": {
+      "description": "Verify submitted marks against the scoped evidence and apply the saved Rubric. Supply an empty marks array only when there is no text to quote.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "trajectory", "criteria", "pass_mark", "reply", "files", "marks"],
+      "properties": {
+        "scope": { "enum": ["step", "task"] },
+        "trajectory": { "type": "array", "items": { "$ref": "#/$defs/JudgeTurn" } },
+        "criteria": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Criterion" } },
+        "pass_mark": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "reply": { "type": "string" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/StartingFile" } },
+        "marks": { "type": "array", "items": { "$ref": "#/$defs/SubmittedMark" } }
       }
     },
     "JudgeResult": {

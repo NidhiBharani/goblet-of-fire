@@ -63,6 +63,143 @@ TAX = dict(id="tax", met=False, reason="Tax omitted", quote="tax unknown")
 VALID = json.dumps({"marks": [TOTAL, TAX]})
 
 
+def submission() -> dict[str, Any]:
+    return {
+        "scope": "step",
+        "trajectory": [],
+        "reply": "Total 10",
+        "files": [{"path": "bill", "content": "tax\n   unknown"}],
+        "criteria": [
+            dict(id=k, text=k, weight=0.17, required=False, passExample="", failExample="")
+            for k in ("total", "tax")
+        ],
+        "pass_mark": 50,
+        "marks": [TAX, TOTAL],
+    }
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_submitted_marks_use_the_rubric_order_weights_and_required_criteria(required: bool) -> None:
+    request = submission()
+    request["criteria"][1]["required"] = required
+    response = TestClient(app).post("/judge-marks", json=request)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "marks": [
+            {**TOTAL, "weight": 0.17, "required": False},
+            {**TAX, "weight": 0.17, "required": required},
+        ],
+        "pass_mark": 50,
+        "score": 50,
+        "required_met": not required,
+        "passed": not required,
+    }
+
+
+def test_mixed_check_and_rubric_score_at_the_exact_pass_mark() -> None:
+    client = TestClient(app)
+    request = submission()
+    request["criteria"][0]["weight"] = 5
+    request["criteria"][1]["weight"] = 1
+    rubric = client.post("/judge-marks", json=request)
+    assert rubric.status_code == 200, rubric.text
+    # The check earns 2. The rubric earns 5/6 of 3, giving 4.5 out of 5.
+    for mark, passed in [(90, True), (90.00000000000001, False)]:
+        result = client.post(
+            "/grade",
+            json={
+                "files": request["files"],
+                "final_answer": request["reply"],
+                "checks": [dict(type="file_exists", path="bill", name="Bill", weight=2)],
+                "rubric_result": rubric.json(),
+                "scoring": {"rule": "weighted", "rubricWeight": 3, "passMark": mark},
+            },
+        )
+        assert result.status_code == 200, result.text
+        assert result.json()["score"] == 90
+        assert result.json()["passed"] is passed
+
+
+def test_a_mixed_step_and_whole_task_rubric_preserve_their_combined_score() -> None:
+    client = TestClient(app)
+    request = submission()
+    request["criteria"][0]["weight"] = 5
+    request["criteria"][1]["weight"] = 1
+    rows: list[dict[str, object]] = []
+    for step, scope in [(1, "step"), (None, "task")]:
+        rubric = client.post("/judge-marks", json={**request, "scope": scope})
+        assert rubric.status_code == 200, rubric.text
+        # Step earns 5/6 of one point plus zero of four. The task earns 5/6 of one.
+        check = dict(type="file_exists", path="receipt", name="Receipt", weight=4)
+        grade = client.post(
+            "/grade",
+            json={
+                "files": request["files"],
+                "final_answer": request["reply"],
+                "checks": [check] if step else [],
+                "rubric_result": rubric.json(),
+            },
+        )
+        assert grade.status_code == 200, grade.text
+        rows.append({"step": step, "grade": grade.json()})
+    result = client.post("/aggregate", json={"assessments": rows, "pass_mark": 50})
+    assert result.status_code == 200, result.text
+    assert result.json()["score"] == 50
+    assert result.json()["passed"]
+
+
+@pytest.mark.parametrize(
+    ("marks", "field"),
+    [
+        ([], "marks"),
+        ([TOTAL], "marks"),
+        ([TOTAL, TOTAL], "marks"),
+        ([TOTAL, {**TAX, "id": "unknown"}], "marks"),
+        ([TOTAL, {**TAX, "met": "false"}], "met"),
+        ([TOTAL, {**TAX, "reason": " "}], "reason"),
+        ([TOTAL, {**TAX, "quote": " "}], "quote"),
+        ([TOTAL, {**TAX, "quote": "Total 10 tax unknown"}], "quote"),
+        ([TOTAL, {**TAX, "weight": 0.1}], "weight"),
+        ([TOTAL, {**TAX, "required": False}], "required"),
+    ],
+)
+def test_invalid_judge_marks_are_refused_without_exposing_output(
+    marks: list[dict[str, object]], field: str
+) -> None:
+    response = TestClient(app).post("/judge-marks", json={**submission(), "marks": marks})
+    assert response.status_code == 422
+    fault = response.json()["detail"][0]
+    assert fault["loc"][-1] == field and fault["msg"]
+    assert "Total 10" not in response.text
+
+
+def test_only_task_marks_can_quote_earlier_output_and_never_the_prompt() -> None:
+    request = submission()
+    request["trajectory"] = [
+        dict(
+            session=1, prompt="Question", reply="Total 10", files=request["files"], removed_files=[]
+        )
+    ]
+    request.update(reply="Done", files=[])
+    client = TestClient(app)
+    assert client.post("/judge-marks", json=request).status_code == 422
+    request["scope"] = "task"
+    assert client.post("/judge-marks", json=request).json()["passed"]
+    request["marks"] = [{**TOTAL, "quote": "Question"}, TAX]
+    assert client.post("/judge-marks", json=request).status_code == 422
+
+
+def test_no_quotable_output_fails_each_criterion_without_a_judge() -> None:
+    request = submission()
+    request.update(reply="\t", files=[])
+    client = TestClient(app)
+    assert client.post("/judge-marks", json=request).status_code == 422
+    result = client.post("/judge-marks", json={**request, "marks": []}).json()
+    assert result["score"] == 0 and not result["passed"]
+    assert [m["met"] for m in result["marks"]] == [False, False]
+    assert all(m["quote"] == "" and m["reason"] for m in result["marks"])
+
+
 @pytest.mark.parametrize("required", [True, False])
 def test_mark_and_combine(required: bool) -> None:
     with canned(

@@ -75,11 +75,23 @@ function close() {
 </script>
 <template>
   <AppCard title="Review checklist">
-    <template v-if="review.ai" #aside
+    <template v-if="review.ai?.submittedBy" #aside>Oracle</template>
+    <template v-else-if="review.ai && review.ai.durationMs !== null" #aside
       >{{ review.ai.model }}, {{ showDuration(review.ai.durationMs) }},
       {{ review.ai.costUsd === null ? 'cost unknown' : showCost(review.ai.costUsd) }}</template
     >
-    <p v-if="review.mode === 'human_only'" class="muted">AI has not looked at this task.</p>
+    <p v-if="review.mode === 'human_only' && !review.ai" class="muted">
+      AI has not looked at this task.
+    </p>
+    <details v-if="review.priorAi">
+      <summary>Earlier AI review by {{ review.priorAi.model }}</summary>
+      <p v-if="review.priorAi.failure">{{ review.priorAi.failure }}</p>
+      <template v-if="review.priorAi.answers">
+        <p v-for="check in checks" :key="check">
+          {{ titles[check] }} · {{ review.priorAi.answers[check] }}
+        </p>
+      </template>
+    </details>
     <ol class="rows" :inert="busy">
       <li v-for="key in checks" :key="key" class="stack" role="group" :aria-label="titles[key]">
         <h3>{{ checkNumber(key) }}. {{ titles[key] }}</h3>

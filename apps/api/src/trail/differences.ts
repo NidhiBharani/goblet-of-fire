@@ -102,6 +102,12 @@ export function differences(
         before: text(a?.content['cause']),
         after: text(b.content['cause']),
       },
+      {
+        part: 'settings',
+        name: 'Diagnosis source',
+        before: text(a?.content['source']),
+        after: text(b.content['source']),
+      },
     ];
   if (b.config) {
     if (a?.config) return configChanges(compareConfigs(a.config, b.config).differences);

@@ -408,6 +408,85 @@ test('judge spend, warnings and retry evidence keep reference answers private', 
   expect(evidence.attempts[0]?.output?.finalAnswer).toContain('No answer');
 });
 
+test('an external Oracle rescores blinded replies before the revised results become official', async () => {
+  const { admin, engineer, address, versions, versionId, read, initial, content } = await scored();
+  const original = initial[0]?.scores.filter((s) => s.taskVersionId === versionId) ?? [];
+  expect(original.map((s) => s.ending).sort()).toEqual(['not_scored_judge_fault', 'passed']);
+  const path = address + '/oracle-scores';
+  const reason = { reason: 'Check both saved replies against the total.' };
+  expect((await engineer.call('POST', path, reason)).status).toBe(403);
+  const started = await admin.call('POST', path, reason);
+  expect(started).toMatchObject({ status: 201, body: { number: 2, state: 'waiting' } });
+  const score = path + '/' + z.object({ id: z.guid() }).parse(started.body).id;
+  const until = (expected: string) =>
+    waitFor(score, (value) => {
+      const { state } = z.object({ state: z.string() }).parse(value);
+      return state === expected || state === 'failed';
+    });
+  const waiting = await until('awaiting_marks');
+  expect(waiting).toMatchObject({ state: 'awaiting_marks', pending: 2, official: false });
+  expect((await admin.call('POST', versions + '/2/official')).status).toBe(409);
+  const { assessments } = z
+    .object({
+      assessments: z.array(z.object({ id: z.guid(), position: z.literal(1) })).length(2),
+    })
+    .parse(waiting);
+  const replies: string[] = [];
+  for (const { id } of assessments) {
+    const assessment = score + '/' + id;
+    expect((await engineer.call('GET', assessment)).status).toBe(403);
+    const evidence = (await admin.call('GET', assessment)).body;
+    const { reply } = z.object({ reply: z.string() }).parse(evidence);
+    replies.push(reply);
+    expect(evidence).toEqual({
+      scope: 'step',
+      reply,
+      files: [],
+      pass_mark: 70,
+      trajectory: [{ session: 1, prompt: content.prompt, reply, files: [], removed_files: [] }],
+      criteria: [{ id: 'sum', text: 'Gives 42', weight: 1, required: false }],
+    });
+    const met = reply.includes('42');
+    const mark = { id: 'sum', met, reason: met ? 'Correct total' : 'No total given', quote: reply };
+    const submit = (marks: unknown[]) => admin.call('POST', assessment, { marks });
+    expect((await submit([{ ...mark, quote: 'Invented evidence' }])).status).toBe(400);
+    expect((await submit([mark, mark])).status).toBe(400);
+    expect(await submit([mark])).toMatchObject({
+      status: 201,
+      body: {
+        pending: 2 - replies.length,
+        rubric: {
+          score: met ? 100 : 0,
+          passed: met,
+          marks: [{ ...mark, weight: 1, required: false }],
+        },
+      },
+    });
+    expect((await submit([mark])).status).toBe(404);
+  }
+  expect(replies.sort()).toEqual(['No answer.', 'The total is 42.']);
+  expect(await until('completed')).toMatchObject({
+    state: 'completed',
+    pending: 0,
+    official: false,
+  });
+  const revised = await read();
+  expect(revised[0]).toEqual(initial[0]);
+  expect(revised[1]?.scores).toHaveLength(4);
+  for (const { trialId, ending } of original)
+    expect(revised[1]?.scores.find((s) => s.trialId === trialId)).toMatchObject(
+      ending === 'passed'
+        ? { ending: 'passed', score: 100 }
+        : { ending: 'failed_wrong_result', score: 0 },
+    );
+  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  expect((await read()).map((v) => v.official)).toEqual([false, true]);
+  expect((await admin.call('GET', address + '/results')).body).toMatchObject({
+    scoreVersion: 2,
+    revised: revised[1]?.results,
+  });
+});
+
 test('a revised rubric changes official scoring and leaves published evidence and the original judge pinned', async () => {
   const {
     admin,
@@ -1126,4 +1205,61 @@ test('a file name survives the size limit, but a new check of its contents requi
   expect((await admin.call('POST', versions, change)).status).toBe(201);
   const failed = await waitFor(versions, (v) => scores.parse(v)[2]?.state === 'failed');
   expect(failed).toMatchObject([{}, {}, { official: false, error: why }]);
+});
+
+test('original Oracle grading waits for external marks without reserving the one experiment place', async () => {
+  const { admin, project, content, name, save, validate } = await rubric();
+  const version = await save(content, null);
+  expect(await validate(version)).toMatchObject({ state: 'passed' });
+  await release(version);
+  const address = await makeDraft(admin, project, {
+    main: [name],
+    execution: { concurrentTrials: 1 },
+  });
+  const initial = await readExperiment(admin, address);
+  const saved = await admin.call('PUT', address, {
+    name: initial.name,
+    plan: {
+      ...initial.plan,
+      oracle: true,
+      analysis: { ...initial.plan.analysis, judgeModelEntryId: null },
+    },
+  });
+  expect(saved).toMatchObject({ status: 200, body: { plan: { oracle: true } } });
+  const start = await admin.call('POST', address + '/start', {});
+  expect(start).toMatchObject({ status: 202 });
+  const [original] = z
+    .array(z.object({ id: z.guid(), number: z.literal(1), oracle: z.literal(true) }))
+    .parse((await admin.call('GET', address + '/score-versions')).body);
+  if (!original) throw new Error('Missing original score version');
+  const path = address + '/oracle-scores/' + original.id;
+  const work = z.object({
+    state: z.literal('awaiting_marks'),
+    pending: z.literal(2),
+    assessments: z.object({ id: z.guid() }).array(),
+  });
+  const { assessments } = work.parse(await waitFor(path, (r) => work.safeParse(r).success));
+  for (const a of assessments) {
+    const endpoint = path + '/' + a.id;
+    const { reply } = z
+      .object({ reply: z.string() })
+      .parse((await admin.call('GET', endpoint)).body);
+    expect(
+      (
+        await admin.call('POST', endpoint, {
+          marks: [
+            { id: 'sum', met: reply.includes('42'), reason: 'Check the total', quote: reply },
+          ],
+        })
+      ).status,
+    ).toBe(201);
+  }
+  await waitFor(path, (v) => z.object({ state: z.literal('completed') }).safeParse(v).success);
+  const [score] = z
+    .array(z.object({ scores: z.object({ ending: z.string() }).array() }))
+    .parse((await admin.call('GET', address + '/score-versions')).body);
+  expect(score?.scores.map((s) => s.ending).sort()).toEqual(['failed_wrong_result', 'passed']);
+  expect((await admin.call('GET', address + '/results')).body).toMatchObject({
+    state: 'worked out',
+  });
 });

@@ -965,3 +965,90 @@ test('a copy of an approved task starts a separate review with no carried answer
   );
   expect((await admin.call('GET', source.version)).body).toMatchObject({ state: 'accepted' });
 });
+
+test('Oracle makes a final, attributed decision on validated tasks and assigned reviews', async () => {
+  const reviewer = await platform.reviewer();
+  const quote = { words: 'Give 42', file: null };
+  const accept = {
+    action: 'accept',
+    prompt: 'One clear request.',
+    scoring: 'The exact value is testable.',
+    alignment: 'The check covers the whole request.',
+    requests: [quote],
+    links: [{ ...quote, kind: 'check', id: 'Give 42' }],
+    findings: [],
+  };
+  for (const mode of ['human_only', 'none', 'ai_only', 'ai_and_human']) {
+    const { task, version, versionId } = await create('ORACLE-' + mode, mode);
+    const path = base + '/oracle-reviews/' + versionId;
+    expect((await admin.call('POST', path, accept)).status).toBe(403);
+    expect((await reviewer.call('POST', path, accept)).status).toBe(409);
+    await validate(version);
+    const assigned = mode === 'human_only' ? await send(version, await reviewerFor(task)) : null;
+    const { actions } = z
+      .object({ actions: z.array(z.string()) })
+      .parse((await reviewer.call('GET', path)).body);
+    expect(actions).toContain('accept');
+    expect((await reviewer.call('POST', path, { ...accept, links: [] })).status).toBe(409);
+    const result = await reviewer.call('POST', path, accept);
+    expect(result.body).toMatchObject({ state: 'finished', outcome: 'accepted' });
+    const reviewId = z.object({ reviewId: z.guid() }).parse(result.body).reviewId;
+    const review = base + '/reviews/' + reviewId;
+    if (assigned) expect(review).toBe(assigned);
+    expect((await reviewer.call('GET', review)).body).toMatchObject({
+      ai: { model: 'Oracle', submittedBy: { name: 'Reviewer' } },
+      aiCalls: 0,
+      state: 'finished',
+      mode,
+      outcome: 'accepted',
+      answers: [],
+      undecided: [],
+    });
+    expect((await admin.call('GET', version)).body).toMatchObject({
+      state: 'accepted',
+      inUseVersionId: versionId,
+      review: { reviewId, mode, label: 'accepted by Oracle via Reviewer' },
+    });
+    expect((await reviewer.call('POST', path, accept)).status).toBe(409);
+    expect((await reviewer.call('POST', path, { ...accept, action: 'feedback' })).status).toBe(201);
+    expect((await admin.call('GET', version)).body).toMatchObject({
+      state: 'accepted',
+      review: { reviewId },
+    });
+  }
+});
+
+test('Oracle resolves assigned findings and keeps the previous AI evidence', async () => {
+  await assignModel();
+  const reviewer = await platform.reviewer();
+  const { task, version, versionId } = await scripted('ORACLE-PRIOR', 'problem', 'ai_and_human');
+  const review = await send(version, await reviewerFor(task));
+  const prior = await wait(review, 'open');
+  const findingId = firstFinding(prior);
+  const path = base + '/oracle-reviews/' + versionId;
+  expect((await reviewer.call('GET', path)).body).toMatchObject({
+    activeReview: { state: 'open', assignedToMe: true, findings: [{ id: findingId }] },
+  });
+  const quote = { words: 'Give 42', file: null };
+  const decision = {
+    action: 'accept',
+    prompt: 'No currency required.',
+    scoring: 'Exact value.',
+    alignment: 'The check covers the prompt.',
+    requests: [quote],
+    links: [{ ...quote, kind: 'check', id: 'Give 42' }],
+    findings: [],
+  };
+  expect((await reviewer.call('POST', path, decision)).status).toBe(409);
+  const keep = [{ findingId, reason: 'The question asks for the number only.' }];
+  expect((await reviewer.call('POST', path, { ...decision, keep })).body).toMatchObject({
+    outcome: 'accepted',
+    findings: [{ id: findingId, decision: 'keep', decisionReason: keep[0]?.reason }],
+  });
+  expect((await admin.call('GET', review)).body).toMatchObject({
+    ai: { model: 'Oracle' },
+    priorAi: { model: 'mistral-5-nano' },
+    aiCalls: 1,
+    answers: [],
+  });
+});

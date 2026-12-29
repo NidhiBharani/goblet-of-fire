@@ -80,7 +80,8 @@ const tasks = computed(() =>
       </dd>
       <dt>Judge</dt>
       <dd>
-        <template v-if="run.judge">{{ run.judge.realModel ?? 'Model not reported' }}</template>
+        <span v-if="run.oracle">External Oracle via MCP</span>
+        <template v-else-if="run.judge">{{ run.judge.realModel ?? 'Model not reported' }}</template>
         <span v-else class="muted">No judge recorded</span>
       </dd>
       <dt>Scoring</dt>

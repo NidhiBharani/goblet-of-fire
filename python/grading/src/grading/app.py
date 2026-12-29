@@ -16,8 +16,10 @@ from contracts import (
     GradeResult,
     JudgeAgreementRequest,
     JudgeAgreementResult,
+    JudgeMarksRequest,
     JudgeRequest,
     JudgeResult,
+    RubricResult,
     RunFiguresRequest,
     RunFiguresResult,
     SampleSizeRequest,
@@ -95,6 +97,16 @@ def aggregate(request: AggregateRequest) -> GradeResult:
 @app.post("/judge")
 def mark(request: JudgeRequest) -> JudgeResult:
     return judge.judge(request)
+
+
+@app.post("/judge-marks")
+def verify_marks(request: JudgeMarksRequest) -> RubricResult:
+    try:
+        return judge.verify_marks(request)
+    except judge.InvalidMarksError as error:
+        raise RequestValidationError(
+            [dict(loc=("body", *error.location), msg=str(error), type="value_error")]
+        ) from error
 
 
 @app.post("/judge-agreement")

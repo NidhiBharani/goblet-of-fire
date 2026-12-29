@@ -70,6 +70,7 @@ const row = measures.extend({
   taskVersions: z.array(task),
   taskSet: named.extend({ number: z.number() }).nullable().optional(),
   scoreVersion: z.number(),
+  oracle: z.boolean().optional(),
   judge: z
     .object({ scoreVersionId: id, modelEntryId: id, realModel: z.string().nullable() })
     .nullable(),

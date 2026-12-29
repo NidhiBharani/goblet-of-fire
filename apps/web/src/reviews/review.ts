@@ -96,5 +96,5 @@ export function unlinked(f: Finding, { task, requests }: ReviewDetail): Unlinked
   return request && { request };
 }
 
-export const sources = { ai: 'AI', platform: 'Platform', reviewer: 'Reviewer' };
+export const sources = { ai: 'AI', oracle: 'Oracle', platform: 'Platform', reviewer: 'Reviewer' };
 export const decisions = { keep: 'Kept as is', change: 'Change requested', dismiss: 'Dismissed' };

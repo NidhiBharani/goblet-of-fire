@@ -2,6 +2,7 @@ import { RecordedPages } from '../platform/demo.js';
 import { resultsAffected } from '../email/emails.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import { inUseStates, versionLabel } from '../reviews/labels.js';
+import { currentAdvice, latestAdvice } from '../reviews/oracle-advice.js';
 import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
 import { taskRow, replies, replyCount, grants } from '../trail/sources.js';
@@ -12,20 +13,24 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Inject,
   NotFoundException,
   Param,
   Patch,
   Post,
+  PreconditionFailedException,
   Put,
   Query,
 } from '@nestjs/common';
+import type { IncomingHttpHeaders } from 'node:http';
+import { contentHash } from '../content-hash.js';
 import { readTaskVersions } from './task-versions.js';
 import { z } from 'zod';
 import { CurrentCaller, canViewAnswers, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
-import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
+import { Prisma, type TaskDraft, type TaskVersion } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
@@ -36,6 +41,7 @@ import {
   networkPolicySchema,
   createTaskSchema,
   measureSchema,
+  privateDraftSchema,
   saveSchema,
   taskVersionSchema,
   taskListSchema,
@@ -61,6 +67,22 @@ const taskFilters = z.object({
 });
 const from = z.object({ fromVersionId: z.guid() });
 type Address = { projectId: string; taskId: string };
+type DraftHeaders = Pick<IncomingHttpHeaders, 'if-match' | 'if-none-match'>;
+
+function stale(): never {
+  throw new PreconditionFailedException('The private draft changed. Read it again before writing.');
+}
+
+// Compare the same row and contents in the mutation itself, even if a browser wrote after the read.
+function observed(draft: TaskDraft) {
+  return {
+    id: draft.id,
+    basedOnVersionId: draft.basedOnVersionId,
+    source: draft.source,
+    content: { equals: draft.content ?? {} },
+  };
+}
+
 type VersionAddress = { projectId: string; versionId: string };
 const include = {
   agent: true,
@@ -280,12 +302,15 @@ export class TasksController {
   async read(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
     const v = await this.version(p);
     const t = await this.task({ ...p, taskId: v.taskId });
-    return show(
+    const result = show(
       t,
       t.versions.find((x) => x.id === v.id) ?? missing(),
       caller,
       !!(await this.mine(t.id, caller.id)),
     );
+    if (result.answersHidden || !grants(caller, p.projectId)['rubric.view']) return result;
+    const advice = await latestAdvice(this.db, p.projectId, v.id);
+    return advice ? { ...result, oracleReviewId: advice.id } : result;
   }
   @Get('tasks/:taskId/versions')
   @Needs('task.view', projectInAddress)
@@ -398,11 +423,26 @@ export class TasksController {
   private mine(taskId: string, accountId: string, tx: Prisma.TransactionClient = this.db) {
     return tx.taskDraft.findUnique({ where: { taskId_accountId: { taskId, accountId } } });
   }
+  private async matching(taskId: string, accountId: string, headers: DraftHeaders) {
+    const draft = await this.mine(taskId, accountId);
+    if (headers['if-none-match'] !== undefined) stale();
+    const expected = headers['if-match'];
+    if (expected !== undefined) {
+      if (!draft) stale();
+      const revision = contentHash(privateDraftSchema.parse(draft));
+      if (expected !== revision && expected !== '"' + revision + '"') stale();
+    }
+    return draft ?? missing();
+  }
   @Get('tasks/:taskId/draft')
   @Needs(['task.edit', 'answer.view'], projectInAddress)
   async draft(@Param() p: Address, @CurrentCaller() caller: Caller) {
     await this.task(p);
-    return (await this.mine(p.taskId, caller.id)) ?? missing();
+    const row = (await this.mine(p.taskId, caller.id)) ?? missing();
+    return {
+      ...row,
+      oracleAdvice: grants(caller, p.projectId)['rubric.view'] ? currentAdvice(row) : null,
+    };
   }
   @Post('tasks/:taskId/draft')
   @Needs(['task.edit', 'answer.view'], projectInAddress)
@@ -410,10 +450,11 @@ export class TasksController {
     @Param() p: Address,
     @CurrentCaller() caller: Caller,
     @Body({ schema: from }) input: z.infer<typeof from>,
+    @Headers() headers: DraftHeaders,
   ) {
     const t = await this.task(p);
     const v = t.versions.find((x) => x.id === input.fromVersionId) ?? missing();
-    return this.write(p, caller.id, draftSchema.parse(readContent(v)), v);
+    return this.write(p, caller.id, draftSchema.parse(readContent(v)), headers, v);
   }
   @Put('tasks/:taskId/draft')
   @Needs('task.edit', projectInAddress)
@@ -421,28 +462,61 @@ export class TasksController {
     @Param() p: Address,
     @CurrentCaller() caller: Caller,
     @Body({ schema: draftSchema }) content: z.infer<typeof draftSchema>,
+    @Headers() headers: DraftHeaders,
   ) {
     await this.task(p);
-    return this.write(p, caller.id, content);
+    return this.write(p, caller.id, content, headers);
   }
   private async write(
     { taskId }: Address,
     accountId: string,
     content: z.infer<typeof draftSchema>,
+    headers: DraftHeaders,
     v?: TaskVersion,
   ) {
     const base = { basedOnVersionId: v?.id ?? null, source: 'written' };
+    const create = { taskId, accountId, content, ...base };
+    const update = { content, ...(v ? base : {}) };
+    if (headers['if-none-match'] !== undefined) {
+      if (headers['if-none-match'] !== '*' || headers['if-match'] !== undefined) stale();
+      const [created] = await this.db.taskDraft.createManyAndReturn({
+        data: create,
+        omit: { oracleAdvice: true },
+        skipDuplicates: true,
+      });
+      return created ?? stale();
+    }
+    if (headers['if-match'] !== undefined) {
+      const draft = await this.matching(taskId, accountId, headers);
+      const [updated] = await this.db.taskDraft.updateManyAndReturn({
+        where: { taskId, accountId, ...observed(draft) },
+        omit: { oracleAdvice: true },
+        data: update,
+      });
+      return updated ?? stale();
+    }
     return this.db.taskDraft.upsert({
       where: { taskId_accountId: { taskId, accountId } },
-      create: { taskId, accountId, content, ...base },
-      update: { content, ...(v ? base : {}) },
+      omit: { oracleAdvice: true },
+      create,
+      update,
     });
   }
   @Delete('tasks/:taskId/draft')
   @Needs('task.edit', projectInAddress)
-  async discard(@Param() p: Address, @CurrentCaller() caller: Caller) {
+  async discard(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Headers() headers: DraftHeaders,
+  ) {
     await this.task(p);
-    return this.db.taskDraft.deleteMany({ where: { taskId: p.taskId, accountId: caller.id } });
+    const guarded = headers['if-match'] !== undefined || headers['if-none-match'] !== undefined;
+    const draft = guarded ? await this.matching(p.taskId, caller.id, headers) : null;
+    const result = await this.db.taskDraft.deleteMany({
+      where: { taskId: p.taskId, accountId: caller.id, ...(draft && observed(draft)) },
+    });
+    if (guarded && !result.count) stale();
+    return result;
   }
   @Post('tasks/:taskId/versions')
   @Needs('task.edit', projectInAddress)
@@ -450,9 +524,19 @@ export class TasksController {
     @Param() p: Address,
     @CurrentCaller() caller: Caller,
     @Body({ schema: saveSchema }) input: z.infer<typeof saveSchema>,
+    @Headers() headers: DraftHeaders,
   ) {
-    const draft = await this.draft(p, caller);
-    return saveTaskDraft(this.db, this.settings.gradingUrl, p, caller, input, draft);
+    await this.task(p);
+    const draft = await this.matching(p.taskId, caller.id, headers);
+    return saveTaskDraft(
+      this.db,
+      this.settings.gradingUrl,
+      p,
+      caller,
+      input,
+      draft,
+      headers['if-match'] !== undefined,
+    );
   }
   @Get('task-versions/:versionId/validation')
   @Needs('task.view', projectInAddress)
@@ -487,7 +571,8 @@ export class TasksController {
     return this.db.taskValidation.upsert({
       where: { versionId },
       create: { versionId },
-      update: { state: 'waiting', checks: [] },
+      update: { state: 'waiting', checks: [], oracle: Prisma.DbNull },
+      omit: { oracle: true },
     });
   }
   @Post('task-versions/:versionId/ready')
@@ -537,7 +622,8 @@ export async function saveTaskDraft(
   p: Address,
   caller: Caller,
   input: z.infer<typeof saveSchema>,
-  draft: import('../generated/prisma/client.js').TaskDraft,
+  draft: TaskDraft,
+  guarded = false,
 ) {
   const problems: Problem[] = [];
   const { measures } = await db.task.findUniqueOrThrow({
@@ -561,13 +647,12 @@ export async function saveTaskDraft(
       });
     const { count } = await tx.taskDraft.deleteMany({
       where: {
-        id: draft.id,
-        basedOnVersionId: draft.basedOnVersionId,
+        ...observed(draft),
         taskId: t.id,
         accountId: caller.id,
-        content: { equals: draft.content ?? {} },
       },
     });
+    if (!count && guarded) stale();
     if (!count) throw new ConflictException('The draft changed.');
     const v = await tx.taskVersion.create({
       data: {

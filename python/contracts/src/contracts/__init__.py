@@ -1437,6 +1437,20 @@ class Criterion(Contract):
     failExample: str
 
 
+class SubmittedMark(Contract):
+    """
+    The Judge supplies only its decision and evidence for one Criterion.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str, Field(min_length=1)]
+    met: bool
+    reason: Annotated[str, Field(min_length=1)]
+    quote: Annotated[str, Field(min_length=1)]
+
+
 class JudgeMark(Contract):
     model_config = ConfigDict(
         extra="forbid",
@@ -1492,6 +1506,23 @@ class JudgeRequest(Contract):
     model: Annotated[str, Field(min_length=1)]
     gateway: Annotated[str, Field(min_length=1)]
     token: Annotated[str, Field(min_length=1)]
+
+
+class JudgeMarksRequest(Contract):
+    """
+    Verify submitted marks against the scoped evidence and apply the saved Rubric. Supply an empty marks array only when there is no text to quote.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    scope: Literal["step", "task"]
+    trajectory: list[JudgeTurn]
+    criteria: Annotated[list[Criterion], Field(min_length=1)]
+    pass_mark: Annotated[float, Field(gt=0.0, le=100.0)]
+    reply: str
+    files: list[StartingFile]
+    marks: list[SubmittedMark]
 
 
 class JudgeResult(Contract):

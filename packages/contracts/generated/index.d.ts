@@ -23,6 +23,8 @@ export type Contract =
   | HarnessManifest
   | JudgeRequest
   | JudgeResult
+  | JudgeMarksRequest
+  | RubricResult
   | JudgeAgreementRequest
   | JudgeAgreementResult;
 /**
@@ -1820,6 +1822,30 @@ export interface JudgeResult {
   rubric_result: RubricResult | null;
   attempts: number;
 }
+/**
+ * Verify submitted marks against the scoped evidence and apply the saved Rubric. Supply an empty marks array only when there is no text to quote.
+ */
+export interface JudgeMarksRequest {
+  scope: "step" | "task";
+  trajectory: JudgeTurn[];
+  /**
+   * @minItems 1
+   */
+  criteria: Criterion[];
+  pass_mark: number;
+  reply: string;
+  files: StartingFile[];
+  marks: SubmittedMark[];
+}
+/**
+ * The Judge supplies only its decision and evidence for one Criterion.
+ */
+export interface SubmittedMark {
+  id: string;
+  met: boolean;
+  reason: string;
+  quote: string;
+}
 export interface JudgeAgreementRequest {
   /**
    * @minItems 1
@@ -2172,6 +2198,9 @@ export declare function parseScorePart(value: unknown): ScorePart;
 export declare function isCriterion(value: unknown): value is Criterion;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseCriterion(value: unknown): Criterion;
+export declare function isSubmittedMark(value: unknown): value is SubmittedMark;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSubmittedMark(value: unknown): SubmittedMark;
 export declare function isJudgeMark(value: unknown): value is JudgeMark;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseJudgeMark(value: unknown): JudgeMark;
@@ -2184,6 +2213,9 @@ export declare function parseJudgeTurn(value: unknown): JudgeTurn;
 export declare function isJudgeRequest(value: unknown): value is JudgeRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseJudgeRequest(value: unknown): JudgeRequest;
+export declare function isJudgeMarksRequest(value: unknown): value is JudgeMarksRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeMarksRequest(value: unknown): JudgeMarksRequest;
 export declare function isJudgeResult(value: unknown): value is JudgeResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseJudgeResult(value: unknown): JudgeResult;

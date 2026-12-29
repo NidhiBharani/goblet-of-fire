@@ -2,6 +2,8 @@
 
 Compare configs on the same tasks. A config pairs one saved model config version with one saved harness config version in the same project. Lock a baseline and comparisons before running an experiment, then inspect the verdict, interval and per-task differences. Open a trial to see the trace and the evidence for each mark. A person can investigate failures, record a diagnosis and publish a report.
 
+Use [Goblet through MCP](docs/reference/mcp.md) for task and rubric editing, review, grading and run analysis. [Oracle review and rubric grading](docs/design/oracle-and-rubrics.md) shows how different replies can pass the same rubric.
+
 Read the [design document](docs/design/design-document.md), [known limits](docs/known-limits.md), [cost estimate](docs/cost-estimate.md) and [assumptions](docs/assumptions.md). The examples use scripted replies. No real model or proxy link was verified for these guides.
 
 ## Set up

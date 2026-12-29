@@ -270,6 +270,7 @@ const visibleAssessment = {
 };
 /** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
 export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
+  oracleReviewId: z.guid().optional(),
   authorId: z.string(),
   createdAt: z.string(),
   source: z.string(),

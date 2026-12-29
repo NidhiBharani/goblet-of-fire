@@ -306,6 +306,42 @@ export const trialSchema = z.object({
 });
 export type TrialAnswer = z.infer<typeof trialSchema>;
 
+const failureSummary = z.object({
+  trialId: z.guid(),
+  taskName: z.string(),
+  configName: z.string(),
+  state: trialStateSchema,
+  result: trialResultSchema,
+  diagnosis: diagnosisSchema.nullable(),
+});
+
+export const oracleFailuresSchema = z.object({
+  total: z.int().nonnegative(),
+  limit: z.int().positive(),
+  offset: z.int().nonnegative(),
+  failures: z.array(failureSummary),
+});
+
+/** Only the evidence needed to diagnose. The full trial requires experiment.view. */
+export const oracleFailureSchema = failureSummary.extend({
+  diagnoses: trialSchema.shape.diagnoses,
+  category: trialSchema.shape.category,
+  grading: trialSchema.shape.grading.pick({
+    score: true,
+    passMark: true,
+    reason: true,
+    checks: true,
+    criteria: true,
+  }),
+  attempts: z.array(
+    attemptSchema
+      .pick({ number: true, ending: true, reason: true, trace: true, cutOffAfter: true })
+      .extend({
+        finalAnswer: z.string().nullable(),
+      }),
+  ),
+});
+
 /** What `GET /api/projects/:projectId/trials/:trialId/progress` sends each time any of it changes. */
 export interface Progress {
   state: TrialState;

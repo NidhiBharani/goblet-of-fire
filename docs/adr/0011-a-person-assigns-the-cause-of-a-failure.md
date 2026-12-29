@@ -2,6 +2,8 @@
 
 Date: 2026-12-26
 
+[ADR-0020](0020-one-oracle-for-review-and-grading.md) supersedes the human-only diagnosis rule. The scoring effects below still apply.
+
 ## Context
 
 A trial can fail for reasons the platform cannot tell apart: the model, the harness, the config, the task (a bad check or rubric) or the platform itself. A check that could not run is the clearest case.

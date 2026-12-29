@@ -212,7 +212,7 @@ export class ReviewsController {
   withdraw(@Param() p: Address, @CurrentCaller() caller: Caller) {
     return this.change(p, caller, async (r, record, tx) => {
       author(r, caller);
-      if (['finished', 'withdrawn'].includes(r.state)) throw new ConflictException();
+      if (['finished', 'withdrawn', 'advisory'].includes(r.state)) throw new ConflictException();
       r.state = 'withdrawn';
       await publishState(tx, r, record, 'draft');
       if (r.reviewerId)
@@ -370,7 +370,8 @@ export class ReviewsController {
   ) {
     return this.change(p, caller, async (r, record, tx) => {
       if (caller.id !== r.authorId) throw new ForbiddenException();
-      if (r.mode !== 'ai_only' || r.outcome !== 'changes_requested') throw new ConflictException();
+      if (r.mode !== 'ai_only' || r.outcome !== 'changes_requested' || record.ai?.submittedBy)
+        throw new ConflictException();
       const f = record.findings.find((f) => f.id === p.findingId);
       if (!f || f.decision) throw new ConflictException();
       f.decision = 'dismiss';
@@ -422,6 +423,7 @@ export class ReviewsController {
       await persist(tx, r, record);
       return tx.taskDraft.upsert({
         where,
+        omit: { oracleAdvice: true },
         create: { ...key, content, source: 'written', basedOnVersionId: r.versionId },
         update: { content },
       });

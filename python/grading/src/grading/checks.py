@@ -27,6 +27,7 @@ from contracts import (
     UnitTests,
     Weighted,
 )
+from grading.scoring import assessment_score, earned_weight, weighted_score
 
 type FileContentCheck = FileContentEquals | FileContentContains
 type FinalAnswerCheck = FinalAnswerEquals | FinalAnswerContains | FinalAnswerMatches
@@ -97,14 +98,9 @@ def grade(request: GradeRequest) -> GradeResult:
     rule = request.scoring
     mark = rule.passMark if isinstance(rule, Weighted) else 100
     rubric = request.rubric_result
-    if rubric:
-        weight = rule.rubricWeight if isinstance(rule, Weighted) else 1
-        parts.append(
-            ScorePart(
-                name="Rubric", weight=weight, required=False, earned=weight * rubric.score / 100
-            )
-        )
-    score = 100 * sum(p.earned for p in parts) / sum(p.weight for p in parts)
+    score, rubric_part = assessment_score(parts, rubric, rule)
+    if rubric_part:
+        parts.append(rubric_part)
     passed = all(r.outcome == "passed" for r in results)
     if rubric:
         passed = passed and rubric.passed
@@ -113,7 +109,7 @@ def grade(request: GradeRequest) -> GradeResult:
     if isinstance(rule, Weighted):
         mark = rule.passMark
         passed = (
-            score >= mark
+            score >= Fraction(str(mark))
             and (rubric is None or rubric.required_met)
             and all(p.earned or not p.required for p in parts)
             and all(r.outcome != "could_not_run" for r in results)
@@ -123,7 +119,7 @@ def grade(request: GradeRequest) -> GradeResult:
         rubric_result=rubric,
         checks=results,
         parts=parts,
-        score=score,
+        score=float(score),
         pass_mark=mark,
         scoring=rule,
         test_runs=request.test_runs,
@@ -269,26 +265,29 @@ def _found(pattern: regex.Pattern[str], text: str) -> bool:
     return pattern.search(text, timeout=PATTERN_SECONDS, concurrent=True) is not None
 
 
+def _stored_score(grade: GradeResult) -> Fraction:
+    """The optional rubric follows all the check parts. Its marks determine its exact credit."""
+    checks = grade.parts[: len(grade.checks)]
+    if grade.assessments or not (checks or grade.rubric_result):
+        return Fraction(str(grade.score))
+    score, _ = assessment_score(checks, grade.rubric_result, grade.scoring)
+    return score
+
+
 def aggregate(request: AggregateRequest) -> GradeResult:
     """Keep assessment arithmetic beside the one result the Trial contributes."""
     rows = request.assessments
+    scores = [_stored_score(row.grade) if row.grade else Fraction() for row in rows]
     parts = [
         ScorePart(
             name=f"Step {row.step}" if row.step else "Task",
             weight=row.weight,
             required=row.required,
-            earned=row.weight * row.grade.score / 100 if row.grade else 0,
+            earned=earned_weight(row.weight, percentage),
         )
-        for row in rows
+        for row, percentage in zip(rows, scores, strict=True)
     ]
-    # Compare the author's decimal weights exactly, even at a 100% pass mark.
-    weights = [Fraction(str(row.weight)) for row in rows]
-    weighted = sum(
-        weight * Fraction(str(row.grade.score))
-        for row, weight in zip(rows, weights, strict=True)
-        if row.grade
-    )
-    score = weighted / sum(weights)
+    score = weighted_score((p.weight, s) for p, s in zip(parts, scores, strict=True))
     grades = [row.grade for row in rows if row.grade]
     stop = next(
         (

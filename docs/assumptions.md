@@ -78,7 +78,7 @@ In [the owner's order](prd/decisions-after-lock.md), all dated 26 December 2026.
 | 4 | Holds | Pi, Hermes and OpenCode are real harnesses. Tests script the model only. |
 | 5 | Holds | Isolated networks support No internet, Limited and Internet. Experiments restrict the last option as described below. |
 | 6 | Holds | FIRST_ADMIN_LINK_HOURS defaults to 24. Setup renews an expired unused link on restart. |
-| 7 | Holds | A check that cannot run gives Failed: awaiting diagnosis. Default analysis counts the failure. Exclusion counts it as missing. A person assigns cause. |
+| 7 | Holds | A check that cannot run gives Failed: awaiting diagnosis. Default analysis counts the failure. Exclusion counts it as missing. The [Oracle or a person](adr/0020-one-oracle-for-review-and-grading.md) can assign the cause. A person can override it. |
 | 8 | Holds | A cross-check previews spend and stays outside the verdict. Model, harness or config diagnoses preserve failure. Task or platform diagnoses exclude the result. Rescoring uses stored output. |
 | 9 | Holds | A pattern that cannot compile is refused on save. |
 | 10 | Holds | [Suggestions](../apps/web/src/trials/TrialSuggestions.vue) draw on past diagnoses. A person accepts or rejects them. |

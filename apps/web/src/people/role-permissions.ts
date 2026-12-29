@@ -35,6 +35,7 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
       'experiment.view': 'See experiments, verdicts, trials, reports and spend',
       'score.regrade': 'Rescore saved replies',
       'trial.label': 'Correct a failure category',
+      'trial.diagnose': 'Inspect failed trials and assign or correct a diagnosis',
     },
   },
   {

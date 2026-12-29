@@ -139,6 +139,12 @@ const limits = computed(() => {
       >
       <RouterLink :to="base + '/tasks/' + task.taskId + '/versions'">Versions</RouterLink></PageTabs
     >
+    <AppNote v-if="task.oracleReviewId">
+      <RouterLink class="link" :to="base + '/reviews/' + task.oracleReviewId">
+        Open the latest Oracle feedback
+      </RouterLink>
+      for version {{ task.number }}.
+    </AppNote>
     <div class="columns">
       <div class="column">
         <AppCard title="Task steps">

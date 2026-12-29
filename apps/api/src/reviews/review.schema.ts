@@ -19,7 +19,7 @@ export const decision = z.discriminatedUnion('decision', [
 const finding = z.object({
   id: z.guid(),
   check: checkSchema,
-  source: z.enum(['ai', 'platform', 'reviewer']),
+  source: z.enum(['ai', 'oracle', 'platform', 'reviewer']),
   reason: text,
   suggestion: suggestion.nullable(),
   decision: z.enum(['keep', 'change', 'dismiss']).nullable(),
@@ -57,6 +57,18 @@ const answer = z
     fromVersion: z.int().optional(),
   })
   .and(decision);
+const aiReview = z.object({
+  model: text,
+  submittedBy: z.object({ id: z.guid(), name: text }).optional(),
+  realModel: z.string().nullable(),
+  judgeCalibrated: z.boolean(),
+  at: z.string(),
+  durationMs: z.number().nullable(),
+  costUsd: z.number().nullable(),
+  answers: z.object({ prompt: text, scoring: text, alignment: text }).nullable(),
+  /** Why the review failed, for the author to know whether trying again can help. */
+  failure: text.nullable().default(null),
+});
 export const recordSchema = z.object({
   reassignedAt: z.string().optional(),
   answers: z.array(answer).default([]),
@@ -70,20 +82,8 @@ export const recordSchema = z.object({
   messages: z
     .array(z.object({ authorId: z.guid(), name: text, message: text, at: z.string() }))
     .default([]),
-  ai: z
-    .object({
-      model: text,
-      realModel: z.string().nullable(),
-      judgeCalibrated: z.boolean(),
-      at: z.string(),
-      durationMs: z.number(),
-      costUsd: z.number().nullable(),
-      answers: z.object({ prompt: text, scoring: text, alignment: text }).nullable(),
-      /** Why the review failed, for the author to know whether trying again can help. */
-      failure: text.nullable().default(null),
-    })
-    .nullable()
-    .default(null),
+  priorAi: aiReview.optional(),
+  ai: aiReview.nullable().default(null),
 });
 export type ReviewRecord = z.infer<typeof recordSchema>;
 export type Reviewer = { id: string; name: string };

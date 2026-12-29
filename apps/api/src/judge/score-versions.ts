@@ -129,6 +129,8 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
     (Array.from(selected.values()).some((t) => rubrics(readContent(t)).length)
       ? plan.analysis.judgeModelEntryId
       : null);
+  // This path is the explicit API Judge rescore, even when the first version used MCP.
+  delete plan.oracle;
   const { judge, required, limitations } = await planJudge(db, plan);
   if (required) requireJudge(judge);
   const counts = new Map(Array.from(selected, ([id, v]) => [id, rubrics(readContent(v)).length]));

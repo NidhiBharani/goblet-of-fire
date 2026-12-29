@@ -14,7 +14,9 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import { inWords } from '../ui/words';
 import CrossCheckDialog from './CrossCheckDialog.vue';
-const props = defineProps<{ trial: TrialAnswer; projectId: string; snapshot: boolean }>();
+type DiagnosisTrial = Pick<TrialAnswer, 'id' | 'result' | 'diagnoses'> &
+  Partial<Pick<TrialAnswer, 'crossChecks' | 'task' | 'scoredTaskVersionId' | 'run'>>;
+const props = defineProps<{ trial: DiagnosisTrial; projectId: string; snapshot: boolean }>();
 const emit = defineEmits<{ saved: [] }>();
 const route = useRoute(),
   session = useSession();
@@ -24,14 +26,22 @@ const open = ref(false),
   note = ref('');
 const { busy, run, failure } = useAction();
 const failed = computed(() => props.trial.result?.startsWith('failed_'));
+const fullTrial = computed(
+  () => !!props.trial.crossChecks && holds(session.value, 'experiment.view', props.projectId),
+);
 const mayCrossCheck = computed(
-  () => !props.snapshot && failed.value && holds(session.value, 'experiment.run', props.projectId),
+  () =>
+    fullTrial.value &&
+    !props.snapshot &&
+    failed.value &&
+    holds(session.value, 'experiment.run', props.projectId),
 );
 const mayDiagnose = computed(
   () =>
     !props.snapshot &&
-    holds(session.value, 'trial.label', props.projectId) &&
-    (failed.value || props.trial.result?.startsWith('not_scored_')),
+    holds(session.value, 'trial.diagnose', props.projectId) &&
+    (failed.value ||
+      (props.trial.diagnoses.length && props.trial.result?.startsWith('not_scored_'))),
 );
 /** What the chosen cause does to the pass rate, as rules.md has it. */
 const effect = computed(() => {
@@ -47,7 +57,7 @@ const crossCheck = (id: string) => ({
 });
 const selected = ref('');
 watch(
-  () => props.trial.crossChecks.find((c) => c.id === route.query.check)?.id,
+  () => props.trial.crossChecks?.find((c) => c.id === route.query.check)?.id,
   (id) => (selected.value = id ?? ''),
   { immediate: true },
 );
@@ -82,15 +92,16 @@ function save() {
     <ol v-else class="rows">
       <li v-for="d in trial.diagnoses" :key="d.id">
         <div class="split">
-          <b>{{ inWords(d.cause) }}</b> <span class="muted">{{ showMoment(d.at) }}</span>
+          <b>{{ inWords(d.cause) }}</b>
+          <span class="muted">{{ inWords(d.source) }} · {{ showMoment(d.at) }}</span>
         </div>
         <p>{{ d.note }}</p>
-        <RouterLink v-if="d.crossCheckId" class="link" :to="crossCheck(d.crossCheckId)"
+        <RouterLink v-if="fullTrial && d.crossCheckId" class="link" :to="crossCheck(d.crossCheckId)"
           >Supporting cross-check</RouterLink
         >
       </li>
     </ol>
-    <AppNote v-if="trial.result === 'not_scored_task_fault'">
+    <AppNote v-if="trial.task && trial.result === 'not_scored_task_fault'">
       Fix the scoring and rescore saved replies for the whole experiment. A change to the question
       requires a new run.
       <template #actions>
@@ -114,7 +125,7 @@ function save() {
         >
       </template>
     </AppNote>
-    <div v-if="trial.crossChecks.length">
+    <div v-if="trial.crossChecks?.length">
       <h3>Cross-checks</h3>
       <ul class="rows">
         <li v-for="c in trial.crossChecks" :key="c.id">
@@ -132,7 +143,7 @@ function save() {
           </option>
         </select>
       </FormField>
-      <FormField v-if="trial.crossChecks.length" v-slot="{ field }" label="Supporting cross-check">
+      <FormField v-if="trial.crossChecks?.length" v-slot="{ field }" label="Supporting cross-check">
         <select v-bind="field" v-model="selected">
           <option value="">None</option>
           <option v-for="c in trial.crossChecks" :key="c.id" :value="c.id">

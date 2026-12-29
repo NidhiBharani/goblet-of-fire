@@ -1,3 +1,4 @@
+import { oracleRubric } from '../judge/oracle-marks.js';
 import { Inspection } from './inspection.js';
 import { Database } from '../database/database.js';
 import { planSchema } from '../experiments/plan.js';
@@ -230,8 +231,8 @@ export class TrialGrader {
       executed.push(evidence);
       const result =
         cache[String(position)] ?? (await this.assess(content, executed, position, context));
-      if (result.judgeModelEntryId) {
-        base.realModel = result.realModel;
+      if (result.judgeModelEntryId || scoring?.oracle) {
+        base.realModel = result.realModel ?? base.realModel;
         base.judgeModelEntryId = result.judgeModelEntryId;
       }
       if (!result.grade)
@@ -247,8 +248,8 @@ export class TrialGrader {
     }
     if (content.checks.length || content.criteria.length) {
       const result = await this.assess(content, executed, null, context);
-      if (result.judgeModelEntryId) {
-        base.realModel = result.realModel;
+      if (result.judgeModelEntryId || scoring?.oracle) {
+        base.realModel = result.realModel ?? base.realModel;
         base.judgeModelEntryId = result.judgeModelEntryId;
       }
       if (!result.grade)
@@ -313,6 +314,15 @@ export class TrialGrader {
         rubric =
           previous?.assessments?.find((a) => a.step === position)?.grade?.rubric_result ?? null;
         if (!rubric) throw new NewMarksRequired();
+      } else if (scoring?.oracle) {
+        const evidence = judgeEvidence(content, steps, position);
+        if (!evidence) throw new RerunRequired();
+        rubric = await oracleRubric(this.db, scoring.id, trialId, position, {
+          ...evidence,
+          criteria: assessment.criteria,
+          pass_mark: passMark ?? assessment.passMark,
+        });
+        result.realModel = scoring.realModel;
       } else {
         const choice = await judgeChoice(this.db, scoring?.judgeModelEntryId);
         result.judgeModelEntryId = choice?.modelEntryId ?? null;
