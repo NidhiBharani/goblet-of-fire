@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Dashboard } from '@goblet/api/dashboard';
 import { computed } from 'vue';
-import { showDuration } from '../trials/trace-figures';
 import { showPercent, showPoints } from '../experiments/verdict-words';
 import DataTable from '../ui/DataTable.vue';
 
@@ -21,7 +20,11 @@ const metrics: { key: Metric; title: string; detail: string; format: (value: num
       key: 'medianTime',
       title: 'Latency',
       detail: 'Median model and tool time',
-      format: showDuration,
+      // Model and tool times are whole milliseconds. Even trial counts can give a half-ms median.
+      format: (ms) =>
+        ms < 1000
+          ? ms.toLocaleString('en', { maximumFractionDigits: 1 }) + ' ms'
+          : (ms / 1000).toLocaleString('en', { maximumFractionDigits: 4 }) + ' s',
     },
     {
       key: 'reliability',
