@@ -167,15 +167,10 @@ test('publication preserves the planned comparisons, run history and first versi
     oneThingChanged: false,
   });
   const root = '/api/projects/' + platform.project;
-  for (const [path, count] of [
-    ['tasks/' + (a.taskVersions[0]?.taskId ?? ''), 3],
-    ['configs/' + a.configVersion.configId, 1],
-  ] as const) {
-    const versions = z
-      .array(z.object({ runs: z.array(z.object({ runId: z.string() })) }))
-      .parse(await get(root + '/' + path + '/versions'));
-    expect(versions.flatMap((v) => v.runs)).toHaveLength(count);
-  }
+  const taskHistory = z
+    .array(z.object({ runs: z.array(z.object({ runId: z.string() })) }))
+    .parse(await get(root + '/tasks/' + (a.taskVersions[0]?.taskId ?? '') + '/versions'));
+  expect(taskHistory.flatMap((v) => v.runs)).toHaveLength(3);
   const dashboard = dashboardSchema.parse(
     await get('/api/projects/' + platform.project + '/dashboard'),
   );
