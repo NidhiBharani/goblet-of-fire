@@ -139,14 +139,8 @@ export async function dashboard(
   // Shared tasks belong to one experiment here. Unrelated task sets must not erase a run's figures.
   for (const e of experiments) {
     hypotheses.set(e.id, planSchema.parse(e.plan).hypothesis);
-    const { runs } = await listRuns(
-      db,
-      url,
-      checks,
-      projectId,
-      q,
-      e.runs.map((r) => r.id),
-    );
+    const ids = e.runs.map((r) => r.id);
+    const { runs } = await listRuns(db, url, checks, projectId, q, ids, true);
     history.push(...runs);
   }
   history.sort((a, b) => a.number - b.number);

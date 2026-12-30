@@ -95,6 +95,10 @@ export interface RunFiguresRequest {
   clean_tasks?: boolean[];
   tasks: RunTask[];
   /**
+   * Whether to work out the figures of each task as well. They take longer than those of the run.
+   */
+  by_task?: boolean;
+  /**
    * The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
    */
   level: number;

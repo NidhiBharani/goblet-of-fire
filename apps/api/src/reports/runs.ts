@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   parseRunFiguresResult,
@@ -25,6 +26,27 @@ export type RunRow = RunHistory['runs'][number];
 /** Working out the figures of a run with many trials takes longer than other calls. */
 const FIGURES_LIMIT_MS = 5 * 60_000;
 const logger = new Logger('RunFigures');
+
+/**
+ * The answers of the grading service, the last one used at the end. The same request always has the
+ * same answer, and it holds every result, so a diagnosis or another official score version makes
+ * another request. Pages that ask at the same time wait for one answer.
+ */
+const answers = new Map<string, Promise<RunFiguresResult>>();
+const MOST_ANSWERS = 500;
+
+function figuresOf(url: string, request: RunFiguresRequest): Promise<RunFiguresResult> {
+  const key = createHash('sha256').update(JSON.stringify(request)).digest('base64');
+  const answer = answers.get(key) ?? workOutFigures(url, request);
+  answers.delete(key);
+  answers.set(key, answer);
+  answer.catch(() => answers.delete(key));
+  for (const oldest of answers.keys()) {
+    if (answers.size <= MOST_ANSWERS) break;
+    answers.delete(oldest);
+  }
+  return answer;
+}
 
 /** The figures of one run. An outage of the grading service is not an error of the request. */
 async function workOutFigures(url: string, request: RunFiguresRequest): Promise<RunFiguresResult> {
@@ -61,6 +83,8 @@ export async function listRuns(
   projectId: string,
   q: Filters,
   ids?: string[],
+  /** Without the figures of each task and the usage beside the figures, which take longest. */
+  totalsOnly = false,
 ) {
   const recorded = await readRuns(db, projectId, q, ids);
   // Only the overview partitions its task intersection. An explicit pair always
@@ -72,9 +96,11 @@ export async function listRuns(
     projectId,
     recorded.runs.flatMap(({ plan }) => plan.taskSetVersionId ?? []),
   );
+  // A run gets figures only once its experiment has ended.
+  const ended = recorded.runs.filter((one) => one.ended && !totalsOnly);
   const usage = await runUsage(
     db,
-    recorded.runs.map(({ run }) => run.id),
+    ended.map(({ run }) => run.id),
   );
   const runs = [];
   for (const one of recorded.runs) {
@@ -83,7 +109,7 @@ export async function listRuns(
       .map((t) => t.taskId);
     runs.push({
       ...describeRun(one),
-      ...(await runFigures(url, recorded, one, taskIds, usage, q)),
+      ...(await runFigures(url, recorded, one, taskIds, usage, q, totalsOnly)),
       taskSet: sets.get(one.plan.taskSetVersionId ?? '') ?? null,
     });
   }
@@ -146,6 +172,7 @@ async function runFigures(
   taskIds: string[],
   usage: Awaited<ReturnType<typeof runUsage>>,
   q: Filters,
+  totalsOnly: boolean,
 ) {
   const included = taskIds.map((taskId) => ({
     taskId,
@@ -159,7 +186,8 @@ async function runFigures(
   }
   const result =
     ended && (included.length || clean.size)
-      ? await workOutFigures(url, {
+      ? await figuresOf(url, {
+          by_task: !totalsOnly,
           clean_tasks: [...clean.values()],
           level: plan.analysis.confidenceLevel / 100,
           seed: run.experiment.seed ?? 0,

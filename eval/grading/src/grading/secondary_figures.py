@@ -3,7 +3,7 @@
 They are the secondary figures of docs/prd/rules.md, Verdict method.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -23,11 +23,11 @@ BATCH = 1_000
 def work_out(
     tasks: Sequence[Sequence[ComparedTrial]],
     level: float,
-    resamples: int,
-    random: np.random.Generator,
+    resamples: Callable[[tuple[int, ...]], Iterable[NDArray[np.int64]]],
 ) -> SecondaryFigures:
     """The figures over the scored trials of each task. A trial counts the same whichever task it is
-    of. Only the interval looks at the tasks: it resamples them, then the trials within each."""
+    of. Only the interval looks at the tasks: `resamples` draws them, by how many trials each has,
+    then the trials within each, as `draw` does."""
     tasks = [trials for trials in tasks if trials]
     trials = [trial for of_task in tasks for trial in of_task]
     if not trials:
@@ -39,14 +39,18 @@ def work_out(
             median_duration_ms=none,
             tokens_per_trial=none,
         )
-    sizes = np.array([len(of_task) for of_task in tasks])
-    observed = _figures(trials, np.ones((1, len(trials)), dtype=np.int64))[:, 0]
-    resampled = np.concatenate(
-        [_figures(trials, drawn) for drawn in _resamples(sizes, resamples, random)], axis=1
+    observed = _figures(trials, np.ones((1, len(trials)), dtype=np.int64))
+    # Every resample of a single trial is that trial.
+    resampled = (
+        observed
+        if len(trials) == 1
+        else np.concatenate(
+            [_figures(trials, drawn) for drawn in resamples(tuple(map(len, tasks)))], axis=1
+        )
     )
 
     def known(figure: int) -> KnownFigure:
-        value = float(observed[figure])
+        value = float(observed[figure, 0])
         interval = _interval(value, resampled[figure], level)
         return KnownFigure(state="known", value=value, interval=interval)
 
@@ -65,20 +69,25 @@ def work_out(
     )
 
 
-def _resamples(
-    sizes: NDArray[np.int64], resamples: int, random: np.random.Generator
+def draw(
+    trials_of_tasks: tuple[int, ...], resamples: int, random: np.random.Generator
 ) -> Iterator[NDArray[np.int64]]:
     """In batches, how often each resample draws each trial: a row for each resample, a column for
     each trial. A task drawn brings as many trials as it has."""
+    sizes = np.array(trials_of_tasks)
     trials = int(sizes.sum())
+    most = int(sizes.max())
+    same_size = most == sizes.min()
     first = np.cumsum(sizes) - sizes
     for start in range(0, resamples, BATCH):
         rows = min(BATCH, resamples - start)
         tasks = random.integers(len(sizes), size=(rows, len(sizes)))[..., np.newaxis]
-        drawn = random.integers(sizes[tasks], size=(rows, len(sizes), int(sizes.max())))
+        # One limit for all gives the same numbers as a limit for each, and much faster.
+        limit = most if same_size else sizes[tasks]
+        drawn = random.integers(limit, size=(rows, len(sizes), most))
         place = np.arange(rows)[:, np.newaxis, np.newaxis] * trials + first[tasks] + drawn
-        needed = np.arange(sizes.max()) < sizes[tasks]
-        yield np.bincount(place[needed], minlength=rows * trials).reshape(rows, trials)
+        needed = place.ravel() if same_size else place[np.arange(most) < sizes[tasks]]
+        yield np.bincount(needed, minlength=rows * trials).reshape(rows, trials)
 
 
 def _figures(trials: Sequence[ComparedTrial], times: NDArray[np.int64]) -> NDArray[np.float64]:

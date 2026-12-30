@@ -5,8 +5,9 @@ repeated trials say more about a task and are never further tasks (ADR-0005).
 """
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 from math import sqrt
 from statistics import NormalDist, fmean
 from typing import Literal, NamedTuple
@@ -377,17 +378,25 @@ def _own_figures(
     )
 
 
+type _Draws = Callable[[tuple[int, ...]], Iterable[NDArray[np.int64]]]
+
+
+def _draws(seed: int) -> _Draws:
+    """The resamples of the secondary figures. Only the number of trials of each task counts."""
+    return lambda sizes: secondary_figures.draw(sizes, RESAMPLES, _random(seed).for_figures)
+
+
 def _figures(
-    tasks: Sequence[Sequence[ComparedTrial]], request: ComparisonRequest | RunFiguresRequest
+    tasks: Sequence[Sequence[ComparedTrial]],
+    request: ComparisonRequest | RunFiguresRequest,
+    draws: _Draws | None = None,
 ) -> SecondaryFigures:
     """What the trials that count on these tasks cost and took."""
     missing = {"not_scored"}
     if request.awaiting_diagnosis == "leave_out":
         missing.add("awaiting_diagnosis")
     scored = [[trial for trial in trials if trial.result not in missing] for trials in tasks]
-    return secondary_figures.work_out(
-        scored, request.level, RESAMPLES, _random(request.seed).for_figures
-    )
+    return secondary_figures.work_out(scored, request.level, draws or _draws(request.seed))
 
 
 def _change(
@@ -734,16 +743,21 @@ def _reliability(clean_tasks: list[bool], level: float) -> RunReliability | None
 
 
 def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
-    def measures(name: str, tasks: list[RunTask]) -> RunMeasures:
+    # Tasks with as many trials have the same resamples, as each starts from the same seed.
+    @cache
+    def draws(sizes: tuple[int, ...]) -> list[NDArray[np.int64]]:
+        return list(_draws(request.seed)(sizes))
+
+    def measures(name: str, tasks: list[RunTask], draws: _Draws | None = None) -> RunMeasures:
         trials = [task.trials for task in tasks]
         return RunMeasures(
             id=name,
             pass_rate=_mean_pass_rate(trials, request),
-            figures=_figures(trials, request),
+            figures=_figures(trials, request, draws),
         )
 
     return RunFiguresResult(
         reliability=_reliability(request.clean_tasks, request.level),
         overall=measures("overall", request.tasks),
-        by_task=[measures(t.task, [t]) for t in request.tasks],
+        by_task=[measures(t.task, [t], draws) for t in request.tasks] if request.by_task else [],
     )

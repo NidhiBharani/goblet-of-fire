@@ -1637,6 +1637,10 @@ class RunFiguresRequest(Contract):
     One flag per task in the run, including those excluded from scoring. True when every trial reached a grade on its first attempt.
     """
     tasks: list[RunTask]
+    by_task: bool = True
+    """
+    Whether to work out the figures of each task as well. They take longer than those of the run.
+    """
     level: Annotated[float, Field(gt=0.0, lt=1.0)]
     """
     The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.

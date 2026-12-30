@@ -2,6 +2,7 @@ import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { channelPair } from './channel-pair.js';
 import { scriptHarness } from './platform.js';
 import { containsRow } from './contains-row.js';
+import { runHistorySchema } from '../src/reports/runs.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { expect, test } from 'vitest';
@@ -46,6 +47,65 @@ test('without the grading service an experiment still completes, and gets its ve
     verdict: 'no_verdict',
     stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],
   });
+});
+
+test('figures shown before need no grading service until a diagnosis or an official score changes them', async () => {
+  const { admin, engineer, project } = platform;
+  const address = await start({ main: ['Recall 01, second model only'], other: ['Slow check'] });
+  await waitForResults(address);
+  const root = '/api/projects/' + project;
+  const ofExperiment = async <T extends { experiment: { id: string } }>(
+    path: string,
+    schema: z.ZodType<{ runs: T[] }>,
+  ) => {
+    const { runs } = schema.parse(await admin.read('GET', root + path));
+    return runs.filter((r) => address.endsWith(r.experiment.id));
+  };
+  const dashboard = () => ofExperiment('/dashboard', dashboardSchema);
+  const history = () => ofExperiment('/runs?scope=experiment', runHistorySchema);
+  const shown = await dashboard();
+  const runs = await history();
+  expect(shown.map((r) => r.passRate?.value)).toEqual([0, 0.5]);
+  expect(shown.map((r) => r.scoredTrials)).toEqual([2, 2]);
+
+  await platform.compose('stop', 'grading');
+  try {
+    expect(await dashboard()).toEqual(shown);
+    expect(await history()).toEqual(runs);
+  } finally {
+    await platform.compose('up', '--no-deps', '--wait', 'grading');
+  }
+
+  const [pending] = experimentTrialsSchema.parse(
+    await admin.read('GET', address + '/trials?awaiting-diagnosis=only&main=false'),
+  );
+  if (!pending) throw new Error('No trial awaits a diagnosis');
+  const diagnosis = { cause: 'platform', note: 'The check ran out of time' };
+  await engineer.ok(201, 'POST', root + '/trials/' + pending.id + '/diagnoses', diagnosis);
+  await waitFor('the revised results', async () => {
+    const results = await readResults(address);
+    return (results.state === 'worked out' && results.revised) || undefined;
+  });
+  const diagnosed = await history();
+  // The task has no score in one run any more, so neither run counts it.
+  expect(diagnosed.map((r) => r.scoredTrials)).toEqual([1, 1]);
+  expect(diagnosed.map((r) => r.passRate?.value)).toEqual([1, 0]);
+
+  const [main] = runs[0]?.taskVersions.filter((t) => t.main) ?? [];
+  const versions = address + '/score-versions';
+  await admin.ok(201, 'POST', versions, {
+    reason: 'Leave the recall task out',
+    excluded: [{ taskId: main?.taskId, reason: 'Its question is unclear' }],
+  });
+  await waitFor('the new score version', async () => {
+    const states = z.array(z.object({ state: z.string() }));
+    return states.parse(await admin.read('GET', versions))[1]?.state === 'completed' || undefined;
+  });
+  expect(await history()).toEqual(diagnosed);
+  await admin.ok(201, 'POST', versions + '/2/official');
+  expect((await history()).map((r) => r.passRate?.value ?? null)).not.toEqual([1, 0]);
+  // The dashboard keeps the scores each experiment was decided on.
+  expect(await dashboard()).toEqual(shown);
 });
 
 test('what a trial cost and took comes from its last attempt, without its wait on a rate limit', async () => {
