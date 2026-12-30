@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { snapshotSchema } from '../src/reports/report.schema.js';
+import { versionContent } from '../src/tasks/task.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { platform, readResults, start, waitFor, waitForResults } from './result-fixture.js';
 import { saveVersion, accept } from './task-authoring.js';
@@ -122,17 +123,21 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
       : undefined;
   });
   const task = root + '/tasks/' + first.taskId;
-  const draft = z.object({ content: z.record(z.string(), z.json()) }).parse(
+  const draft = z.object({ content: versionContent }).parse(
     await admin.read('POST', root + '/drafts', {
       kind: 'task',
       fromVersionId: first.taskVersionId,
     }),
   );
+  // The wrong check is on the task's only step, so the correction replaces it there.
   const content = {
     ...draft.content,
-    reasoning: 'Allow near totals',
-    answer: { finalAnswer: '41' },
-    checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
+    steps: draft.content.steps.map((step) => ({
+      ...step,
+      reasoning: 'Allow near totals',
+      answer: { finalAnswer: '41' },
+      checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
+    })),
   };
   const { versionId, version } = await saveVersion(admin, task, content, first.taskVersionId);
   const versions = address + '/score-versions';
