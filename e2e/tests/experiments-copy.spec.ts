@@ -15,9 +15,11 @@ function publishNextVersion(task: string): void {
       WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1
     ), next AS (
       INSERT INTO "TaskVersion" ("id", "taskId", "authorId", "number", "note", "question",
-        "sessions", "startingFiles", "checks", "networkPolicy", "allowedDomains", "contentHash")
+        "sessions", "stepData", "partHashes", "startingFiles", "checks", "networkPolicy",
+        "allowedDomains", "contentHash")
       SELECT gen_random_uuid(), "taskId", "authorId", "number" + 1, 'Needs an address', "question",
-        "sessions", "startingFiles", "checks", 'limited', ARRAY['prices.example'],
+        "sessions", "stepData", "partHashes", "startingFiles", "checks", 'limited',
+        ARRAY['prices.example'],
         "contentHash" || '-next'
       FROM last RETURNING "id"
     ), state AS (
