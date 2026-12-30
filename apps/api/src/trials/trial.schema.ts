@@ -5,7 +5,6 @@ import {
   isOutputFile,
   type OutputFile,
 } from '@goblet/contracts';
-import { taskStepSchema, versionContent } from '../tasks/task.schema.js';
 import { diagnosisSchema, labelSchema, categorySchema, leftOutSchema } from './failures.schema.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
@@ -15,15 +14,15 @@ import {
   configSettingsSchema,
   configSummarySchema,
 } from '../configs/config.schema.js';
-import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
+import {
+  taskStepSchema,
+  versionContent,
+  checkTypeSchema,
+  networkPolicySchema,
+} from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
-export const newTrialSchema = configPairSchema.extend({ taskVersionId: z.guid() }).or(
-  z.strictObject({
-    configVersionId: z.guid(),
-    taskVersionId: z.guid(),
-  }),
-);
+export const newTrialSchema = configPairSchema.extend({ taskVersionId: z.guid() });
 export type NewTrial = z.infer<typeof newTrialSchema>;
 
 /** What `POST /api/projects/:projectId/trials` answers, once the trial is queued. */
@@ -76,7 +75,7 @@ export const trialTermsSchema = z.object({
    * are among them. Left out for a trial in no experiment, which reaches every domain of its task.
    */
   addresses: z.array(z.string()).optional(),
-  /** Copied from the locked config version. Older and standalone trials use the version directly. */
+  /** Copied from the locked config version. Standalone trials use the version directly. */
   stepBudget: configSettingsSchema.shape.stepBudget.optional(),
   tokenBudget: configSettingsSchema.shape.tokenBudget.optional(),
 });
@@ -140,8 +139,7 @@ const stepEvidence = z.object({
 const attemptSchema = z.object({
   /** From 1. */
   number: z.number(),
-  /** Null for one from before it was kept. */
-  startedAt: z.string().nullable(),
+  startedAt: z.string(),
   state: z.enum(attemptStates),
   /** The trial result it ended with, once it has. Only the last attempt decides the trial's. */
   ending: trialResultSchema.nullable(),
@@ -235,7 +233,6 @@ export const trialSchema = z.object({
    * cancelled trial never has one.
    */
   result: trialResultSchema.nullable(),
-  effectiveResult: trialResultSchema.nullable(),
   category: categorySchema.nullable(),
   suggestion: labelSchema.nullable(),
   labels: z.array(labelSchema),
@@ -247,50 +244,35 @@ export const trialSchema = z.object({
   leftOut: leftOutSchema,
   memoryUnavailable: z.string().nullable(),
   settings: configSettingsSchema,
-  harnessSettings: harnessSettingsSchema.optional(),
+  harnessSettings: harnessSettingsSchema,
   grading: z.object({
     ...assessmentSchema.shape,
-    assessments: z
-      .array(assessmentSchema.extend({ step: z.int().positive().nullable() }))
-      .optional(),
+    assessments: z.array(assessmentSchema.extend({ step: z.int().positive().nullable() })),
     rule: versionContent.shape.scoring,
     score: z.number().nullable(),
     passMark: z.number().nullable(),
     fault: z.string().nullable(),
-    /** Why the trial ended so in this scoring. Absent in a page recorded before it was kept. */
-    reason: z.string().nullable().optional(),
-    attempts: z.array(
-      z.object({
-        number: z.number(),
-        ending: trialResultSchema.nullable(),
-        reason: z.string().nullable(),
-      }),
-    ),
+    /** Why the trial ended so in this scoring. */
+    reason: z.string().nullable(),
   }),
-  /** Null for a trial made before they were kept. */
-  terms: trialTermsSchema.nullable(),
+  terms: trialTermsSchema,
   /** What its container could reach, or null until its first attempt. */
   networkPolicy: networkPolicySchema.nullable(),
   /** The domains it could reach under Limited. Empty under any other policy. */
   allowedDomains: z.array(z.string()),
   config: versionSchema.extend({
-    modelConfigVersionId: z.guid().optional(),
-    harnessConfigVersionId: z.guid().optional(),
-    modelConfigId: z.guid().optional(),
-    harnessConfigId: z.guid().optional(),
-    modelConfigName: z.string().optional(),
-    harnessConfigName: z.string().optional(),
-    modelConfigNumber: z.number().optional(),
-    harnessConfigNumber: z.number().optional(),
+    modelConfigVersionId: z.guid(),
+    harnessConfigVersionId: z.guid(),
+    modelConfigId: z.guid(),
+    harnessConfigId: z.guid(),
+    modelConfigName: z.string(),
+    harnessConfigName: z.string(),
+    modelConfigNumber: z.number(),
+    harnessConfigNumber: z.number(),
   }),
-  profileVersionId: z.string().nullable(),
-  /** Absent on older demo pages. Null means the trial ran without a profile. */
-  profile: versionSchema.nullable().optional(),
-  harness: configSummarySchema.shape.harness.optional(),
+  harness: configSummarySchema.shape.harness,
   task: versionSchema.extend({
-    steps: z
-      .array(taskStepSchema.pick({ prompt: true, session: true, resetWorkspace: true }))
-      .optional(),
+    steps: z.array(taskStepSchema.pick({ prompt: true, session: true, resetWorkspace: true })),
   }),
   /** Of the model calls of every attempt. Those of all but the last attempt are the trial's retries. */
   totals: callTotalsSchema,

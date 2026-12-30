@@ -1,13 +1,10 @@
 import { startGradingService } from './services.js';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, expect } from 'vitest';
 import readExcel from 'read-excel-file/node';
 import writeExcel, { type Row } from 'write-excel-file/node';
 import { z } from 'zod';
-import { newPassword, sampleProject, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Visitor, startApi } from './platform.js';
 import {
   importPreviewSchema,
   privateDraftSchema,
@@ -16,7 +13,6 @@ import {
 
 const manifest = `key: SUM-01
 name: Add three amounts
-agent: Retired helper
 tags: { focus: Arithmetic, measures: control }
 review_mode: none
 network: { policy: no_internet }
@@ -78,34 +74,15 @@ function zip(extra?: { name: string; text: string; link?: boolean }) {
   form.append('zip', new Blob([new Uint8Array(data)]), 'tasks.zip');
   return form;
 }
-test('folder, archive and private server imports use one atomic import and keep prior versions', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'goblet-import-'));
-  const root = join(directory, 'private');
-  const platform = await Platform.start({ TASKS_FOLDER: root });
-  const { app, origin } = await platform.startApi();
+test('folder and archive imports use one atomic import and keep prior versions', async () => {
+  const api = await startApi({}, { samples: true });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
-    const project =
-      z
-        .object({ projects: z.array(z.object({ id: z.string() })) })
-        .parse((await admin.call('GET', '/api/session')).body).projects[0]?.id ?? '';
+    const { admin, projectId: project } = api;
     const base = '/api/projects/' + project;
     const path = base + '/task-imports';
     const other = await admin.call('POST', base + '/task-sets', { name: 'Arithmetic' });
     const { id: taskSetId } = z.object({ id: z.guid() }).parse(other.body);
     const target = path + '?taskSetId=' + taskSetId;
-    const serverFolder = path + '/shipped?taskSetId=' + taskSetId;
-    expect(await admin.call('POST', serverFolder)).toMatchObject({
-      status: 422,
-      body: { problems: [{ message: 'Cannot read the configured task import folder.' }] },
-    });
-    mkdirSync(root);
-    expect(await admin.call('POST', serverFolder)).toMatchObject({
-      status: 201,
-      body: { items: [] },
-    });
-    const agents = await admin.call('GET', base + '/agents');
     const preview = await admin.upload(target, folder());
     expect(preview.body).toMatchObject({
       taskSetId,
@@ -141,13 +118,11 @@ test('folder, archive and private server imports use one atomic import and keep 
       .array()
       .parse((await admin.upload(target + confirm, folder())).body)[0];
     expect((await admin.upload(target + confirm, folder())).status).toBe(409);
-    const list = async () => taskListSchema.parse((await admin.call('GET', base + '/tasks')).body);
+    const list = async () => taskListSchema.parse(await admin.read('GET', base + '/tasks'));
     expect((await list()).find((t) => t.taskId === draft?.taskId)).toMatchObject({
       taskSetId,
       key: 'SUM-01',
-      agent: null,
     });
-    expect(await admin.call('GET', base + '/agents')).toEqual(agents);
     const versions = base + '/tasks/' + (draft?.taskId ?? '') + '/versions';
     const saved = await admin.call('POST', versions, {
       note: 'First version',
@@ -161,17 +136,14 @@ test('folder, archive and private server imports use one atomic import and keep 
     expect(await admin.upload(target + '&confirm=' + archive.token, zip())).toMatchObject({
       body: [{ taskId: draft?.taskId, basedOnVersionId: versionId }],
     });
-    mkdirSync(join(root, 'SUM-01/solution'), { recursive: true });
-    for (const [name, text] of Object.entries(files))
-      writeFileSync(join(root, 'SUM-01', name), text);
     const before = await list();
-    await platform.setUp({ samples: true });
+    await api.platform.setUp({ samples: true });
     expect(await list()).toEqual(before);
-    const repeat = importPreviewSchema.parse((await admin.call('POST', serverFolder)).body);
+    const repeat = importPreviewSchema.parse((await admin.upload(target, folder())).body);
     expect(repeat.items).toMatchObject([
       { action: 'update', taskId: draft?.taskId, hasDraft: true },
     ]);
-    expect(await admin.call('POST', serverFolder + '&confirm=' + repeat.token)).toMatchObject({
+    expect(await admin.upload(target + '&confirm=' + repeat.token, folder())).toMatchObject({
       body: [{ source: 'imported', basedOnVersionId: versionId }],
     });
     expect((await admin.call('GET', versions)).body).toHaveLength(1);
@@ -195,11 +167,7 @@ test('folder, archive and private server imports use one atomic import and keep 
     expect((await admin.call('GET', privateDraft)).body).toMatchObject({
       content: { reasoning: 'Keep this edit' },
     });
-    const archived = await admin.call(
-      'POST',
-      base + '/items/task/' + (draft?.taskId ?? '') + '/archive',
-    );
-    expect(archived.status).toBe(201);
+    await admin.ok(201, 'POST', base + '/items/task/' + (draft?.taskId ?? '') + '/archive');
     const conflict = folder();
     for (const [name, text] of Object.entries(files))
       conflict.append('files', new Blob([text.replace('SUM-01', 'NEW')]), 'NEW/' + name);
@@ -219,23 +187,16 @@ test('folder, archive and private server imports use one atomic import and keep 
     expect((await admin.call('GET', privateDraft)).body).toMatchObject({
       content: { reasoning: 'Keep this edit' },
     });
-    symlinkSync(root, join(root, 'link'));
-    expect((await admin.call('POST', serverFolder)).status).toBe(422);
   } finally {
-    await app.close();
-    await platform.stop();
-    rmSync(directory, { recursive: true, force: true });
+    await api.stop();
   }
 });
 
-test('one folder ignores legacy agent names and reports invalid limits, network, duplicates and patterns together', async () => {
+test('one folder reports invalid limits, network, duplicates and patterns together', async () => {
   const grading = await startGradingService();
-  const platform = await Platform.start({ GRADING_URL: grading.url });
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({ GRADING_URL: grading.url });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp(), newPassword());
-    const project = await sampleProject(admin);
+    const { admin, projectId: project } = api;
     const path = '/api/projects/' + project + '/task-imports?taskSetId=' + project;
     const malformed = new FormData();
     const invalid =
@@ -274,28 +235,21 @@ criteria:
       'limits.minutes',
     ]);
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
     await grading.stop();
   }
 }, 120000);
 
 test('Excel exports the current author’s draft, never another author’s private work', async () => {
-  const password = newPassword();
-  const platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password });
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword() });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp(), newPassword());
-    const project = await sampleProject(admin);
+    const { admin, projectId: project } = api;
     const base = '/api/projects/' + project;
     const set = await admin.call('POST', base + '/task-sets', { name: 'Workbooks' });
     const { id: taskSetId } = z.object({ id: z.guid() }).parse(set.body);
-    const url = origin + base + '/task-imports/workbook?taskSetId=' + taskSetId;
-    const author = new Visitor(origin);
-    await author.signIn('author@test.example', password);
-    const reviewer = new Visitor(origin);
-    await reviewer.signIn('reviewer@test.example', password);
+    const url = api.origin + base + '/task-imports/workbook?taskSetId=' + taskSetId;
+    const author = await api.signIn('author');
+    const reviewer = await api.signIn('reviewer');
     const download = (visitor: Visitor) => fetch(url, { headers: { cookie: visitor.cookie } });
     expect((await download(reviewer)).status).toBe(403);
     const target = base + '/task-imports?taskSetId=' + taskSetId;
@@ -308,10 +262,7 @@ test('Excel exports the current author’s draft, never another author’s priva
     const mine = await download(author);
     expect(mine.status).toBe(200);
     expect((await readExcel(await mine.arrayBuffer()))[0]?.data).toHaveLength(1);
-    expect(
-      (await admin.call('POST', task + '/versions', { note: 'Initial', basedOnVersionId: null }))
-        .status,
-    ).toBe(201);
+    await admin.ok(201, 'POST', task + '/versions', { note: 'Initial', basedOnVersionId: null });
     const body = {
       ...draft.content,
       steps: [
@@ -368,7 +319,7 @@ test('Excel exports the current author’s draft, never another author’s priva
         ],
       },
     };
-    expect((await admin.call('PUT', task + '/draft', body)).status).toBe(200);
+    await admin.ok(200, 'PUT', task + '/draft', body);
     const shared = await readExcel(await (await download(author)).arrayBuffer());
     expect(shared[1]?.data[1]).toContain(files['prompt.md']);
     expect(shared[1]?.data).toHaveLength(2);
@@ -426,7 +377,7 @@ test('Excel exports the current author’s draft, never another author’s priva
     expect((await admin.call('GET', base + '/task-sets/' + taskSetId + '/versions')).body).toEqual(
       [],
     );
-    expect((await author.call('GET', task + '/draft')).status).toBe(404);
+    await author.ok(404, 'GET', task + '/draft');
     const original: Row = first;
     original[prompt] = { formula: '1+2', value: 3 };
     expect(await admin.upload(target, await uploadBook())).toMatchObject({ status: 422 });
@@ -442,7 +393,6 @@ test('Excel exports the current author’s draft, never another author’s priva
       body: { problems: [{ file: 'Steps row 2', field: 'session' }] },
     });
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });

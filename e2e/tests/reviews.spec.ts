@@ -1,21 +1,9 @@
-import { expect, test, type Page, type APIResponse } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
+import { answer, named, withId, withState, withVersionId } from '../answers.js';
+import { assignJudge } from '../project-setup.js';
 import { signIn } from '../sign-in.js';
 
-function field(value: unknown, key: string): string {
-  if (value && typeof value === 'object') {
-    for (const [name, item] of Object.entries(value))
-      if (name === key && typeof item === 'string') return item;
-  }
-  throw new Error('Missing ' + key);
-}
-async function body(response: APIResponse): Promise<unknown> {
-  expect(response.ok()).toBe(true);
-  return response.json();
-}
-function named(rows: unknown, name: string): unknown {
-  if (!Array.isArray(rows)) throw new Error('Expected a list');
-  return rows.find((r: unknown) => field(r, 'name') === name);
-}
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function setup(admin: Page) {
   await signIn(admin, 'admin');
@@ -26,19 +14,9 @@ async function setup(admin: Page) {
   const base = (await tasks.getAttribute('href'))?.replace(/\/tasks$/, '') ?? '';
   const api = '/api' + base;
   const request = admin.request;
-  const modelEntryId = field(
-    named(await body(await request.get('/api/judges')), 'mistral-5-nano'),
-    'modelEntryId',
-  );
-  for (const job of ['ai_reviewer', 'judge']) {
-    await body(
-      await request.put('/api/model-assignments/' + job, {
-        data: job === 'judge' ? { modelEntryId, reason: 'Review examples' } : { modelEntryId },
-      }),
-    );
-  }
+  for (const job of ['ai_reviewer', 'judge'] as const) await assignJudge(admin, job);
   async function create(key: string, reviewMode: string) {
-    const row = await body(
+    const { taskId } = await answer(
       await request.post(api + '/tasks', {
         data: {
           key,
@@ -48,8 +26,9 @@ async function setup(admin: Page) {
           reviewMode,
         },
       }),
+      z.object({ taskId: z.string() }),
     );
-    return api + '/tasks/' + field(row, 'taskId');
+    return api + '/tasks/' + taskId;
   }
   async function send(
     task: string,
@@ -93,24 +72,25 @@ async function setup(admin: Page) {
             },
           ],
         };
-    await body(await request.put(task + '/draft', { data }));
-    const versionId = field(
-      await body(
-        await request.post(task + '/versions', {
-          data: { basedOnVersionId, note: 'Check wording' },
-        }),
-      ),
-      'versionId',
+    await answer(await request.put(task + '/draft', { data }), z.unknown());
+    const { versionId } = await answer(
+      await request.post(task + '/versions', {
+        data: { basedOnVersionId, note: 'Check wording' },
+      }),
+      withVersionId,
     );
     const version = api + '/task-versions/' + versionId;
-    await body(await request.post(version + '/validation'));
+    await answer(await request.post(version + '/validation'), z.unknown());
     await expect
-      .poll(async () => field(await body(await request.get(version + '/validation')), 'state'), {
-        timeout: 90000,
-      })
+      .poll(
+        async () => (await answer(await request.get(version + '/validation'), withState)).state,
+        {
+          timeout: 90000,
+        },
+      )
       .toBe('passed');
     if (rubric) {
-      await body(
+      await answer(
         await request.post(task + '/test-replies', {
           data: {
             replies: ['42', '42 or 41', 'Total 42', '42.0', '41'].map((reply) => ({
@@ -119,29 +99,34 @@ async function setup(admin: Page) {
             })),
           },
         }),
+        z.unknown(),
       );
       const tests = version + '/rubric-tests';
-      const estimateId = field(
-        await body(await request.post(tests + '/estimate', { data: {} })),
-        'estimateId',
+      const { estimateId } = await answer(
+        await request.post(tests + '/estimate', { data: {} }),
+        z.object({ estimateId: z.string() }),
       );
-      await body(await request.post(tests, { data: { estimateId } }));
+      await answer(await request.post(tests, { data: { estimateId } }), z.unknown());
       await expect
         .poll(
           async () => {
-            const rows = await body(await request.get(tests));
-            return Array.isArray(rows) && field(rows[0], 'state');
+            const [latest] = await answer(await request.get(tests), z.array(withState));
+            return latest?.state;
           },
           { timeout: 90000 },
         )
         .toBe('completed');
     }
-    const eligible = await body(await request.get(task + '/reviewers'));
-    if (!eligible || typeof eligible !== 'object' || !('reviewers' in eligible))
-      throw new Error('Missing reviewers');
-    const reviewerId = field(named(eligible.reviewers, 'Reviewer'), 'id');
-    const review = await body(await request.post(version + '/reviews', { data: { reviewerId } }));
-    return { url: base + '/reviews/' + field(review, 'id'), versionId };
+    const { reviewers } = await answer(
+      await request.get(task + '/reviewers'),
+      z.object({ reviewers: z.array(withId.extend({ name: z.string() })) }),
+    );
+    const reviewerId = named(reviewers, 'Reviewer').id;
+    const review = await answer(
+      await request.post(version + '/reviews', { data: { reviewerId } }),
+      withId,
+    );
+    return { url: base + '/reviews/' + review.id, versionId };
   }
   return { send, create, base };
 }

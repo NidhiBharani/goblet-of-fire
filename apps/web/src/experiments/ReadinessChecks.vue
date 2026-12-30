@@ -16,7 +16,7 @@ const states = {
 
 <template>
   <AppCard title="Readiness checks">
-    <ul>
+    <ul class="stack">
       <li v-for="{ state, text } in items" :key="text">
         <StateLine v-bind="states[state]">{{ text }}</StateLine>
       </li>
@@ -27,10 +27,6 @@ const states = {
 
 <style scoped>
 ul {
-  display: grid;
   gap: 7px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 </style>

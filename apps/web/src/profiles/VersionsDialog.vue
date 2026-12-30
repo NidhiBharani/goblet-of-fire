@@ -6,7 +6,6 @@
 import { computed, ref } from 'vue';
 import CodeBlock from '../ui/CodeBlock.vue';
 import FormField from '../ui/FormField.vue';
-import LockedOption from '../ui/LockedOption.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PartDifferences from './PartDifferences.vue';
 import type { Part } from './version-drafts';
@@ -19,9 +18,6 @@ const props = defineProps<{
   /** The one the page holds now. */
   current: string | undefined;
   parts: (version: Version) => Part[];
-  editable: boolean;
-  /** Why no version can be taken back yet. */
-  locked?: string | undefined;
 }>();
 const emit = defineEmits<{ close: []; choose: [version: Version] }>();
 const find = (id: string) => props.versions.find((v) => v.versionId === id);
@@ -30,7 +26,7 @@ const open = computed(() => find(openId.value));
 const besideId = ref('');
 const beside = computed(() => find(besideId.value));
 const action = computed(() => {
-  if (!props.editable || !open.value || openId.value === props.current) return undefined;
+  if (!open.value || openId.value === props.current) return undefined;
   const isNewest = openId.value === props.versions[0]?.versionId;
   return `${isNewest ? 'Use' : 'Restore'} version ${String(open.value.number)}`;
 });
@@ -76,14 +72,14 @@ const action = computed(() => {
       </div>
     </template>
     <template #actions="{ close }">
-      <template v-if="action && open">
-        <LockedOption v-if="locked" :reason="locked"
-          ><button type="button" class="button" disabled>{{ action }}</button></LockedOption
-        >
-        <button v-else type="button" class="button primary" @click="emit('choose', open)">
-          {{ action }}
-        </button>
-      </template>
+      <button
+        v-if="action && open"
+        type="button"
+        class="button primary"
+        @click="emit('choose', open)"
+      >
+        {{ action }}
+      </button>
       <button type="button" class="button" @click="close">Close</button>
     </template>
   </ModalDialog>

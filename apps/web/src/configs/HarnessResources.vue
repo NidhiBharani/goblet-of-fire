@@ -213,7 +213,6 @@ function select(version: Resource) {
       :versions="skills.filter((s) => s.id === inspect?.id)"
       :current="inspect.versionId"
       :parts="(s: SkillAnswer) => skillParts(s)"
-      editable
       @choose="select"
       @close="inspect = undefined"
     />
@@ -223,7 +222,6 @@ function select(version: Resource) {
       :versions="seeds.filter((s) => s.id === inspect?.id)"
       :current="inspect.versionId"
       :parts="(s: SeedMemoryAnswer) => [{ name: 'Seed memory', text: s.text }]"
-      editable
       @choose="select"
       @close="inspect = undefined"
     />

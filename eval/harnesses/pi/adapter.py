@@ -4,7 +4,7 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -12,21 +12,19 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.alias_generators import to_camel
 
-from contracts import MessageEvent, Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
+from contracts import Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
 from runner.adapter import (
     BudgetReached,
-    Capability,
     Failed,
     Finished,
     HarnessAdapter,
     Report,
     SessionEvent,
-    SettingName,
     Usage,
 )
 from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
-from runner.trial import as_time, now
+from runner.trial import as_time, message_event, now
 from runner.workspace import install_skills
 
 _PROVIDER = "gateway"
@@ -43,9 +41,6 @@ _PURPOSES: dict[str, Literal["files", "terminal"]] = {
 _REFUSAL = "Provider finish_reason: content_filter"
 _BAD_REQUEST = re.compile(r"4(?!08|29)\d\d\b")
 """A status that blames the request, and not one that asks to try again."""
-
-_BY_GATEWAY = Capability(True, "gateway", "Set on every model call, the same for every harness.")
-_NO_MEMORY = "Pi has no memory of its own that lasts from one session to the next."
 
 
 class _Pi(BaseModel):
@@ -134,17 +129,6 @@ class Adapter(HarnessAdapter):
         self._last_result: ToolResult | None = None
         """The result that ended a round of tool calls, until Pi says when that was."""
         self._usage = Usage(steps=0, input_tokens=0, output_tokens=0)
-
-    def capabilities(self) -> Mapping[SettingName, Capability]:
-        return {
-            "memory_mode": Capability(False, None, _NO_MEMORY),
-            "skills": Capability(True, "adapter", "Explicit skill paths and discovery switch."),
-            "tools": Capability(True, "adapter", "Pi offers file and terminal tools only."),
-            "step_budget": _BY_GATEWAY,
-            "temperature": _BY_GATEWAY,
-            "thinking_effort": _BY_GATEWAY,
-            "max_output_tokens": _BY_GATEWAY,
-        }
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace
@@ -288,7 +272,7 @@ class Adapter(HarnessAdapter):
         if message.role == "system":
             parts = [text, *message.sections.values()]
             prompt = "\n\n".join(part for part in parts if part)
-            yield _message("system", prompt)
+            yield message_event("system", prompt)
             for block in re.findall(r"<skill>(.*?)</skill>", prompt, re.S):
                 name = re.search(r"<name>(.*?)</name>", block)
                 path = re.search(r"<location>(.*?)</location>", block)
@@ -301,7 +285,7 @@ class Adapter(HarnessAdapter):
                 type="skill_offered", time=now(), skills=list(self._locations.values())
             )
         elif message.role == "user":
-            yield _message("user", text)
+            yield message_event("user", text)
         elif message.role == "assistant":
             blocks = [] if isinstance(message.content, str) else message.content
             reasoning = "".join(block.thinking for block in blocks)
@@ -309,7 +293,7 @@ class Adapter(HarnessAdapter):
             says_nothing = message.stop_reason in ("toolUse", "error", "aborted")
             if text or reasoning or not says_nothing:
                 self._answer = text
-                yield _message("assistant", text, reasoning or None)
+                yield message_event("assistant", text, reasoning or None)
 
     def _count(self, message: _Message) -> None:
         self._error = message.error_message if message.stop_reason == "error" else ""
@@ -344,12 +328,6 @@ def _literal(key: str) -> str:
     """Pi reads $NAME in a key as a variable, and a leading ! as a command."""
     escaped = key.replace("$", "$$")
     return f"${escaped}" if escaped.startswith("!") else escaped
-
-
-def _message(
-    sender: Literal["system", "user", "assistant"], text: str, reasoning: str | None = None
-) -> MessageEvent:
-    return MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=reasoning)
 
 
 def _text(content: str | list[_Block]) -> str:

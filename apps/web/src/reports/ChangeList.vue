@@ -9,7 +9,6 @@ import { sayChanges, type differences } from './trail';
 /** What changed between two versions: the name of each part, its old value and the new one. */
 const props = defineProps<{
   changes: z.infer<typeof differences>;
-  projectId: string;
   /** These are the values of a first version, which has nothing to differ from. */
   first?: boolean;
   compact?: boolean;

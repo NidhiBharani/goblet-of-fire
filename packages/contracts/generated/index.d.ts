@@ -86,7 +86,7 @@ export type Scoring1 = AllMustPass | Weighted;
  * A rule that stopped a verdict, and what would fix it.
  */
 export type StoppingRule =
-  TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned | SharedMemory;
+  TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | NotPlanned | SharedMemory;
 
 export interface RunFiguresRequest {
   /**
@@ -94,6 +94,10 @@ export interface RunFiguresRequest {
    */
   clean_tasks?: boolean[];
   tasks: RunTask[];
+  /**
+   * Whether to work out the figures of each task as well. They take longer than those of the run.
+   */
+  by_task?: boolean;
   /**
    * The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
    */
@@ -109,7 +113,6 @@ export interface RunFiguresRequest {
 }
 export interface RunTask {
   task: string;
-  agent: string;
   trials: ComparedTrial[];
 }
 /**
@@ -136,7 +139,6 @@ export interface ComparedTrial {
 export interface RunFiguresResult {
   reliability?: RunReliability | null;
   overall: RunMeasures;
-  by_agent: RunMeasures[];
   by_task: RunMeasures[];
 }
 /**
@@ -900,7 +902,7 @@ export interface ComparisonRequest {
   shared_memory?: string[];
 }
 /**
- * One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.
+ * One config compared with its reference.
  */
 export interface PlannedComparison {
   /**
@@ -911,23 +913,6 @@ export interface PlannedComparison {
    * The config's id, given back with its figures.
    */
   config: string;
-  /**
-   * The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.
-   */
-  planned_groups: TaskGroup[];
-}
-/**
- * Tasks that belong together, by one way of grouping them.
- */
-export interface TaskGroup {
-  /**
-   * What the tasks are grouped by, such as agent, grader type or what a task measures.
-   */
-  grouping: string;
-  /**
-   * The group's id, such as one agent's.
-   */
-  group: string;
 }
 /**
  * One task, with every trial that each config had on it.
@@ -955,6 +940,19 @@ export interface ComparedTask {
    * @minItems 1
    */
   configs: ConfigTrials[];
+}
+/**
+ * Tasks that belong together, by one way of grouping them.
+ */
+export interface TaskGroup {
+  /**
+   * What the tasks are grouped by, such as grader type or what a task measures.
+   */
+  grouping: string;
+  /**
+   * The group's id.
+   */
+  group: string;
 }
 /**
  * One config's trials on one task.
@@ -1028,7 +1026,7 @@ export interface ComparisonOutcome {
    */
   left_out: TaskLeftOut[];
   /**
-   * The same figures for each group of tasks, in the order the request first names them.
+   * The figures for each group of tasks, in the order the request first names them. No group has a verdict, and the correction counts none.
    */
   groups: GroupOutcome[];
 }
@@ -1109,9 +1107,9 @@ export interface ExperimentCancelled {
   fix: string;
 }
 /**
- * No verdict was planned for this group, or for the whole comparison, before the run.
+ * The comparison was not planned before the run.
  */
-export interface GroupNotPlanned {
+export interface NotPlanned {
   rule: "not_planned";
   /**
    * What would fix it, in words.
@@ -1153,7 +1151,7 @@ export interface MainTasksResult {
    */
   p_value: number;
   /**
-   * The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.
+   * The p-value after the Holm correction over the planned comparisons. Null for a group and for a comparison that was not planned.
    */
   corrected_p_value: number | null;
   /**
@@ -1198,7 +1196,7 @@ export interface FailedCount {
  */
 export interface Interval {
   /**
-   * The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.
+   * The confidence level: that of the comparison's Holm step, or the one asked for in a group and in a comparison that was not planned.
    */
   level: number;
   /**
@@ -1307,14 +1305,6 @@ export interface GroupOutcome {
    * The group's id.
    */
   group: string;
-  /**
-   * Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.
-   */
-  verdict: "better" | "worse" | "inconclusive" | "same" | "no_verdict";
-  /**
-   * Every rule that stopped the verdict. Empty when there is one.
-   */
-  stopped_by: StoppingRule[];
   /**
    * Null when every main task was left out, or there was none.
    */
@@ -1444,7 +1434,7 @@ export interface ComparisonMethod {
    */
   correction: "holm";
   /**
-   * How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.
+   * How many planned comparisons the correction counts. Zero for an exploratory request.
    */
   comparisons: number;
   /**
@@ -2057,9 +2047,9 @@ export declare function parseFlipsIfMissingFailed(value: unknown): FlipsIfMissin
 export declare function isExperimentCancelled(value: unknown): value is ExperimentCancelled;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseExperimentCancelled(value: unknown): ExperimentCancelled;
-export declare function isGroupNotPlanned(value: unknown): value is GroupNotPlanned;
+export declare function isNotPlanned(value: unknown): value is NotPlanned;
 /** Returns the value, or throws a ContractError that names each field at fault. */
-export declare function parseGroupNotPlanned(value: unknown): GroupNotPlanned;
+export declare function parseNotPlanned(value: unknown): NotPlanned;
 export declare function isMainTasksResult(value: unknown): value is MainTasksResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseMainTasksResult(value: unknown): MainTasksResult;

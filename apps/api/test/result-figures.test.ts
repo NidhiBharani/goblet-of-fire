@@ -1,18 +1,14 @@
 import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { channelPair } from './channel-pair.js';
 import { scriptHarness } from './platform.js';
-import { modelSchema } from '../src/models/models.schema.js';
 import { containsRow } from './contains-row.js';
+import { runHistorySchema } from '../src/reports/runs.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
-import {
-  costAndLatency,
-  spendReportSchema,
-  taskResultsSchema,
-} from '../src/experiments/results.schema.js';
+import { spendReportSchema, taskResultsSchema } from '../src/experiments/results.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import {
@@ -25,6 +21,7 @@ import {
   nth,
   recall,
 } from './result-fixture.js';
+import { editModel } from './edit-model.js';
 
 test('without the grading service an experiment still completes, and gets its verdict when it is back', async () => {
   // Neither task is graded: a crash and a refusal have their result without it.
@@ -41,7 +38,7 @@ test('without the grading service an experiment still completes, and gets its ve
   await platform.compose('start', 'grading');
   const { countedAsFailures } = await waitForResults(address);
   const dashboard = dashboardSchema.parse(
-    (await platform.admin.call('GET', '/api/projects/' + platform.project + '/dashboard')).body,
+    await platform.admin.read('GET', '/api/projects/' + platform.project + '/dashboard'),
   );
   const runs = dashboard.runs.filter((r) => address.endsWith(r.experiment.id));
   expect(runs).toHaveLength(2);
@@ -50,6 +47,65 @@ test('without the grading service an experiment still completes, and gets its ve
     verdict: 'no_verdict',
     stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],
   });
+});
+
+test('figures shown before need no grading service until a diagnosis or an official score changes them', async () => {
+  const { admin, engineer, project } = platform;
+  const address = await start({ main: ['Recall 01, second model only'], other: ['Slow check'] });
+  await waitForResults(address);
+  const root = '/api/projects/' + project;
+  const ofExperiment = async <T extends { experiment: { id: string } }>(
+    path: string,
+    schema: z.ZodType<{ runs: T[] }>,
+  ) => {
+    const { runs } = schema.parse(await admin.read('GET', root + path));
+    return runs.filter((r) => address.endsWith(r.experiment.id));
+  };
+  const dashboard = () => ofExperiment('/dashboard', dashboardSchema);
+  const history = () => ofExperiment('/runs?scope=experiment', runHistorySchema);
+  const shown = await dashboard();
+  const runs = await history();
+  expect(shown.map((r) => r.passRate?.value)).toEqual([0, 0.5]);
+  expect(shown.map((r) => r.scoredTrials)).toEqual([2, 2]);
+
+  await platform.compose('stop', 'grading');
+  try {
+    expect(await dashboard()).toEqual(shown);
+    expect(await history()).toEqual(runs);
+  } finally {
+    await platform.compose('up', '--no-deps', '--wait', 'grading');
+  }
+
+  const [pending] = experimentTrialsSchema.parse(
+    await admin.read('GET', address + '/trials?awaiting-diagnosis=only&main=false'),
+  );
+  if (!pending) throw new Error('No trial awaits a diagnosis');
+  const diagnosis = { cause: 'platform', note: 'The check ran out of time' };
+  await engineer.ok(201, 'POST', root + '/trials/' + pending.id + '/diagnoses', diagnosis);
+  await waitFor('the revised results', async () => {
+    const results = await readResults(address);
+    return (results.state === 'worked out' && results.revised) || undefined;
+  });
+  const diagnosed = await history();
+  // The task has no score in one run any more, so neither run counts it.
+  expect(diagnosed.map((r) => r.scoredTrials)).toEqual([1, 1]);
+  expect(diagnosed.map((r) => r.passRate?.value)).toEqual([1, 0]);
+
+  const [main] = runs[0]?.taskVersions.filter((t) => t.main) ?? [];
+  const versions = address + '/score-versions';
+  await admin.ok(201, 'POST', versions, {
+    reason: 'Leave the recall task out',
+    excluded: [{ taskId: main?.taskId, reason: 'Its question is unclear' }],
+  });
+  await waitFor('the new score version', async () => {
+    const states = z.array(z.object({ state: z.string() }));
+    return states.parse(await admin.read('GET', versions))[1]?.state === 'completed' || undefined;
+  });
+  expect(await history()).toEqual(diagnosed);
+  await admin.ok(201, 'POST', versions + '/2/official');
+  expect((await history()).map((r) => r.passRate?.value ?? null)).not.toEqual([1, 0]);
+  // The dashboard keeps the scores each experiment was decided on.
+  expect(await dashboard()).toEqual(shown);
 });
 
 test('what a trial cost and took comes from its last attempt, without its wait on a rate limit', async () => {
@@ -98,42 +154,34 @@ test('the five figures use the stored form, with agent costs at the locked price
       { inputUsdPerMillion: 1, outputUsdPerMillion: 1 },
     ]),
   );
-  expect(
-    (await platform.admin.call('PUT', address, { name, plan: { ...plan, prices } })).status,
-  ).toBe(200);
-  expect((await platform.admin.call('POST', address + '/start')).status).toBe(202);
+  await platform.admin.ok(200, 'PUT', address, { name, plan: { ...plan, prices } });
+  await platform.admin.ok(202, 'POST', address + '/start');
   const locked = await readExperiment(platform.admin, address);
   const results = await waitForResults(address);
   for (const form of ['countedAsFailures', 'leftOut'] as const) {
-    const rows = costAndLatency(results, form);
-    expect(rows).toHaveLength(2);
-    for (const [index, row] of rows.entries()) {
-      const stored = results[form].configs[index];
-      expect(row).toEqual({
-        configVersionId: stored?.config,
-        passRate: stored?.pass_rate,
-        ...stored?.figures,
-      });
+    const { configs } = results[form];
+    expect(configs).toHaveLength(2);
+    for (const { pass_rate, figures } of configs) {
       for (const figure of [
-        row.passRate,
-        row.cost_per_trial_usd,
-        row.cost_per_passed_task_usd,
-        row.median_duration_ms,
-        row.tokens_per_trial,
+        pass_rate,
+        figures.cost_per_trial_usd,
+        figures.cost_per_passed_task_usd,
+        figures.median_duration_ms,
+        figures.tokens_per_trial,
       ]) {
         expect(figure).toMatchObject({ state: 'known', interval: { level: 0.95 } });
       }
-      expect(row.passRate).toMatchObject({ value: form === 'leftOut' ? 1 : 0.5 });
+      expect(pass_rate).toMatchObject({ value: form === 'leftOut' ? 1 : 0.5 });
       // Missing price reports $0.10 then 1,110 unpriced tokens. Slow check adds a failed trial.
       if (form === 'leftOut')
-        expect(row.cost_per_passed_task_usd).toMatchObject({ value: 0.10111 });
-      else if (row.cost_per_passed_task_usd.state === 'known')
-        expect(row.cost_per_passed_task_usd.value).toBeGreaterThan(0.10111);
+        expect(figures.cost_per_passed_task_usd).toMatchObject({ value: 0.10111 });
+      else if (figures.cost_per_passed_task_usd.state === 'known')
+        expect(figures.cost_per_passed_task_usd.value).toBeGreaterThan(0.10111);
     }
   }
   // Each trial's own page has the same prices, for the trial and for each of its attempts.
   const trials = experimentTrialsSchema.parse(
-    (await platform.admin.call('GET', address + '/trials')).body,
+    await platform.admin.read('GET', address + '/trials'),
   );
   const ofTask = async (name: string) =>
     platform.readTrial(trials.find(({ taskName }) => taskName === name)?.id ?? '');
@@ -146,7 +194,7 @@ test('the five figures use the stored form, with agent costs at the locked price
     attempts: [{ totals: { costUsd: 0.00103 } }, { totals: { costUsd: 0.00103 } }],
   });
   const report = spendReportSchema.parse(
-    (await platform.admin.call('GET', address + '/results/spend')).body,
+    await platform.admin.read('GET', address + '/results/spend'),
   );
   const entry = await listed(address);
   expect(entry?.costUsd).toBe(report.total.actualUsd);
@@ -170,17 +218,17 @@ test('the five figures use the stored form, with agent costs at the locked price
 test('missing rates, no passed trial and an incomplete spend have distinct answers', async () => {
   const address = await start({ main: ['Slow check'] });
   const results = await waitForResults(address);
-  expect(costAndLatency(results, 'leftOut')[0]?.passRate).toEqual({
+  expect(results.leftOut.configs[0]?.pass_rate).toEqual({
     state: 'missing',
     reason: 'no_task_mostly_scored',
   });
-  expect(costAndLatency(results, 'countedAsFailures')[0]?.cost_per_passed_task_usd).toEqual({
+  expect(results.countedAsFailures.configs[0]?.figures.cost_per_passed_task_usd).toEqual({
     state: 'missing',
     reason: 'no_passed_trial',
   });
   const history = z
     .object({ runs: z.array(z.object({ id: z.guid(), experiment: z.object({ id: z.guid() }) })) })
-    .parse((await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body);
+    .parse(await platform.admin.read('GET', '/api/projects/' + platform.project + '/runs'));
   const [a, b] = history.runs.filter((r) => address.endsWith(r.experiment.id));
   if (!a || !b) throw new Error('Expected a comparison');
   const pair = await platform.admin.call(
@@ -209,7 +257,7 @@ test('a missing price leaves the run cost and actual spend unknown', async () =>
   await waitForResults(unknown);
   const runs = z
     .object({ runs: z.array(z.object({ id: z.string() })) })
-    .parse((await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body);
+    .parse(await platform.admin.read('GET', '/api/projects/' + platform.project + '/runs'));
   expect(
     (
       await platform.admin.call(
@@ -223,12 +271,12 @@ test('a missing price leaves the run cost and actual spend unknown', async () =>
       findings: z.array(z.object({ words: z.string() })),
       limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
     })
-    .parse((await platform.admin.call('GET', unknown + '/report')).body);
+    .parse(await platform.admin.read('GET', unknown + '/report'));
   expect(report.findings[0]?.words).toContain('No verdict');
   expect(report.limitations).toContainEqual({ code: 'few_tasks', limits: true });
   expect(await listed(unknown)).toMatchObject({ costUsd: null });
-  const row = costAndLatency(await waitForResults(unknown), 'countedAsFailures')[0];
-  for (const figure of [row?.cost_per_trial_usd, row?.cost_per_passed_task_usd])
+  const figures = (await waitForResults(unknown)).countedAsFailures.configs[0]?.figures;
+  for (const figure of [figures?.cost_per_trial_usd, figures?.cost_per_passed_task_usd])
     expect(figure).toEqual({ state: 'missing', reason: 'unknown' });
   expect((await platform.admin.call('GET', unknown + '/results/spend')).body).toMatchObject({
     agents: { actualUsd: null },
@@ -240,73 +288,53 @@ test('an unpublished experiment can be deleted with its runs, traces and trials'
   const address = await start({ main: recall });
   await waitForResults(address);
   const trials = experimentTrialsSchema.parse(
-    (await platform.admin.call('GET', address + '/trials')).body,
+    await platform.admin.read('GET', address + '/trials'),
   );
   expect(trials.length).toBeGreaterThan(0);
   const budget = async () =>
     projectBudgetSchema.parse(
-      (await platform.admin.call('GET', '/api/projects/' + platform.project + '/budget')).body,
+      await platform.admin.read('GET', '/api/projects/' + platform.project + '/budget'),
     );
   const before = await budget();
-  expect(
-    (await platform.admin.call('DELETE', address.replace('/experiments/', '/items/experiment/')))
-      .status,
-  ).toBe(204);
+  await platform.admin.ok(204, 'DELETE', address.replace('/experiments/', '/items/experiment/'));
   expect(await budget()).toEqual(before);
   for (const trial of trials)
-    expect(
-      (
-        await platform.admin.call(
-          'GET',
-          '/api/projects/' + platform.project + '/trials/' + trial.id,
-        )
-      ).status,
-    ).toBe(404);
+    await platform.admin.ok(
+      404,
+      'GET',
+      '/api/projects/' + platform.project + '/trials/' + trial.id,
+    );
 });
 
 test('a price first recorded after saving a draft reaches its estimate, trials, spend and budget', async () => {
   const { admin, project } = platform;
+  // Pinned to the real model that the proxy reports now: a rate never covers a pin of another one.
+  await channelPair(admin, '/api/projects/' + project, 'Priced later');
   const address = await makeDraft(admin, project, {
     main: ['Missing price'],
-    baseline: 'Script tools',
+    baseline: ['Priced later', 'Script tools'],
     compared: ['Script comparison'],
   });
   const { name, plan, estimate } = await readExperiment(admin, address);
   const [first, second] = estimate?.configs ?? [];
   if (!first || !second) throw new Error('Missing comparison');
   plan.prices[second.modelEntryId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 1 };
-  expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
+  await admin.ok(200, 'PUT', address, { name, plan });
   expect((await readExperiment(admin, address)).estimate?.costUsd).toBeNull();
-  const model = '/api/model-entries/' + first.modelEntryId;
-  const version = async () =>
-    modelSchema.parse((await admin.call('GET', model)).body).currentVersion;
-  const original = await version();
-  const set = async (content: typeof original.content) => {
-    expect(
-      (
-        await admin.call('POST', model + '/versions', {
-          baseVersionId: (await version()).id,
-          content,
-          reason: 'Price a draft',
-        })
-      ).status,
-    ).toBe(201);
-  };
+  const { change, restore } = await editModel(admin, first.modelEntryId);
   const budget = async () =>
-    projectBudgetSchema.parse(
-      (await admin.call('GET', '/api/projects/' + project + '/budget')).body,
-    );
+    projectBudgetSchema.parse(await admin.read('GET', '/api/projects/' + project + '/budget'));
   const before = await budget();
   try {
-    await set({
-      ...original.content,
+    await change({
       inputPricePerMillion: 1,
       outputPricePerMillion: 5,
+      priceUnpricedPins: true,
       priceDate: '2026-01-01',
     });
     const preview = await readExperiment(admin, address);
     expect(preview.estimate?.costUsd).toBeGreaterThan(0);
-    expect((await admin.call('POST', address + '/start')).status).toBe(202);
+    await admin.ok(202, 'POST', address + '/start');
     await waitForResults(address);
     // $0.10 reported per config, then 1100 input and 10 output tokens without a reported cost.
     const result = await readExperiment(admin, address);
@@ -315,7 +343,7 @@ test('a price first recorded after saving a draft reaches its estimate, trials, 
     expect((await budget()).spentUsd - before.spentUsd).toBeCloseTo(0.20226, 7);
     expect((await listed(address))?.costUsd).toBe(0.20226);
   } finally {
-    await set(original.content);
+    await restore();
   }
   expect((await readExperiment(admin, address)).budget?.costUsd).toBe(0.20226);
 });
@@ -332,24 +360,9 @@ test('two catalog pins and an explicit version price charge only unreported call
     {},
     manifest.version,
   );
-  const path = '/api/model-entries/' + first.model.modelEntryId;
-  const version = async () =>
-    modelSchema.parse((await admin.call('GET', path)).body).currentVersion;
-  const original = await version();
-  const set = async (content: typeof original.content) => {
-    expect(
-      (
-        await admin.call('POST', path + '/versions', {
-          baseVersionId: (await version()).id,
-          content,
-          reason: 'Version rates',
-        })
-      ).status,
-    ).toBe(201);
-  };
+  const { original, change, restore } = await editModel(admin, first.model.modelEntryId);
   const priced = async (rate: number) => {
-    await set({
-      ...original.content,
+    await change({
       inputPricePerMillion: rate,
       outputPricePerMillion: 5,
       priceDate: '2026-12-01',
@@ -361,27 +374,21 @@ test('two catalog pins and an explicit version price charge only unreported call
     const address = await makeDraft(admin, project, { main: ['Missing price'], compared: [] });
     const { plan, name } = await readExperiment(admin, address);
     plan.prices[original.id] = { inputUsdPerMillion: 2, outputUsdPerMillion: 5 };
-    expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
-    expect(
-      (
-        await admin.call('POST', address + '/matrix', {
-          modelConfigVersionIds: ids,
-          harnessConfigVersionIds: [first.harness.versionId],
-        })
-      ).status,
-    ).toBe(201);
-    expect((await admin.call('POST', address + '/start')).status).toBe(202);
+    await admin.ok(200, 'PUT', address, { name, plan });
+    await admin.ok(201, 'POST', address + '/matrix', {
+      modelConfigVersionIds: ids,
+      harnessConfigVersionIds: [first.harness.versionId],
+    });
+    await admin.ok(202, 'POST', address + '/start');
     await waitForResults(address);
     // $0.10 reported, then 1,100 input and 10 output at each version's rate.
-    const [task] = taskResultsSchema.parse(
-      (await admin.call('GET', address + '/results/tasks')).body,
-    );
-    expect(task?.configs.map((c) => c.countedAsFailures?.costUsd)).toEqual([
+    const [task] = taskResultsSchema.parse(await admin.read('GET', address + '/results/tasks'));
+    expect(task?.configs.map((c) => c.countedAsFailures.costUsd)).toEqual([
       0.10115, 0.10335, 0.10225,
     ]);
     expect((await readExperiment(admin, address)).budget?.costUsd).toBe(0.30675);
   } finally {
-    await set(original.content);
+    await restore();
   }
 });
 
@@ -389,7 +396,7 @@ test('deployment and cell saving follow official task exclusions and the latest 
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
   const manifest = scriptHarness().manifest;
-  const { pair, harness } = await channelPair(
+  const { model, pair, harness } = await channelPair(
     admin,
     root,
     'Scored evidence',
@@ -397,38 +404,34 @@ test('deployment and cell saving follow official task exclusions and the latest 
     { instructions: 'Check evidence.' },
     manifest.version,
   );
+  // Priced calls made the proxy report another model. Its warning stays until an admin approves it.
+  expect(
+    (await admin.call('POST', '/api/model-entries/' + model.modelEntryId + '/approve', {})).status,
+  ).toBe(201);
   const address = await makeDraft(admin, project, {
     main: ['Wrong answer'],
     other: ['Order total'],
     compared: [],
   });
-  expect(
-    (
-      await admin.call('POST', address + '/matrix', {
-        modelConfigVersionIds: [pair.modelConfigVersionId],
-        harnessConfigVersionIds: [pair.harnessConfigVersionId],
-        settings: { stepBudget: [harness.settings.stepBudget, 8] },
-      })
-    ).status,
-  ).toBe(201);
-  expect((await admin.call('POST', address + '/start')).status).toBe(202);
+  await admin.ok(201, 'POST', address + '/matrix', {
+    modelConfigVersionIds: [pair.modelConfigVersionId],
+    harnessConfigVersionIds: [pair.harnessConfigVersionId],
+    settings: { stepBudget: [harness.settings.stepBudget, 8] },
+  });
+  await admin.ok(202, 'POST', address + '/start');
   await waitForResults(address);
   const { plan } = await readExperiment(admin, address);
-  const trials = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+  const trials = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials'));
   const failed = trials.find(
     (t) => t.configVersionId === plan.baselineId && t.taskName === 'Wrong answer',
   );
   const taskId = trials.find((t) => t.taskName === 'Order total')?.taskId;
   if (!failed || !taskId) throw new Error('Missing evidence');
   const diagnose = async (cause: string) => {
-    expect(
-      (
-        await admin.call('POST', root + '/trials/' + failed.id + '/diagnoses', {
-          cause,
-          note: 'Inspect this trial',
-        })
-      ).status,
-    ).toBe(201);
+    await admin.ok(201, 'POST', root + '/trials/' + failed.id + '/diagnoses', {
+      cause,
+      note: 'Inspect this trial',
+    });
   };
   const preview = async () => (await admin.call('POST', root + '/deployments/preview', pair)).body;
   const save = () =>
@@ -441,18 +444,14 @@ test('deployment and cell saving follow official task exclusions and the latest 
   // Order total independently qualifies until the official score excludes it.
   expect(await preview()).toMatchObject({ evaluated: true });
   const versions = address + '/score-versions';
-  expect(
-    (
-      await admin.call('POST', versions, {
-        reason: 'Limit the comparison',
-        excluded: [{ taskId, reason: 'Out of scope' }],
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', versions, {
+    reason: 'Limit the comparison',
+    excluded: [{ taskId, reason: 'Out of scope' }],
+  });
   await expect
     .poll(async () => (await admin.call('GET', versions)).body, { timeout: 60000 })
     .toMatchObject([{ number: 1 }, { number: 2, state: 'completed' }]);
-  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  await admin.ok(201, 'POST', versions + '/2/official');
   expect((await admin.call('GET', address + '/results/tasks')).body).toMatchObject([
     { configs: [{ countedAsFailures: { scored: 0 } }, { countedAsFailures: { scored: 1 } }] },
   ]);

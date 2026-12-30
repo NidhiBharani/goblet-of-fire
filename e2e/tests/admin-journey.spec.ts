@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { harnessLabel, manifests, setupLog } from '../compose.js';
-import { readPassedOrderTotal, valueOf } from '../trial-page.js';
+import { primaryBuild } from '../adapter-fixtures.js';
+import { setupLog } from '../compose.js';
+import { readPassedOrderTotal } from '../trial-page.js';
 
 /** A real trial. */
 test.setTimeout(120_000);
@@ -50,7 +51,7 @@ test('the admin sets a password from the setup log, signs in, and runs and reads
   await page.goto('/');
   await page.getByRole('link', { name: 'Harness Configs' }).click();
   await page.getByRole('link', { name: 'House harness' }).click();
-  await expect(valueOf(page, 'Harness')).toHaveText(harnessLabel(manifests()[0].name));
+  await expect(page.getByLabel('Harness build').locator('option:checked')).toHaveText(primaryBuild);
   await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: 'Order total' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();

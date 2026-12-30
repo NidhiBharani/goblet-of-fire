@@ -25,8 +25,8 @@ test('an admin makes and renames a project, and only its members see it', async 
       .parse(await call('GET', projects, undefined, engineer))
       .map((p) => p.name),
   ).toEqual(['Sample project']);
-  expect((await admin.call('POST', projects, { name: 'Changed team' })).status).toBe(409);
-  expect((await admin.call('PUT', sample, { name: 'Changed team' })).status).toBe(409);
+  await admin.ok(409, 'POST', projects, { name: 'Changed team' });
+  await admin.ok(409, 'PUT', sample, { name: 'Changed team' });
 });
 test('archive hides a project until restored, keeping its name reserved', async () => {
   const { id } = named.parse(await make(projects, { name: 'To archive' }));
@@ -39,7 +39,7 @@ test('archive hides a project until restored, keeping its name reserved', async 
   });
   expect(await read(projects)).not.toContainEqual(expect.objectContaining({ id }));
   expect(await read(projects + '?archived=true')).toContainEqual(archived);
-  expect((await admin.call('POST', projects, { name: 'To archive' })).status).toBe(409);
+  await admin.ok(409, 'POST', projects, { name: 'To archive' });
   const restored = await make(path + '/restore', {});
   expect(restored).toMatchObject({ id, archivedAt: null, archivedById: null });
   expect(await read(projects)).toContainEqual(restored);
@@ -49,15 +49,15 @@ test('only an admin can delete an empty project, including its initial starter l
   const name = 'Unused workspace';
   const { id } = named.parse(await make(projects, { name }));
   const root = projects + '/' + id;
-  expect((await engineer.call('DELETE', root)).status).toBe(403);
+  await engineer.ok(403, 'DELETE', root);
   const set = named.parse(await make(root + '/task-sets', { name: 'Custom tasks' }));
   await make(root + '/items/task_set/' + set.id + '/archive', {});
-  expect((await admin.call('DELETE', root)).status).toBe(409);
+  await admin.ok(409, 'DELETE', root);
   expect(await read(root + '/harness-configs')).toHaveLength(4);
   await call('DELETE', root + '/items/task_set/' + set.id);
   await make(root + '/archive', {});
   await call('DELETE', root);
-  expect((await admin.call('GET', root)).status).toBe(404);
+  await admin.ok(404, 'GET', root);
   expect(named.parse(await make(projects, { name })).id).not.toBe(id);
-  expect((await admin.call('DELETE', sample)).status).toBe(409);
+  await admin.ok(409, 'DELETE', sample);
 });

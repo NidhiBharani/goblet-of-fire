@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { measureNames, taskListSchema, taskSetSchema, type TaskSummary } from '@goblet/api/task';
-import { computed, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import { computed, ref } from 'vue';
+import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import LowSignalTasks from '../experiments/LowSignalTasks.vue';
@@ -13,6 +13,7 @@ import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
+import { useQueryFilters } from '../ui/use-query-filters';
 import { counted } from '../ui/words';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
@@ -49,30 +50,8 @@ const {
 const tasks = computed(() =>
   props.rubrics ? list.value?.filter((t) => t.graderTypes.includes('rubric')) : list.value,
 );
-const route = useRoute();
 const router = useRouter();
-// A second selection can arrive before the router has committed the first.
-const filters = ref(route.query);
-watch(
-  () => route.query,
-  (value) => {
-    filters.value = value;
-  },
-);
-function filter(key: string) {
-  return computed({
-    get: () => {
-      const value = filters.value[key];
-      return typeof value === 'string' ? value : '';
-    },
-    set: (value: string) => {
-      const { [key]: previous, ...rest } = filters.value;
-      if (previous === value) return;
-      filters.value = value ? { ...rest, [key]: value } : rest;
-      void router.replace({ query: filters.value });
-    },
-  });
-}
+const filter = useQueryFilters();
 const taskSetId = filter('taskSetId');
 const focus = filter('focus');
 const measures = filter('measures');

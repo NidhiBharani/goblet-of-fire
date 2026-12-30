@@ -213,18 +213,16 @@ test('project permissions and resource scope hold on create, read, edit and over
   const model = saved.parse(await make(sample + '/model-configs', modelInput));
   const harness = saved.parse(await make(sample + '/harness-configs', harnessInput));
   const pair = { modelConfigVersionId: model.versionId, harnessConfigVersionId: harness.versionId };
-  expect((await admin.call('POST', other + '/resolve-config', pair)).status).toBe(400);
+  await admin.ok(400, 'POST', other + '/resolve-config', pair);
   for (const [kind, input, pin] of [
     ['model', modelInput, model],
     ['harness', harnessInput, harness],
   ] as const) {
     const root = other + '/' + kind + '-configs';
-    expect((await engineer.call('GET', root)).status).toBe(403);
-    expect((await engineer.call('POST', root, input)).status).toBe(403);
-    expect((await admin.call('GET', root + '/' + pin.configId)).status).toBe(404);
-    expect(
-      (await admin.call('GET', other + '/' + kind + '-config-versions/' + pin.versionId)).status,
-    ).toBe(404);
+    await engineer.ok(403, 'GET', root);
+    await engineer.ok(403, 'POST', root, input);
+    await admin.ok(404, 'GET', root + '/' + pin.configId);
+    await admin.ok(404, 'GET', other + '/' + kind + '-config-versions/' + pin.versionId);
   }
   const resource = z.object({ versionId: z.guid() });
   const skill = resource.parse(
@@ -245,13 +243,8 @@ test('project permissions and resource scope hold on create, read, edit and over
     { skillVersionIds: [skill.versionId] },
     { seedMemoryVersionId: seed.versionId, memoryMode: 'on_from_seed' },
   ]) {
-    expect(
-      (await admin.call('POST', sample + '/harness-configs', { ...harnessInput, settings })).status,
-    ).toBe(400);
-    expect(
-      (await admin.call('POST', sample + '/resolve-config', { ...pair, overrides: settings }))
-        .status,
-    ).toBe(400);
+    await admin.ok(400, 'POST', sample + '/harness-configs', { ...harnessInput, settings });
+    await admin.ok(400, 'POST', sample + '/resolve-config', { ...pair, overrides: settings });
   }
 });
 
@@ -289,29 +282,35 @@ test('components and overrides explain unsupported settings before execution', a
       await admin.call('POST', sample + '/resolve-config', { ...pair, overrides: settings }),
     ).toMatchObject(invalid);
   }
-  expect(
-    (
-      await admin.call('POST', sample + '/model-configs', {
-        ...input,
-        modelEntryVersionId: harnessBuildId,
-      })
-    ).status,
-  ).toBe(400);
-  expect(
-    (
-      await admin.call('POST', sample + '/harness-configs', {
-        ...input,
-        harnessBuildId: modelEntryVersionId,
-      })
-    ).status,
-  ).toBe(400);
+  const modelBody = { ...input, modelEntryVersionId };
+  const harnessBody = { ...input, harnessBuildId };
+  for (const [kind, body] of [
+    ['model', { ...modelBody, reason: ' ' }],
+    ['harness', { ...harnessBody, reason: ' ' }],
+    ['model', { ...modelBody, settings: { temperature: 'hot' } }],
+    ['model', { ...modelBody, settings: { temperature: -0.1 } }],
+    ['model', { ...modelBody, settings: { maxOutputTokens: 0 } }],
+    ['harness', { ...harnessBody, settings: { stepBudget: null } }],
+    ['harness', { ...harnessBody, settings: { stepBudget: 1.5 } }],
+    ['harness', { ...harnessBody, settings: { tokenBudget: '5000' } }],
+    ['harness', { ...harnessBody, settings: { colour: 'red' } }],
+  ] as const)
+    await admin.ok(400, 'POST', sample + '/' + kind + '-configs', body);
+  await admin.ok(400, 'POST', sample + '/model-configs', {
+    ...input,
+    modelEntryVersionId: harnessBuildId,
+  });
+  await admin.ok(400, 'POST', sample + '/harness-configs', {
+    ...input,
+    harnessBuildId: modelEntryVersionId,
+  });
 });
 
 test('a viewer can resolve pinned resources and private choices without publishing or editing', async () => {
   const { modelEntryVersionId, harnessBuildId } = await parts();
   const { account } = z
     .object({ account: named })
-    .parse((await engineer.call('GET', '/api/session')).body);
+    .parse(await engineer.read('GET', '/api/session'));
   const project = named.parse(await make(projects, { name: 'Private choices' }));
   const root = projects + '/' + project.id;
   const role = named.parse(
@@ -351,17 +350,13 @@ test('a viewer can resolve pinned resources and private choices without publishi
       harnessSettings: { seedMemoryVersionId: seed.versionId, instructions: 'Privately adjusted' },
     },
   });
-  expect((await engineer.call('POST', root + '/harness-configs', input)).status).toBe(403);
-  expect(
-    (
-      await engineer.call('POST', root + '/harness-configs/' + configId + '/versions', {
-        harnessBuildId,
-        baseVersionId: versionId,
-        settings,
-        reason,
-      })
-    ).status,
-  ).toBe(403);
+  await engineer.ok(403, 'POST', root + '/harness-configs', input);
+  await engineer.ok(403, 'POST', root + '/harness-configs/' + configId + '/versions', {
+    harnessBuildId,
+    baseVersionId: versionId,
+    settings,
+    reason,
+  });
   expect(await read(root + '/harness-config-versions')).toContainEqual(harness);
   expect(JSON.stringify(await read(root + '/harness-config-versions'))).not.toContain(
     'Privately adjusted',
@@ -425,8 +420,8 @@ test('harness choices include earlier skill and seed versions only in their own 
     });
     expect(await read(root + '/' + list)).toEqual(expect.arrayContaining([first, second]));
     expect(await read(sample + '/' + list)).not.toContainEqual(first);
-    expect((await engineer.call('GET', root + '/' + list)).status).toBe(403);
-    expect((await engineer.call('GET', sample + '/' + list)).status).toBe(200);
+    await engineer.ok(403, 'GET', root + '/' + list);
+    await engineer.ok(200, 'GET', sample + '/' + list);
   }
 });
 
@@ -449,7 +444,7 @@ test('model and harness drafts remain private and preserve the edit until an exp
       status: 200,
       body: { content: body },
     });
-    expect((await engineer.call('GET', url)).status).toBe(404);
+    await engineer.ok(404, 'GET', url);
     expect(await read(url + '/review')).toMatchObject({
       newer: null,
       effect: { kind: 'new_runs' },
@@ -466,15 +461,13 @@ test('model and harness drafts remain private and preserve the edit until an exp
         reason: 'Concurrent edit',
       }),
     );
-    expect(
-      (await admin.call('POST', url + '/save', { seenVersionId: item.versionId, reason })).status,
-    ).toBe(409);
+    await admin.ok(409, 'POST', url + '/save', { seenVersionId: item.versionId, reason });
     expect(await make(url + '/save', { seenVersionId: other.versionId, reason })).toMatchObject({
       number: 3,
       startedFromId: item.versionId,
       settings: changed,
     });
-    expect((await admin.call('GET', url)).status).toBe(404);
+    await admin.ok(404, 'GET', url);
   }
 });
 
@@ -495,12 +488,9 @@ test('version 3 can start at version 1 only within the same config and with vers
     const update = { ...pin, settings: first.settings, reason, baseVersionId: first.versionId };
     const second = saved.parse(await make(versions, update));
     const fork = { ...update, baseVersionId: second.versionId, basedOnVersionId: first.versionId };
-    expect(
-      (await admin.call('POST', versions, { ...fork, basedOnVersionId: unrelated.versionId }))
-        .status,
-    ).toBe(400);
+    await admin.ok(400, 'POST', versions, { ...fork, basedOnVersionId: unrelated.versionId });
     expect(await make(versions, fork)).toMatchObject({ number: 3, startedFromId: first.versionId });
-    expect((await admin.call('POST', versions, fork)).status).toBe(409);
+    await admin.ok(409, 'POST', versions, fork);
   }
 });
 
@@ -509,9 +499,7 @@ test('a saved timeout follows the model and an experiment can restore the proxy 
   const path = sample + '/model-configs';
   const input = { name: 'Long replies', modelEntryVersionId, reason };
   for (const timeoutSeconds of [0, -1, 1.2, 2_000_001]) {
-    expect(
-      (await admin.call('POST', path, { ...input, settings: { timeoutSeconds } })).status,
-    ).toBe(400);
+    await admin.ok(400, 'POST', path, { ...input, settings: { timeoutSeconds } });
   }
   const model = saved.parse(await make(path, { ...input, settings: { timeoutSeconds: 3600 } }));
   const harness = saved.parse(

@@ -3,9 +3,6 @@ import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { createTask, taskContentSchema, type NewTaskContent } from '../tasks/task-content.js';
 import type { TaskTags } from '../tasks/task.schema.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
-import { createConfig } from '../configs/create-config.js';
-import { COMPARISON_MODEL, modelEntryNamed } from './sample-project.js';
 import { readHarnesses } from './harness-folder.js';
 
 export const totalStated = { type: 'final_answer_matches', name: 'Total stated', pattern: '42' };
@@ -58,31 +55,13 @@ export async function prepareTestTasks(
     const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
       where: { name_version: { name, version } },
     });
-    const sample = await database.configVersion.findFirstOrThrow({
-      where: { config: { projectId, name: 'House config' } },
-      include: { modelEntry: true },
+    const title = 'Script tools';
+    if (await database.harnessConfig.findFirst({ where: { projectId, name: title } })) continue;
+    await createHarnessConfig(database, projectId, adminId, {
+      name: title,
+      harnessBuildId: harnessBuild.id,
+      reason: 'For harness scripts',
     });
-    for (const [title, modelEntry] of [
-      ['Script tools', sample.modelEntry],
-      ['Script comparison', await modelEntryNamed(database, COMPARISON_MODEL)],
-    ] as const) {
-      if (await database.config.findFirst({ where: { projectId, name: title } })) continue;
-      if (title === 'Script tools')
-        await createHarnessConfig(database, projectId, adminId, {
-          name: title,
-          harnessBuildId: harnessBuild.id,
-          reason: 'For harness scripts',
-        });
-      await createConfig(database, {
-        projectId,
-        createdById: adminId,
-        name: title,
-        note: 'For harness scripts',
-        harnessBuild,
-        modelEntry,
-        settings: { ...configSettingsSchema.parse(sample.settings), memoryMode: 'off' },
-      });
-    }
   }
   const tasks = [
     ...Object.entries(forAnyHarness).map(([name, script]) => ({

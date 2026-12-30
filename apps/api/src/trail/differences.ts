@@ -1,5 +1,4 @@
-import { compareConfigs, configPartNames } from '../configs/config-difference.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import type { compareConfigs } from '../configs/config-difference.js';
 import { contentHash } from '../content-hash.js';
 import { versionContent } from '../tasks/task.schema.js';
 import { partsOfTask } from '../tasks/versions.js';
@@ -16,7 +15,6 @@ export interface SourceVersion extends Version {
   content: Record<string, unknown>;
   /** Display names and exact references, separate from the editable version content. */
   pins?: Record<string, { name: string; versions: { id: string; label: string }[] }>;
-  config?: Parameters<typeof compareConfigs>[0];
 }
 export function identity({
   kind,
@@ -64,10 +62,8 @@ const partFor: Record<Kind, Part> = {
   model_entry: 'model',
   harness_build: 'harness',
   adapter_map: 'harness',
-  config: 'settings',
   model_config: 'model',
   harness_config: 'harness',
-  profile: 'settings',
   skill: 'settings',
   seed_memory: 'settings',
   task: 'question',
@@ -109,21 +105,6 @@ export function differences(
         after: text(b.content['source']),
       },
     ];
-  if (b.config) {
-    if (a?.config) return configChanges(compareConfigs(a.config, b.config).differences);
-    const { harness, model, settings } = b.config;
-    return Object.entries({
-      harness: harness.name,
-      harnessVersion: harness.version,
-      model,
-      ...settings,
-    }).map(([key, value]) => ({
-      part: configPart(key),
-      name: Object.entries(configPartNames).find(([k]) => k === key)?.[1] ?? key,
-      before: null,
-      after: text(value),
-    }));
-  }
   if (b.kind === 'task') {
     const before = a && taskValues(a.content, answers);
     const after = taskValues(b.content, answers);
@@ -190,14 +171,14 @@ export function compare(a: SourceVersion, b: SourceVersion, answers: boolean) {
     b: identity(b),
     differences: changes,
     unchanged: [...parts].filter((p) => !changes.some((d) => d.part === p)),
-    oneThingChanged: ['config', 'model_config', 'harness_config'].includes(b.kind)
+    oneThingChanged: ['model_config', 'harness_config'].includes(b.kind)
       ? changes.length === 1
       : null,
   };
 }
 export function effect(kind: Kind, changes: PartDifference[], savedReplies = 0): Effect {
   if (changes.length) {
-    if (['config', 'model_config', 'harness_config', 'adapter_map'].includes(kind))
+    if (['model_config', 'harness_config', 'adapter_map'].includes(kind))
       return { kind: 'new_runs', savedReplies: 0, free: false };
     if (kind === 'task' && changes.some((d) => d.part === 'question'))
       return { kind: 'rerun_task', savedReplies: 0, free: false };
@@ -205,11 +186,4 @@ export function effect(kind: Kind, changes: PartDifference[], savedReplies = 0):
       return { kind: 'rescore', savedReplies, free: changes.every((d) => d.part === 'checks') };
   }
   return { kind: 'none', savedReplies: 0, free: true };
-}
-export function comparedConfig(
-  harness: { name: string; version: string },
-  model: string,
-  settings: unknown,
-) {
-  return { harness, model, settings: configSettingsSchema.parse(settings) };
 }

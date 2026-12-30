@@ -1,39 +1,33 @@
 import { containsRow } from './contains-row.js';
-import { configVersionListSchema, harnessBuildListSchema } from '../src/configs/config.schema.js';
+import {
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+} from '../src/configs/config.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
-import { versionsToRun, scriptHarness } from './platform.js';
+import { versionsToRun, savedPair, type StartedApi, startApi } from './platform.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { Visitor } from './platform.js';
 
 const anyText: unknown = expect.any(String);
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  api = await startApi();
+  ({ admin } = api);
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function read(path: string) {
-  const answer = await admin.call('GET', '/api/' + path);
-  expect(answer.status).toBe(200);
-  return answer.body;
+  const answer = await admin.ok(200, 'GET', '/api/' + path);
+  return answer;
 }
 
 test('setup imports five sourced model families and the installed adapter once', async () => {
-  await platform.setUp();
+  await api.platform.setUp();
   const settings = z.record(z.string(), z.object({ source: z.url() }));
   const rows = z
     .array(
@@ -71,7 +65,7 @@ test('capability edits keep the author, time and reason, reject invalid JSON and
   const entry = { ...first?.entry, label: 'Qwen family' };
   expect((await edit(entry)).status).toBe(201);
   expect((await edit(entry)).status).toBe(409);
-  await platform.setUp();
+  await api.platform.setUp();
   expect(await read(path)).toMatchObject([
     {
       number: 2,
@@ -129,15 +123,11 @@ test('the existing model is approved with its limits and unknown prices, and edi
   expect(saved.status).toBe(201);
   expect((await save({})).status).toBe(409);
   const previous = z.object({ id: z.string() }).parse(saved.body);
-  expect(
-    (
-      await admin.call('POST', '/api/' + path + '/restore', {
-        versionId: first?.currentVersion.id,
-        baseVersionId: previous.id,
-        reason: 'Correct price date',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/' + path + '/restore', {
+    versionId: first?.currentVersion.id,
+    baseVersionId: previous.id,
+    reason: 'Correct price date',
+  });
   expect(await read(path + '/versions')).toMatchObject([
     { number: 3, startedFromId: first?.currentVersion.id, content: { inputPricePerMillion: null } },
     { number: 2, content: { inputPricePerMillion: 2.5, priceDate: '2026-12-21' } },
@@ -149,15 +139,19 @@ async function parts() {
   const { projects } = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(await read('session'));
-  const [house] = configVersionListSchema.parse(
-    await read('projects/' + (projects[0]?.id ?? '') + '/config-versions'),
-  );
-  if (!house) throw new Error('Setup did not prepare a config.');
-  const build = { id: house.harnessBuildId, name: house.harness.name };
+  const root = 'projects/' + (projects[0]?.id ?? '');
+  const [house] = modelConfigVersionSchema.array().parse(await read(root + '/model-configs'));
+  const harness = harnessConfigVersionSchema
+    .array()
+    .parse(await read(root + '/harness-configs'))
+    .find((v) => v.name === 'House harness');
+  if (!house || !harness) throw new Error('Setup did not prepare a config.');
+  const build = { id: harness.harnessBuildId, name: harness.harness.name };
   const model = { id: house.modelEntryId, name: house.model };
   return {
     build,
     model,
+    pinnedId: house.modelEntryVersionId,
     path: 'config-options?harnessBuildId=' + build.id + '&modelEntryId=' + model.id,
   };
 }
@@ -181,7 +175,7 @@ test('config options intersect limits, explain conditional and unavailable setti
   const adapter = z.array(capabilityVersionSchema).parse(await read(url.slice(5)))[0]?.entry;
   if (adapter?.kind !== 'adapter') throw new Error('No adapter');
   const max = adapter.settings.max_output_tokens;
-  const edit = await admin.call('POST', url, {
+  await admin.ok(201, 'POST', url, {
     baseNumber: 1,
     reason: 'Smaller output',
     entry: {
@@ -189,7 +183,6 @@ test('config options intersect limits, explain conditional and unavailable setti
       settings: { ...adapter.settings, max_output_tokens: { ...max, max: 2048 } },
     },
   });
-  expect(edit.status).toBe(201);
   const projectId = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(await read('session')).projects[0]?.id;
@@ -220,30 +213,35 @@ test('config options intersect limits, explain conditional and unavailable setti
       },
     },
   };
-  expect(
-    (
-      await admin.call('POST', '/api/capability-entries/pair/example/versions', {
-        baseNumber: 0,
-        reason: 'This pair accepts more',
-        entry,
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/capability-entries/pair/example/versions', {
+    baseNumber: 0,
+    reason: 'This pair accepts more',
+    entry,
+  });
   expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 4096 } });
+
+  entry.settings.max_output_tokens.max = 128000;
+  await admin.ok(201, 'POST', '/api/capability-entries/pair/example/versions', {
+    baseNumber: 1,
+    reason: 'The model sets the limit again',
+    entry,
+  });
+  expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 128000 } });
 });
 
-async function startTrial() {
+async function startTrial(choice: { modelConfigVersionId?: string } = {}) {
   const { projects } = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(await read('session'));
   const project = projects[0]?.id ?? '';
   const path = 'projects/' + project + '/trials';
-  const started = await admin.call('POST', '/api/' + path, await versionsToRun(admin, project));
+  const versions = await versionsToRun(admin, project);
+  const started = await admin.call('POST', '/api/' + path, { ...versions, ...choice });
   return { started, path };
 }
 
 test('trials keep their prices and map versions, and disabling the model names and stops its configs', async () => {
-  const { model } = await parts();
+  const { model, pinnedId } = await parts();
   const path = 'model-entries/' + model.id;
   const first = modelSchema.parse(await read(path)).currentVersion;
   expect(await read(path + '/estimate?inputTokens=1000&outputTokens=25')).toMatchObject({
@@ -253,11 +251,11 @@ test('trials keep their prices and map versions, and disabling the model names a
   const id = z.object({ id: z.string() }).parse(before.started.body).id;
   const getTrial = () => read(before.path + '/' + id);
   expect(await getTrial()).toMatchObject({
-    modelEntryVersionId: first.id,
+    modelEntryVersionId: pinnedId,
     adapterEntryId: anyText,
     modelEntryVersion: { inputPricePerMillion: null },
   });
-  const save = await admin.call('POST', '/api/' + path + '/versions', {
+  await admin.ok(201, 'POST', '/api/' + path + '/versions', {
     baseVersionId: first.id,
     content: {
       ...first.content,
@@ -267,19 +265,26 @@ test('trials keep their prices and map versions, and disabling the model names a
     },
     reason: 'New rates',
   });
-  expect(save.status).toBe(201);
-  const next = await startTrial();
+  // The saved model config keeps the version it pins. The next one can pin the new rates.
+  const { versionId } = modelConfigVersionSchema.parse(
+    await admin.ok(201, 'POST', '/api/projects/' + api.projectId + '/model-configs', {
+      name: 'New rates',
+      reason: 'Pin the new rates',
+      modelEntryVersionId: modelSchema.parse(await read(path)).currentVersion.id,
+    }),
+  );
+  const next = await startTrial({ modelConfigVersionId: versionId });
   expect(
     await read(next.path + '/' + z.object({ id: z.string() }).parse(next.started.body).id),
   ).toMatchObject({ modelEntryVersion: { inputPricePerMillion: 1 } });
   expect(await getTrial()).toMatchObject({
-    modelEntryVersionId: first.id,
+    modelEntryVersionId: pinnedId,
     modelEntryVersion: { inputPricePerMillion: null },
   });
   const disabledReason: unknown = expect.stringContaining('disabled');
   const disabled = await admin.call('POST', '/api/' + path + '/disable', {});
   expect(disabled.body).toMatchObject({
-    configs: [{ name: 'House model' }, { name: 'House config' }],
+    configs: [{ name: 'House model' }, { name: 'New rates' }],
   });
   expect((await startTrial()).started).toMatchObject({
     status: 400,
@@ -314,70 +319,32 @@ test('an admin adds a named model as a draft and can see which configs and runs 
   expect((await add()).status).toBe(409);
   const { model } = await parts();
   expect(await read('model-entries/' + model.id)).toMatchObject({
-    configs: [{ name: 'House model' }, { name: 'House config' }],
+    configs: [{ name: 'House model' }, { name: 'New rates' }],
     runs: [],
-    requiresRescore: false,
   });
 });
 
-test('unknown tool support names the missing model information when saving a config', async () => {
-  const { build } = await parts();
-  const added = await admin.call('POST', '/api/model-entries', {
+test('unknown tool support names the missing model information when a config is chosen', async () => {
+  const added = await admin.ok(201, 'POST', '/api/model-entries', {
     name: 'unclassified',
     reason: 'Check registration',
   });
-  const { id } = modelSchema.parse(added.body);
-  expect((await admin.call('POST', '/api/model-entries/' + id + '/approve', {})).status).toBe(201);
-  const project = z
-    .object({ projects: z.array(z.object({ id: z.string() })) })
-    .parse(await read('session')).projects[0];
-  if (!project) throw new Error('Missing project');
-  const refusal = await admin.call('POST', '/api/projects/' + project.id + '/configs', {
-    name: 'Missing tool information',
-    reason: 'Check tool support',
-    harnessBuildId: build.id,
-    modelEntryId: id,
-    settings: {
-      temperature: null,
-      thinkingEffort: null,
-      maxOutputTokens: null,
-      stepBudget: 10,
-      tokenBudget: 1000,
-    },
-  });
+  const { id, currentVersion } = modelSchema.parse(added);
+  await admin.ok(201, 'POST', '/api/model-entries/' + id + '/approve', {});
+  const root = '/api/projects/' + api.projectId;
+  const { versionId } = modelConfigVersionSchema.parse(
+    await admin.ok(201, 'POST', root + '/model-configs', {
+      name: 'Missing tool information',
+      reason: 'Check tool support',
+      modelEntryVersionId: currentVersion.id,
+    }),
+  );
+  const pair = { ...(await savedPair(admin, root)), modelConfigVersionId: versionId };
   const unknown: unknown = expect.stringContaining(
     'Support is unknown. Ask an admin to complete the model entry.',
   );
-  expect(refusal).toMatchObject({
+  expect(await admin.call('POST', root + '/resolve-config', pair)).toMatchObject({
     status: 400,
     body: { refusals: [{ setting: 'toolCalls', reason: unknown }] },
   });
-});
-
-test('the config form explains locked tools even on an older capability map', async () => {
-  const { model } = await parts();
-  const { manifest, capabilities } = scriptHarness();
-  const build = harnessBuildListSchema
-    .parse(await read('harness-builds'))
-    .find((b) => b.name === manifest.name);
-  if (!build) throw new Error('Missing build');
-  const tools = capabilities.settings.tools;
-  const change = await admin.call(
-    'POST',
-    '/api/capability-entries/adapter/' + manifest.name + '/versions',
-    {
-      baseNumber: 1,
-      reason: 'Reproduce the older map',
-      entry: {
-        ...capabilities,
-        settings: { ...capabilities.settings, tools: { ...tools, reason: 'CLI tool allowlist' } },
-      },
-    },
-  );
-  expect(change.status).toBe(201);
-  const options = await read(
-    'config-options?harnessBuildId=' + build.id + '&modelEntryId=' + model.id,
-  );
-  const explanation: unknown = expect.stringMatching(/files.*terminal/i);
-  expect(options).toMatchObject({ tools: { reason: explanation } });
 });

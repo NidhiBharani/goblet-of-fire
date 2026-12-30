@@ -14,7 +14,7 @@ import {
   dollars,
   measureLabels,
   sayFormula,
-  type Measure,
+  summaryMeasures,
 } from './result-figures';
 import TrialsLink from './TrialsLink.vue';
 
@@ -29,13 +29,6 @@ const {
   failure,
   retry,
 } = useAnswer(() => props.address + '/results/spend', spendReportSchema);
-const columns: Measure[] = [
-  'pass_rate',
-  'cost_per_trial_usd',
-  'cost_per_passed_task_usd',
-  'median_duration_ms',
-  'tokens_per_trial',
-];
 /** The judge has a row of its own. */
 const unused = computed(() => spend.value?.none.filter((purpose) => purpose !== 'Judge') ?? []);
 const estimates = computed(
@@ -49,7 +42,7 @@ const list = new Intl.ListFormat('en-GB');
       <thead>
         <tr>
           <th scope="col">Config</th>
-          <th v-for="key in columns" :key="key" scope="col" class="number">
+          <th v-for="key in summaryMeasures" :key="key" scope="col" class="number">
             {{ measureLabels[key] }}
           </th>
         </tr>
@@ -60,7 +53,7 @@ const list = new Intl.ListFormat('en-GB');
             <ConfigName :name="labels.name(row.config)" :place="labels.place(row.config)" />
           </th>
           <td
-            v-for="(figure, i) in columns.map((key) =>
+            v-for="(figure, i) in summaryMeasures.map((key) =>
               displayCostFigure(row, key, estimates?.[row.config]),
             )"
             :key="i"

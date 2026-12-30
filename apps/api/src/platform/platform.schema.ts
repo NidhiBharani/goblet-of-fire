@@ -107,10 +107,8 @@ export type SetupAnswer = z.infer<typeof setupAnswer>;
 
 export const itemKind = z.enum([
   'experiment',
-  'config',
   'task',
   'task_set',
-  'profile',
   'model_config',
   'harness_config',
   'skill',

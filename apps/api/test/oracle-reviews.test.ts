@@ -1,33 +1,19 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { Platform, Visitor, newPassword, sampleProject, usePasswordLink } from './platform.js';
+import { Visitor, newPassword, type StartedApi, startApi } from './platform.js';
 
-let platform: Platform, app: NestExpressApplication, admin: Visitor, author: Visitor;
+let api: StartedApi, admin: Visitor, author: Visitor;
 let reviewer: Visitor, engineer: Visitor, projectId: string, base: string, oracle: string;
 beforeAll(async () => {
-  const password = newPassword();
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password });
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  const member = async (role: string) => {
-    const visitor = new Visitor(started.origin);
-    await visitor.signIn(role + '@test.example', password);
-    return visitor;
-  };
-  author = await member('author');
-  reviewer = await member('reviewer');
-  engineer = await member('engineer');
-  projectId = await sampleProject(author);
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword() });
+  ({ admin, projectId } = api);
+  author = await api.signIn('author');
+  reviewer = await api.signIn('reviewer');
+  engineer = await api.signIn('engineer');
   base = '/api/projects/' + projectId;
   oracle = base + '/oracle-reviews';
 });
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 const quote = { file: null, words: 'Give the total' };
 const issue = {
@@ -77,12 +63,12 @@ criteria:
 test('an upload is private and Oracle advice only describes the exact draft inspected', async () => {
   const { task, id } = await upload('PRIVATE', 'ai_and_human');
   const path = oracle + '/' + id;
-  const own = page.parse((await author.call('GET', oracle)).body);
+  const own = page.parse(await author.read('GET', oracle));
   expect(own.versions.some((v) => v.versionId === id)).toBe(true);
-  const others = page.parse((await admin.call('GET', oracle)).body);
+  const others = page.parse(await admin.read('GET', oracle));
   expect(others.versions.some((v) => v.versionId === id)).toBe(false);
-  expect((await admin.call('GET', path)).status).toBe(404);
-  expect((await admin.call('POST', path, feedback)).status).toBe(404);
+  await admin.ok(404, 'GET', path);
+  await admin.ok(404, 'POST', path, feedback);
   const read = await author.call('GET', path);
   expect(read.body).toMatchObject({
     privateDraft: true,
@@ -98,7 +84,7 @@ test('an upload is private and Oracle advice only describes the exact draft insp
     },
   });
   const data = { ...feedback, ...hash.parse(read.body) };
-  expect((await author.call('POST', path, feedback)).status).toBe(409);
+  await author.ok(409, 'POST', path, feedback);
   expect((await author.call('POST', path, data)).body).toMatchObject({
     state: 'advisory',
     findings: [issue],
@@ -107,7 +93,7 @@ test('an upload is private and Oracle advice only describes the exact draft insp
     oracleAdvice: { findings: [issue] },
   });
   await author.call('PUT', task + '/draft', { steps: [{ prompt: 'Changed' }] });
-  expect((await author.call('POST', path, data)).status).toBe(409);
+  await author.ok(409, 'POST', path, data);
   expect((await author.call('GET', task + '/draft')).body).toMatchObject({ oracleAdvice: null });
   expect((await author.call('GET', path)).body).toMatchObject({ oracleAdvice: null });
 });
@@ -130,24 +116,22 @@ test('saved findings are visible without accepting, assigning or calling a model
       { kind: 'criterion', id: 'sum', step: 1 },
     ],
   });
-  expect((await engineer.call('GET', path)).status).toBe(403);
-  expect((await reviewer.call('POST', path, feedback)).status).toBe(201);
+  await engineer.ok(403, 'GET', path);
+  await reviewer.ok(201, 'POST', path, feedback);
   const elsewhere = z
     .object({ id: z.guid() })
-    .parse((await admin.call('POST', '/api/projects', { name: 'Other' })).body);
+    .parse(await admin.read('POST', '/api/projects', { name: 'Other' }));
   const other = '/api/projects/' + elsewhere.id + '/oracle-reviews/' + versionId;
-  expect((await admin.call('GET', other)).status).toBe(404);
-  expect((await admin.call('POST', other, feedback)).status).toBe(404);
-  expect((await author.call('POST', path, { ...feedback, outcome: 'accepted' })).status).toBe(400);
-  expect((await author.call('POST', path, { ...feedback, scoring: ' ' })).status).toBe(400);
-  const result = await author.call('POST', path, feedback);
-  expect(result.status).toBe(201);
-  const { reviewId } = z.object({ reviewId: z.guid() }).parse(result.body);
+  await admin.ok(404, 'GET', other);
+  await admin.ok(404, 'POST', other, feedback);
+  await author.ok(400, 'POST', path, { ...feedback, outcome: 'accepted' });
+  await author.ok(400, 'POST', path, { ...feedback, scoring: ' ' });
+  const result = await author.ok(201, 'POST', path, feedback);
+  const { reviewId } = z.object({ reviewId: z.guid() }).parse(result);
   const review = base + '/reviews/' + reviewId;
   expect((await author.call('GET', review)).body).toMatchObject({
     state: 'advisory',
     outcome: null,
-    aiCalls: 0,
     reviewerId: null,
     answers: [],
     ai: { model: 'Oracle', answers: { scoring: feedback.scoring } },
@@ -158,8 +142,8 @@ test('saved findings are visible without accepting, assigning or calling a model
     ai: null,
     findings: [],
   });
-  expect((await author.call('POST', review + '/withdraw')).status).toBe(409);
-  expect((await admin.call('POST', review + '/finish')).status).toBe(403);
+  await author.ok(409, 'POST', review + '/withdraw');
+  await admin.ok(403, 'POST', review + '/finish');
   expect((await author.call('GET', base + '/task-versions/' + versionId)).body).toMatchObject({
     state: 'draft',
     oracleReviewId: reviewId,
@@ -169,11 +153,11 @@ test('saved findings are visible without accepting, assigning or calling a model
     findings: [],
   });
   expect((await author.call('GET', review)).body).toMatchObject({ findings: [issue] });
-  const next = page.parse((await author.call('GET', oracle + '?limit=1')).body);
+  const next = page.parse(await author.read('GET', oracle + '?limit=1'));
   expect(next.versions).toHaveLength(1);
   expect(next.nextCursor).toBeTruthy();
   const second = page.parse(
-    (await author.call('GET', oracle + '?limit=1&cursor=' + String(next.nextCursor))).body,
+    await author.read('GET', oracle + '?limit=1&cursor=' + String(next.nextCursor)),
   );
   expect(second.versions).toHaveLength(1);
   expect(second.versions).not.toEqual(next.versions);
@@ -184,23 +168,18 @@ test.each(['human_only', 'none', 'ai_only', 'ai_and_human'])(
   async (mode) => {
     const { id, task } = await upload('MODE-' + mode, mode);
     const draft = oracle + '/' + id;
-    const read = await author.call('GET', draft);
-    expect(read.status).toBe(200);
+    const read = await author.ok(200, 'GET', draft);
     const request = { ...feedback, action: 'request_changes' };
-    expect(
-      (await author.call('POST', draft, { ...request, ...hash.parse(read.body) })).status,
-    ).toBe(409);
+    await author.ok(409, 'POST', draft, { ...request, ...hash.parse(read) });
     const saved = await author.call('POST', task + '/versions', {
       note: 'Review',
       basedOnVersionId: null,
     });
     const { versionId } = version.parse(saved.body);
     const path = oracle + '/' + versionId;
-    expect((await author.call('POST', path, request)).status).toBe(403);
-    expect(
-      (await reviewer.call('POST', path, { ...request, action: 'accept', findings: [] })).status,
-    ).toBe(409);
-    expect((await reviewer.call('POST', path, { ...request, findings: [] })).status).toBe(409);
+    await author.ok(403, 'POST', path, request);
+    await reviewer.ok(409, 'POST', path, { ...request, action: 'accept', findings: [] });
+    await reviewer.ok(409, 'POST', path, { ...request, findings: [] });
     const result = await reviewer.call('POST', path, request);
     expect(result.body).toMatchObject({
       state: 'finished',
@@ -216,7 +195,6 @@ test.each(['human_only', 'none', 'ai_only', 'ai_and_human'])(
     const review = base + '/reviews/' + reviewId;
     expect((await author.call('GET', review)).body).toMatchObject({
       ai: { submittedBy: { name: 'Reviewer' } },
-      aiCalls: 0,
       answers: [],
       state: 'finished',
       review: {
@@ -225,9 +203,9 @@ test.each(['human_only', 'none', 'ai_only', 'ai_and_human'])(
         label: 'changes requested by Oracle via Reviewer',
       },
     });
-    expect((await reviewer.call('POST', path, request)).status).toBe(409);
+    await reviewer.ok(409, 'POST', path, request);
     const edit = review + '/findings/' + finding.id;
-    expect((await author.call('POST', edit + '/dismiss', { reason: 'Ignore' })).status).toBe(409);
+    await author.ok(409, 'POST', edit + '/dismiss', { reason: 'Ignore' });
     expect((await author.call('POST', edit + '/apply')).body).toMatchObject({
       basedOnVersionId: versionId,
       content: { steps: [{ prompt: 'Give the total in dollars of 15 and 27' }] },
@@ -243,33 +221,24 @@ test('an admin who wrote an unchanged part cannot decide the next version', asyn
   const { task } = await upload('COAUTHORS', 'ai_only');
   const save = async (who: Visitor, basedOnVersionId: string | null) =>
     version.parse(
-      (await who.call('POST', task + '/versions', { note: 'Revision', basedOnVersionId })).body,
+      await who.read('POST', task + '/versions', { note: 'Revision', basedOnVersionId }),
     ).versionId;
   const first = await save(author, null);
   const original = z
     .object({ content: z.record(z.string(), z.json()) })
-    .parse((await admin.call('POST', task + '/draft', { fromVersionId: first })).body);
+    .parse(await admin.read('POST', task + '/draft', { fromVersionId: first }));
   await admin.call('PUT', task + '/draft', { ...original.content, reasoning: 'Use dollars' });
   const second = await save(admin, first);
   await author.call('POST', task + '/draft', { fromVersionId: second });
   const third = await save(author, second);
   const path = oracle + '/' + third;
   expect((await admin.call('GET', path)).body).toMatchObject({ actions: ['feedback'] });
-  expect((await admin.call('POST', path, { ...feedback, action: 'request_changes' })).status).toBe(
-    403,
-  );
+  await admin.ok(403, 'POST', path, { ...feedback, action: 'request_changes' });
   const bad = { ...issue, suggestion: { ...issue.suggestion, old: 'Not in this task' } };
-  expect(
-    (await reviewer.call('POST', path, { ...feedback, findings: [bad], action: 'request_changes' }))
-      .status,
-  ).toBe(409);
-  expect(
-    (
-      await reviewer.call('POST', path, {
-        ...feedback,
-        links: [{ ...quote, kind: 'criterion', id: 'invented' }],
-      })
-    ).status,
-  ).toBe(409);
+  await reviewer.ok(409, 'POST', path, { ...feedback, findings: [bad], action: 'request_changes' });
+  await reviewer.ok(409, 'POST', path, {
+    ...feedback,
+    links: [{ ...quote, kind: 'criterion', id: 'invented' }],
+  });
   expect((await admin.call('GET', path)).body).toMatchObject({ state: 'draft' });
 });

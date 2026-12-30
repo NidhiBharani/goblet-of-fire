@@ -207,7 +207,6 @@ const taskSummarySchema = z.object({
   versionId: z.string(),
   name: z.string(),
   number: z.number(),
-  agent: z.object({ id: z.string(), name: z.string() }).nullable(),
   tags: taskTagsSchema,
   /** One for each check, in order. */
   checkTypes: z.array(checkTypeSchema),
@@ -228,13 +227,11 @@ const taskVersionSummarySchema = taskSummarySchema
     versionId: true,
     number: true,
     name: true,
-    agent: true,
     tags: true,
     networkPolicy: true,
   })
   .extend({
-    hasRubric: z.boolean().default(false),
-    rubricCount: z.int().nonnegative().optional(),
+    rubricCount: z.int().nonnegative(),
     /** What the versions of one task share. */
     taskId: z.string(),
     allowedDomains: z.array(z.string()),
@@ -286,7 +283,7 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
   note: z.string(),
   contentHash: z.string(),
   question: z.string(),
-  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
+  startingFiles: z.array(file),
 });
 export type TaskVersionAnswer = z.infer<typeof taskVersionSchema>;
 export type CheckAnswer = TaskVersionAnswer['checks'][number];

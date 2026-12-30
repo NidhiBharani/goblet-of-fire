@@ -1,4 +1,4 @@
-import { named, text } from '../response-fields.js';
+import { answer, named, withId, withState, withVersionId } from '../answers.js';
 import { openMatrix } from '../choose-matrix.js';
 import { region, waitForVerdict } from '../results-page.js';
 import { cleanupProbe } from '../cleanup-probe.js';
@@ -6,7 +6,9 @@ import { setPassword } from '../sign-in.js';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { compose, publishedAddress, services, setupLog } from '../compose.js';
+import { createDraft } from '../experiment-screen.js';
 
 /** Real trials, tried again after each provider fault. */
 test.setTimeout(180_000);
@@ -38,13 +40,17 @@ async function signIn(page: Page, email: string): Promise<void> {
 // A clean installation has no tasks. Each filtered test can prepare the same example independently.
 async function publishExample(request: APIRequestContext) {
   const url = publishedAddress() + '/api';
-  const session: unknown = await (await request.get(url + '/session')).json();
-  if (!session || typeof session !== 'object' || !('projects' in session))
-    throw Error('Missing session');
-  const project = text(named(session.projects, 'Sample project'), 'id');
+  const { projects } = await answer(
+    await request.get(url + '/session'),
+    z.object({ projects: z.array(withId.extend({ name: z.string() })) }),
+  );
+  const project = named(projects, 'Sample project').id;
   const base = url + '/projects/' + project;
-  const tasks: unknown = await (await request.get(base + '/tasks')).json();
-  if (named(tasks, 'Add three amounts')) return;
+  const tasks = await answer(
+    await request.get(base + '/tasks'),
+    z.array(z.object({ name: z.string() })),
+  );
+  if (tasks.some(({ name }) => name === 'Add three amounts')) return;
   const created = await request.post(base + '/tasks', {
     data: {
       key: 'SUM-01',
@@ -54,8 +60,8 @@ async function publishExample(request: APIRequestContext) {
       tags: { focus: 'Arithmetic', measures: 'control' },
     },
   });
-  expect(created.ok(), await created.text()).toBe(true);
-  const task = base + '/tasks/' + text(await created.json(), 'taskId');
+  const { taskId } = await answer(created, z.object({ taskId: z.string() }));
+  const task = base + '/tasks/' + taskId;
   const draft = await request.put(task + '/draft', {
     data: {
       steps: [
@@ -71,11 +77,11 @@ async function publishExample(request: APIRequestContext) {
   const saved = await request.post(task + '/versions', {
     data: { basedOnVersionId: null, note: 'Arithmetic' },
   });
-  expect(saved.ok(), await saved.text()).toBe(true);
-  const version = base + '/task-versions/' + text(await saved.json(), 'versionId');
+  const { versionId } = await answer(saved, withVersionId);
+  const version = base + '/task-versions/' + versionId;
   expect((await request.post(version + '/validation')).ok()).toBe(true);
   await expect
-    .poll(async () => text(await (await request.get(version + '/validation')).json(), 'state'), {
+    .poll(async () => (await answer(await request.get(version + '/validation'), withState)).state, {
       timeout: 60_000,
     })
     .toBe('passed');
@@ -196,9 +202,7 @@ test.describe('Canned model', () => {
       .getByRole('navigation', { name: 'Main' })
       .getByRole('link', { name: 'Experiments' })
       .click();
-    await button('New experiment').click();
-    await page.getByLabel('Name', { exact: true }).fill('Arithmetic budgets');
-    await button('Create draft').click();
+    await createDraft(page, 'Arithmetic budgets');
     const tasks = region(page, 'Tasks');
     await tasks.getByLabel('Main Add three amounts', { exact: true }).check();
     await tasks.getByLabel('Trials per main task').fill('1');

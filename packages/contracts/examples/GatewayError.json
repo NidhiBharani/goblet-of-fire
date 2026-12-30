@@ -14,13 +14,7 @@
     }
   },
   "invalid": {
-    "a code that does not exist": {
-      "change": { "code": "bored" },
-      "fault": "code"
-    },
-    "no message": {
-      "remove": "message",
-      "fault": "message"
-    }
+    "a code that does not exist": { "path": "/code", "value": "bored", "fault": "code" },
+    "no message": { "path": "/message", "remove": true, "fault": "message" }
   }
 }

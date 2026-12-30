@@ -10,8 +10,8 @@ import { summary } from '../reviews/reviews.js';
 import type { Db } from '../trail/sources.js';
 import type { CheckReply } from './check-reply.js';
 import { dashboardSchema, type Dashboard } from './dashboard.schema.js';
-import { listRuns } from './runs.js';
-import type { Filters, RunRow } from './runs.schema.js';
+import { listRuns, type RunRow } from './runs.js';
+import type { Filters } from './runs.schema.js';
 import { snapshotSchema } from './report.schema.js';
 
 async function pending(db: Db, projectId: string, caller: Caller, owners: Map<string, string>) {
@@ -139,14 +139,8 @@ export async function dashboard(
   // Shared tasks belong to one experiment here. Unrelated task sets must not erase a run's figures.
   for (const e of experiments) {
     hypotheses.set(e.id, planSchema.parse(e.plan).hypothesis);
-    const { runs } = await listRuns(
-      db,
-      url,
-      checks,
-      projectId,
-      q,
-      e.runs.map((r) => r.id),
-    );
+    const ids = e.runs.map((r) => r.id);
+    const { runs } = await listRuns(db, url, checks, projectId, q, ids, true);
     history.push(...runs);
   }
   history.sort((a, b) => a.number - b.number);
@@ -191,18 +185,6 @@ export async function dashboard(
       endedAt: r.endedAt,
       openAt: open(r),
     }));
-  // A historical run can retain its per-agent breakdown. New plans compare configs directly.
-  const historical =
-    latest && experiments.some((e) => e.id === latest && planSchema.parse(e.plan).agentIds?.length);
-  const byConfigAndAgent = latestRuns.map((r) => ({
-    configVersionId: r.configVersion.versionId,
-    passRate: r.passRate,
-    agents: (historical ? r.byAgent : []).map((a) => ({
-      id: a.agentId,
-      name: r.taskVersions.find((t) => t.agent?.id === a.agentId)?.agent?.name ?? a.agentId,
-      passRate: a.passRate,
-    })),
-  }));
   const monthly = demo ? null : await budget(db, projectId);
   const grants = { ...platformGrants(caller), ...projectGrants(caller, projectId) };
   const usage = await deploymentUsage(
@@ -229,6 +211,5 @@ export async function dashboard(
     ...usage,
     runs,
     latestVerdicts,
-    byConfigAndAgent,
   });
 }

@@ -1,8 +1,10 @@
-import { startExperiment } from '../start-experiment.js';
+import { recallTasks, startExperiment } from '../start-experiment.js';
 import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { compose } from '../compose.js';
 import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
+import { answer } from '../answers.js';
 
 /** Real trials, and simulated runs that take a while on a busy machine. */
 test.setTimeout(300_000);
@@ -10,15 +12,11 @@ test.setTimeout(300_000);
 async function plan(page: Page, name: string) {
   await signIn(page, 'engineer');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  const main = Array.from(
-    { length: 12 },
-    (_, index) =>
-      'Recall ' +
-      String(index + 1).padStart(2, '0') +
-      ', ' +
-      (index < 10 ? 'second model only' : 'both models'),
-  );
-  return startExperiment(page, name, { main, draft: true, trialsPerTask: { main: 1, other: 1 } });
+  return startExperiment(page, name, {
+    main: recallTasks(12),
+    draft: true,
+    trialsPerTask: { main: 1, other: 1 },
+  });
 }
 
 test('a locked plan follows statistical calibration as grading recovers', async ({ page }) => {
@@ -88,15 +86,7 @@ test('Validity shows all 24 scored trials, the applied settings and task review 
   const name = 'Applied settings';
   const { address, comparedId } = await plan(page, name);
   const api = '/api' + address;
-  const draft: unknown = await (await page.request.get(api)).json();
-  if (
-    !draft ||
-    typeof draft !== 'object' ||
-    !('plan' in draft) ||
-    !draft.plan ||
-    typeof draft.plan !== 'object'
-  )
-    throw Error('Missing draft plan');
+  const draft = await answer(await page.request.get(api), z.object({ plan: z.looseObject({}) }));
   const compared = [{ configVersionId: comparedId, label: 'Second model' }];
   expect(
     (await page.request.put(api, { data: { name, plan: { ...draft.plan, compared } } })).ok(),

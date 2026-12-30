@@ -21,7 +21,7 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { folders, importFolder, upload } from './folders.js';
+import { folders, upload } from './folders.js';
 import { readTaskFolder } from './read-folder.js';
 import { importPreviewSchema } from './task.schema.js';
 import { makeTask } from './tasks.controller.js';
@@ -91,24 +91,12 @@ export class ImportsController {
     @Req() req: Request,
     @Query({ schema: destination }) target: Destination,
   ) {
-    return this.import(id, caller.id, await upload(req), 'imported', target);
-  }
-  // Keep the existing route for privately mounted imports. New drafts are user imports.
-  @Post('shipped')
-  @Needs(['task.edit', 'answer.view'], projectInAddress)
-  async shipped(
-    @Param('projectId') id: string,
-    @CurrentCaller() caller: Caller,
-    @Query({ schema: destination }) target: Destination,
-  ) {
-    const files = this.settings.tasksFolder ? await importFolder(this.settings.tasksFolder) : [];
-    return this.import(id, caller.id, files, 'folder', target);
+    return this.import(id, caller.id, await upload(req), target);
   }
   private async import(
     projectId: string,
     accountId: string,
     files: Awaited<ReturnType<typeof upload>>,
-    source: 'imported' | 'folder',
     { taskSetId, confirm }: Destination,
   ) {
     const problems: Problem[] = [];
@@ -193,7 +181,7 @@ export class ImportsController {
             };
           });
           // Bind confirmation to the files and the caller’s current draft, even if only its content changed.
-          const token = contentHash({ accountId, taskSetId, source, parsed, matches });
+          const token = contentHash({ accountId, taskSetId, parsed, matches });
           if (confirm === undefined) return importPreviewSchema.parse({ taskSetId, token, items });
           if (confirm !== token) changed();
           const drafts = [];

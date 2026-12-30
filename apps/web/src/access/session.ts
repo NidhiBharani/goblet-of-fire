@@ -12,6 +12,7 @@ import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
+import { roles } from './answers';
 import { forgetEverything, queryClient } from '../api/query-client';
 
 const nothing = z.undefined();
@@ -86,6 +87,13 @@ export function useProject(): ComputedRef<SessionAnswer['projects'][number] | un
       (route.params['projectId'] ? undefined : projects[0])
     );
   });
+}
+
+/** The roles of the person in words, those an admin made by their own names. */
+export function roleNames(session: SessionAnswer | undefined): string | undefined {
+  return session?.roles
+    .map((name) => roles[name] ?? session.customRoleNames?.[name] ?? 'Custom role')
+    .join(', ');
 }
 
 export async function signIn(body: SignIn): Promise<void> {

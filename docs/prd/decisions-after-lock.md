@@ -29,7 +29,7 @@ Milestone 9 and [ADR-0015](../adr/0015-configs-and-deployments.md) retire `agent
 
 | Area | Permission | What it allows | Applies | Admin | Engineer | Author | Reviewer | Decision maker |
 |---|---|---|---|---|---|---|---|---|
-| Building | deployment.view | List deployments, including selected versions, status, limits and change history. List or read historical Agent names and IDs. | Their projects | Yes | Yes | Yes |  | Yes |
+| Building | deployment.view | List deployments, including selected versions, status, limits and change history. | Their projects | Yes | Yes | Yes |  | Yes |
 
 ## Failure diagnosis
 

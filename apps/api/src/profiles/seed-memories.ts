@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Prisma, SeedMemory, SeedMemoryVersion } from '../generated/prisma/client.js';
 import type { NewSeedMemory, SeedMemoryAnswer, SeedMemoryChange } from './profile.schema.js';
-import { describe, inProject, newest, versionFields } from './versions.js';
+import { describe, inProject, newest, versionFields, type DraftOrigin } from './versions.js';
 
 export function describeSeedMemory(item: SeedMemory, version: SeedMemoryVersion): SeedMemoryAnswer {
   return { ...describe(item, version), text: version.text };
@@ -13,7 +13,7 @@ export async function saveSeedMemory(
   savedById: string | null,
   input: NewSeedMemory | SeedMemoryChange,
   id?: string,
-  origin?: import('./versions.js').DraftOrigin,
+  origin?: DraftOrigin,
 ) {
   if (id) {
     inProject(projectId, id);

@@ -10,7 +10,7 @@
     "mistral-5-nano": {
       "replies": [
         {
-          "text": "{\"category\": \"wrong_tool\", \"evidence\": [{\"position\": 4, \"quote\": \"Reply with the total\"}]}",
+          "text": "{\"category\": \"wrong_tool\", \"evidence\": [{\"position\": 5, \"quote\": \"Reply with the total\"}]}",
           "cost_usd": 0.01,
           "usage": { "prompt_tokens": 100, "completion_tokens": 30 }
         }

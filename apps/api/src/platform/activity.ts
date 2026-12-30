@@ -14,3 +14,20 @@ export async function recordActivity(tx: Prisma.TransactionClient, entry: Entry)
   });
   await tx.activityEntry.create({ data: { ...entry, personName: person.name } });
 }
+
+/** Records a change of a project's settings, or of the platform's when no project is given. */
+export function recordSettingChange(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+  targetName: string,
+  projectId?: string,
+) {
+  return recordActivity(tx, {
+    accountId,
+    action: 'setting_changed',
+    targetName,
+    ...(projectId === undefined
+      ? { targetKind: 'settings', targetId: null }
+      : { targetKind: 'project', targetId: projectId, projectId }),
+  });
+}

@@ -29,7 +29,6 @@ const key = z.object({
   name: z.string(),
   details: z.boolean(),
   revokedAt: z.iso.datetime().nullable(),
-  legacyArchivedAt: z.iso.datetime().nullable(),
 });
 const {
   data: keys,
@@ -123,13 +122,12 @@ function revoke(id: string) {
         <tr v-for="entry in keys" :key="entry.id">
           <th scope="row">{{ entry.name }}</th>
           <td><AllowedMark :allowed="false" /></td>
-          <td><AllowedMark :allowed="!entry.revokedAt && !entry.legacyArchivedAt" /></td>
+          <td><AllowedMark :allowed="!entry.revokedAt" /></td>
           <td>
-            <AllowedMark :allowed="entry.details && !entry.revokedAt && !entry.legacyArchivedAt" />
+            <AllowedMark :allowed="entry.details && !entry.revokedAt" />
           </td>
           <td class="number">
             <span v-if="entry.revokedAt" class="muted">Revoked</span>
-            <span v-else-if="entry.legacyArchivedAt" class="muted">Archived</span>
             <button v-else class="link" :disabled="busy" @click="revoking = entry">Revoke</button>
           </td>
         </tr>

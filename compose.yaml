@@ -95,7 +95,6 @@ services:
       EGRESS_PROXY_CONTAINER: ${COMPOSE_PROJECT_NAME}-egress-proxy-1
       RUNNER_IMAGE_TAG: ${IMAGE_TAG:-local}
       # Left out of .env, these keep the values .env.example shows.
-      CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
       PROXY_FAULTS_BEFORE_PAUSE: ${PROXY_FAULTS_BEFORE_PAUSE:-}
       PROXY_CHECK_SECONDS: ${PROXY_CHECK_SECONDS:-}
       TRIAL_STOP_GRACE_SECONDS: ${TRIAL_STOP_GRACE_SECONDS:-}

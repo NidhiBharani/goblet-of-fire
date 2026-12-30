@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -95,11 +96,24 @@ def invalid_examples() -> list[Any]:
         examples = read(file)
         first = next(iter(examples["valid"].values()))
         for name, mistake in examples["invalid"].items():
-            example = {**first, **mistake.get("change", {})}
-            example.pop(mistake.get("remove"), None)
+            example = make_invalid(first, mistake)
             model = MODELS[file.split("/")[0]]
             params.append(pytest.param(model, example, mistake["fault"], id=f"{file}: {name}"))
     return params
+
+
+def make_invalid(example: Any, mistake: dict[str, Any]) -> Any:  # noqa: ANN401
+    """A copy with the value at the mistake's JSON Pointer replaced, added or removed."""
+    *parents, last = mistake["path"].split("/")[1:]
+    changed = parent = deepcopy(example)
+    for key in parents:
+        parent = parent[int(key) if isinstance(parent, list) else key]
+    field = int(last) if isinstance(parent, list) else last
+    if mistake.get("remove"):
+        del parent[field]
+    else:
+        parent[field] = mistake["value"]
+    return changed
 
 
 def named(refusal: ValidationError) -> set[int | str]:

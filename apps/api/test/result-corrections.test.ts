@@ -1,23 +1,13 @@
-import { configVersionSchema } from '../src/configs/config.schema.js';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { replayExport } from './replay-export.js';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import { snapshotSchema } from '../src/reports/report.schema.js';
+import { versionContent } from '../src/tasks/task.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { platform, readResults, start, waitFor, waitForResults, nth } from './result-fixture.js';
-
-async function acceptCheck(root: string, id: string) {
-  const version = root + 'task-versions/' + id;
-  expect((await platform.admin.call('POST', version + '/validation')).status).toBe(201);
-  await waitFor('validation', async () => {
-    const { state } = z
-      .object({ state: z.string() })
-      .parse((await platform.admin.call('GET', version + '/validation')).body);
-    if (state === 'failed') throw new Error('Reference did not validate.');
-    return state === 'passed' ? true : undefined;
-  });
-  expect((await platform.admin.call('POST', version + '/ready')).status).toBe(201);
-}
+import { platform, readResults, start, waitFor, waitForResults } from './result-fixture.js';
+import { saveVersion, accept } from './task-authoring.js';
 
 test('review counts saved replies and saving leaves trial scores, results and recorded verdicts intact', async () => {
   const address = await makeDraft(
@@ -26,7 +16,7 @@ test('review counts saved replies and saving leaves trial scores, results and re
     { main: ['Order total'] },
     '=Sum, "total"\nsecond line',
   );
-  expect((await platform.admin.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
+  await platform.admin.ok(202, 'POST', address + '/start', { seed: 7 });
   const results = await waitForResults(address);
   const root = '/api/projects/' + platform.project + '/';
   const read = async (path: string) => (await platform.admin.call('GET', path)).body;
@@ -38,8 +28,6 @@ test('review counts saved replies and saving leaves trial scores, results and re
   expect(csv).toContain('configVersionId');
   expect(csv).toContain('taskSetVersionId');
   expect(csv).toContain('taskVersionNumber');
-  expect(csv).toContain('profileVersionNumber');
-  expect(csv).toContain('"No profile"');
   expect(csv).toContain('judgeCostUsd');
   expect(csv).toContain('scores');
   const evidence = () => Promise.all(trials.map(({ id }) => platform.readTrial(id)));
@@ -48,31 +36,6 @@ test('review counts saved replies and saving leaves trial scores, results and re
   const fromVersionId = plan.tasks[0]?.taskVersionId;
   const compared = plan.compared[0]?.configVersionId;
   if (!compared || !fromVersionId) throw new Error('Missing versions');
-  const config = z
-    .object({ configId: z.string() })
-    .parse(await read(root + 'config-versions/' + compared));
-  for (const [choice, form] of [
-    ['left-out', results.leftOut],
-    ['counted-as-failures', results.countedAsFailures],
-  ] as const) {
-    const versions = z
-      .array(
-        z.object({
-          versionId: z.string(),
-          runs: z.array(
-            z.object({ experiment: z.object({ id: z.string() }), verdict: z.string().nullable() }),
-          ),
-        }),
-      )
-      .parse(
-        await read(root + 'configs/' + config.configId + '/versions?awaiting-diagnosis=' + choice),
-      );
-    expect(
-      versions
-        .find((v) => v.versionId === compared)
-        ?.runs.find((r) => address.endsWith(r.experiment.id))?.verdict,
-    ).toBe(nth(form.comparisons, 0).verdict);
-  }
   for (const kind of ['model_entry', 'harness_build']) {
     const trail = z
       .object({
@@ -94,23 +57,23 @@ test('review counts saved replies and saving leaves trial scores, results and re
   if (!run) throw new Error('No run');
   const detail = root + 'runs/' + run.id;
   const original = await read(detail);
-  const version = configVersionSchema.parse(await read(root + 'config-versions/' + compared));
-  expect(
-    (
-      await platform.admin.call('POST', root + 'configs/' + config.configId + '/versions', {
-        configVersionId: compared,
-        harnessBuildId: version.harnessBuildId,
-        modelEntryId: version.modelEntryId,
-        settings: { ...version.settings, stepBudget: version.settings.stepBudget + 1 },
-        reason: 'More steps',
-      })
-    ).status,
-  ).toBe(201);
+  const version = configVersionListSchema
+    .parse(await read(address + '/config-versions'))
+    .find((v) => v.versionId === compared);
+  if (!version) throw new Error('Missing config');
+  const { harnessConfigVersionId, harnessBuildId, harnessSettings } = version;
+  const { configId } = z
+    .object({ configId: z.guid() })
+    .parse(await read(root + 'harness-config-versions/' + harnessConfigVersionId));
+  await platform.admin.ok(201, 'POST', root + 'harness-configs/' + configId + '/versions', {
+    baseVersionId: harnessConfigVersionId,
+    harnessBuildId,
+    settings: { ...harnessSettings, stepBudget: harnessSettings.stepBudget + 1 },
+    reason: 'More steps',
+  });
   const draft = z
     .object({ id: z.string(), content: z.record(z.string(), z.json()) })
-    .parse(
-      (await platform.admin.call('POST', root + 'drafts', { kind: 'task', fromVersionId })).body,
-    );
+    .parse(await platform.admin.read('POST', root + 'drafts', { kind: 'task', fromVersionId }));
   const path = root + 'drafts/' + draft.id;
   const scoring = {
     ...draft.content,
@@ -122,14 +85,16 @@ test('review counts saved replies and saving leaves trial scores, results and re
   });
   // A check-only edit is free. The old task also needs a reference solution to pass validation.
   await platform.admin.call('PUT', path, { ...scoring, answer: { finalAnswer: '42' } });
-  const saved = await platform.admin.call('POST', path + '/save', {
+  const saved = await platform.admin.ok(201, 'POST', path + '/save', {
     seenVersionId: fromVersionId,
     reason: 'Require the number alone',
   });
-  expect(saved.status).toBe(201);
   expect(original).toMatchObject({ passRate: { value: 1 } });
   expect(await read(detail + '?scoring=current')).toMatchObject({ passRate: { value: 1 } });
-  await acceptCheck(root, z.object({ versionId: z.guid() }).parse(saved.body).versionId);
+  await accept(
+    platform,
+    root + 'task-versions/' + z.object({ versionId: z.guid() }).parse(saved).versionId,
+  );
   expect(await read(detail + '?scoring=current')).toMatchObject({ passRate: { value: 0 } });
   expect(await read(detail + '?scoring=original')).toEqual(original);
   expect(await evidence()).toEqual(before);
@@ -141,19 +106,15 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
   const root = '/api/projects/' + project;
   const address = await start({ main: ['Wrong answer'] });
   const original = await waitForResults(address);
-  const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+  const rows = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials'));
   const first = rows[0];
   if (!first?.taskId) throw new Error('No trial');
   const path = root + '/trials/' + first.id;
   const before = await Promise.all(rows.map((t) => platform.readTrial(t.id)));
-  expect(
-    (
-      await admin.call('POST', path + '/diagnoses', {
-        cause: 'task',
-        note: 'Check needs correction',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', path + '/diagnoses', {
+    cause: 'task',
+    note: 'Check needs correction',
+  });
   expect((await platform.readTrial(first.id)).result).toBe('not_scored_task_fault');
   await waitFor('diagnosis on score version 1', async () => {
     const r = await readResults(address);
@@ -162,54 +123,41 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
       : undefined;
   });
   const task = root + '/tasks/' + first.taskId;
-  const draft = z.object({ content: z.record(z.string(), z.json()) }).parse(
-    (
-      await admin.call('POST', root + '/drafts', {
-        kind: 'task',
-        fromVersionId: first.taskVersionId,
-      })
-    ).body,
+  const draft = z.object({ content: versionContent }).parse(
+    await admin.read('POST', root + '/drafts', {
+      kind: 'task',
+      fromVersionId: first.taskVersionId,
+    }),
   );
-  await admin.call('PUT', task + '/draft', {
+  // The wrong check is on the task's only step, so the correction replaces it there.
+  const content = {
     ...draft.content,
-    reasoning: 'Allow near totals',
-    answer: { finalAnswer: '41' },
-    checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
-  });
-  const { versionId } = z.object({ versionId: z.string() }).parse(
-    (
-      await admin.call('POST', task + '/versions', {
-        basedOnVersionId: first.taskVersionId,
-        note: 'Allow 41',
-      })
-    ).body,
-  );
+    steps: draft.content.steps.map((step) => ({
+      ...step,
+      reasoning: 'Allow near totals',
+      answer: { finalAnswer: '41' },
+      checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
+    })),
+  };
+  const { versionId, version } = await saveVersion(admin, task, content, first.taskVersionId);
   const versions = address + '/score-versions';
-  await acceptCheck(root + '/', versionId);
-  expect(
-    (
-      await admin.call('POST', versions, {
-        reason: 'Correct check',
-        changes: [{ taskId: first.taskId, versionId }],
-      })
-    ).status,
-  ).toBe(201);
+  await accept(platform, version);
+  await admin.ok(201, 'POST', versions, {
+    reason: 'Correct check',
+    changes: [{ taskId: first.taskId, versionId }],
+  });
   await waitFor('new score', async () => {
-    const data = z
-      .array(z.object({ state: z.string() }))
-      .parse((await admin.call('GET', versions)).body);
+    const data = z.array(z.object({ state: z.string() })).parse(await admin.read('GET', versions));
     return data[1]?.state === 'completed' ? true : undefined;
   });
-  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  await admin.ok(201, 'POST', versions + '/2/official');
   const recorded = '?scoring=recorded&scoreVersion=1';
   const rescored = '?scoring=recorded&scoreVersion=2';
   for (const [query, scoreVersion, result] of [
     [recorded, 1, 'failed_wrong_result'],
     [rescored, 2, 'passed'],
   ] as const) {
-    const list = experimentTrialsSchema.parse(
-      (await admin.call('GET', address + '/trials' + query)).body,
-    );
+    const list = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials' + query));
     expect(list).toMatchObject(rows.map(({ id }) => ({ id, scoreVersion, result })));
     expect((await admin.call('GET', path + query)).body).toMatchObject({
       result,
@@ -224,7 +172,7 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     scoreVersion: 2,
     scoredTaskVersionId: versionId,
   });
-  expect((await admin.call('GET', path + '?scoreVersion=99')).status).toBe(404);
+  await admin.ok(404, 'GET', path + '?scoreVersion=99');
   const exported = (await admin.call('GET', address + '/export?format=json')).body;
   expect(exported).toMatchObject({
     scoreVersion: 2,
@@ -257,4 +205,33 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     countedAsFailures: original.countedAsFailures,
     revised: { countedAsFailures: { method: { seed: 7 } } },
   });
+});
+
+test('an earlier experiment whose only main task has no score is listed with 0 main tasks', async () => {
+  const { admin, project } = platform;
+  const first = await start({ main: ['Wrong answer'] });
+  await waitForResults(first);
+  const trials = experimentTrialsSchema.parse(await admin.read('GET', first + '/trials'));
+  for (const { id } of trials) {
+    await admin.ok(201, 'POST', '/api/projects/' + project + '/trials/' + id + '/diagnoses', {
+      cause: 'platform',
+      note: 'Fault ' + id,
+    });
+  }
+  await waitFor('results without a scored trial', async () => {
+    const r = await readResults(first);
+    return r.state === 'worked out' &&
+      r.revised?.countedAsFailures.comparisons.every((c) => c.main_tasks === null)
+      ? true
+      : undefined;
+  });
+  const second = await start({ main: ['Wrong answer'] });
+  await waitForResults(second);
+  const { earlierExperiments } = snapshotSchema
+    .pick({ earlierExperiments: true })
+    .strip()
+    .parse(await admin.read('GET', second + '/report'));
+  expect(earlierExperiments.find((e) => first.endsWith(e.id))?.verdicts).toMatchObject([
+    { verdict: 'no_verdict', points: null, mainTasks: 0 },
+  ]);
 });

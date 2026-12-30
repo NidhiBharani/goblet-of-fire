@@ -23,23 +23,9 @@
     }
   },
   "invalid": {
-    "no sender": {
-      "remove": "sender",
-      "fault": "sender"
-    },
-    "a sender that does not exist": {
-      "change": {
-        "sender": "judge"
-      },
-      "fault": "sender"
-    },
-    "no text": {
-      "remove": "text",
-      "fault": "text"
-    },
-    "reasoning left out": {
-      "remove": "reasoning",
-      "fault": "reasoning"
-    }
+    "no sender": { "path": "/sender", "remove": true, "fault": "sender" },
+    "a sender that does not exist": { "path": "/sender", "value": "judge", "fault": "sender" },
+    "no text": { "path": "/text", "remove": true, "fault": "text" },
+    "reasoning left out": { "path": "/reasoning", "remove": true, "fault": "reasoning" }
   }
 }

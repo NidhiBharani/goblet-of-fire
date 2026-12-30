@@ -1,25 +1,38 @@
-import { recordActivity } from '../platform/activity.js';
-import { checkBaseline, readDefaults, storedDefaults } from './defaults.js';
-import { setDefaultsSchema, type SetDefaults } from './options.schema.js';
-import { SETTINGS, type Settings } from '../settings.js';
-import { emptyPlan } from './plan.js';
-import { platformGrants } from '../access/caller.js';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { toJson } from '../database/to-json.js';
-import { followUp } from './follow-up.js';
-import { SampleSizePlanner } from './sample-size-planner.js';
-import { followUpSchema, type FollowUp } from './options.schema.js';
-import { Get, Put } from '@nestjs/common';
-import { budget, setBudget } from './project-budget.js';
-import { setBudgetSchema, type SetBudget } from './options.schema.js';
-import { Body, Controller, Inject, Param, Post, ParseUUIDPipe } from '@nestjs/common';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { CurrentCaller, platformGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
+import { toJson } from '../database/to-json.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
+import { recordSettingChange } from '../platform/activity.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import { checkBaseline, readDefaults, storedDefaults } from './defaults.js';
+import { followUp } from './follow-up.js';
 import { buildMatrix } from './matrix.js';
 import { matrixRequestSchema, type MatrixRequest } from './matrix.schema.js';
+import {
+  followUpSchema,
+  setBudgetSchema,
+  setDefaultsSchema,
+  type FollowUp,
+  type SetBudget,
+  type SetDefaults,
+} from './options.schema.js';
+import { emptyPlan } from './plan.js';
+import { budget, setBudget } from './project-budget.js';
+import { SampleSizePlanner } from './sample-size-planner.js';
+
 @Controller('projects/:projectId')
 export class OptionsController {
   constructor(
@@ -99,21 +112,12 @@ export class OptionsController {
     @CurrentCaller() caller: Caller,
   ) {
     const { reviewMode, ...plan } = input;
-    if (plan.analysis.groupBy === 'agent')
-      throw new BadRequestException('Group by measure, grader or turn grouping off.');
     await this.db.$transaction(async (tx) => {
       const before = await storedDefaults(tx, projectId);
       if (before.reviewMode !== reviewMode && !platformGrants(caller)['policy.edit'])
         throw new ForbiddenException();
       await checkBaseline(tx, projectId, plan);
-      await recordActivity(tx, {
-        accountId: caller.id,
-        action: 'setting_changed',
-        targetKind: 'project',
-        targetId: projectId,
-        targetName: 'Project defaults',
-        projectId,
-      });
+      await recordSettingChange(tx, caller.id, 'Project defaults', projectId);
       await tx.project.update({
         where: { id: projectId },
         data: { startingMode: reviewMode, experimentDefaults: toJson(plan) },

@@ -20,6 +20,7 @@ import {
   modules,
   roles,
   isTest,
+  testsOfParts,
 } from './selection.ts';
 
 process.chdir(resolve(import.meta.dirname, '../..'));
@@ -28,12 +29,11 @@ const commit = git('rev-parse', 'HEAD');
 const clean = () => git('rev-parse', 'HEAD') === commit && !git('status', '--porcelain');
 const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard')
   .split('\0')
-  .filter(Boolean);
+  // Git still lists a file that was deleted and not yet committed.
+  .filter((file) => file && existsSync(file));
 const tests = inventory(files);
 const harnesses = harnessParts(files);
-const entries = [...tests.values()].flatMap((test) =>
-  test.part === 'harness' ? harnesses.map((part) => ({ ...test, part })) : [test],
-);
+const entries = testsOfParts(tests, harnesses);
 const parts = [...new Set(['checks', ...entries.map((test) => test.part)])];
 const store = join(process.env.GOF_RESULTS ?? '.scratch/results', commit);
 const [mode = 'all', ...args] = process.argv.slice(2);

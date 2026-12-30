@@ -27,9 +27,7 @@ const { data, failure, retry } = useAnswer(
       <RouterLink v-else-if="data" :to="`/projects/${projectId}/playground`">Playground</RouterLink>
       / Chat record
     </template>
-    <span v-if="data" class="muted"
-      >{{ data.config.name }} {{ data.config.version ? `v${data.config.version}` : '' }}</span
-    >
+    <span v-if="data" class="muted">{{ data.config.name }}</span>
   </PageHead>
   <ErrorNote v-if="failure" what="Chat record" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />

@@ -45,9 +45,9 @@ def grade(request: GradeRequest) -> GradeResult:
     for check in request.checks:
         match check:
             case FileAbsent():
-                result = _state(
-                    check.name, check.path, "Absent", "Present" if check.path in files else "Absent"
-                )
+                there = check.path in files
+                found = "Present" if there else "Absent"
+                result = _state(check.name, check.path, "Absent", found, same=not there)
             case OnlyChanged():
                 before = {f.path: f for f in request.starting_files}
                 after = {f.path: f for f in request.files}
@@ -56,11 +56,13 @@ def grade(request: GradeRequest) -> GradeResult:
                     for p in after.keys() | before.keys()
                     if p not in after or p not in before or not _same_file(before[p], after[p])
                 }
+                unexpected = sorted(changed.difference(p.root for p in check.paths))
                 result = _state(
                     check.name,
                     "Unexpected changes",
                     "[]",
-                    json.dumps(sorted(changed.difference(p.root for p in check.paths))),
+                    json.dumps(unexpected),
+                    same=not unexpected,
                 )
             case FileJsonEquals():
                 result = _json_value(check, files)
@@ -142,8 +144,7 @@ def _same_file(before: OutputFile, after: OutputFile) -> bool:
     return original is not None and original == digest(after)
 
 
-def _state(name: str, path: str, expected: str, found: str | None) -> CheckResult:
-    same = found == expected
+def _state(name: str, path: str, expected: str, found: str | None, *, same: bool) -> CheckResult:
     return CheckResult(
         name=name,
         looked_at=path,
@@ -155,7 +156,7 @@ def _state(name: str, path: str, expected: str, found: str | None) -> CheckResul
 
 
 def _json_value(check: FileJsonEquals, files: Files) -> CheckResult:
-    found = None
+    found, same = None, False
     try:
         value: JsonValue = json.loads(files.get(check.path) or "")
         for token in check.pointer.split("/")[1:]:
@@ -172,6 +173,7 @@ def _json_value(check: FileJsonEquals, files: Files) -> CheckResult:
             else:
                 raise KeyError(key)
         found = json.dumps(value, sort_keys=True, allow_nan=False)
+        same = _same_json(value, check.expected)
     except ValueError, KeyError, IndexError, RecursionError:
         pass
     return _state(
@@ -179,7 +181,19 @@ def _json_value(check: FileJsonEquals, files: Files) -> CheckResult:
         check.path + "#" + check.pointer,
         json.dumps(check.expected, sort_keys=True),
         found,
+        same=same,
     )
+
+
+def _same_json(one: JsonValue, other: JsonValue) -> bool:
+    """Whether two values are equal in JSON, where 2 is 2.0 and, unlike in Python, 1 is not true."""
+    match one, other:
+        case dict(), dict():
+            return one.keys() == other.keys() and all(_same_json(one[k], other[k]) for k in one)
+        case list(), list():
+            return len(one) == len(other) and all(map(_same_json, one, other, strict=True))
+        case _:
+            return isinstance(one, bool) == isinstance(other, bool) and one == other
 
 
 def _file_exists(check: FileExists, files: Files) -> CheckResult:

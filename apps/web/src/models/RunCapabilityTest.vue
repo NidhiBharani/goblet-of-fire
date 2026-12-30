@@ -6,20 +6,18 @@ import {
 } from '@goblet/api/models';
 import { sayUsd } from '@goblet/api/plan-settings';
 import { computed, ref } from 'vue';
-import { useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import { counted } from '../ui/words';
+import ChargedProject from './ChargedProject.vue';
 
 /** The button that tests a model entry with a few small calls, once a project is chosen to pay. */
 const props = defineProps<{ path: string; dirty: boolean }>();
 const projectId = defineModel<string | undefined>({ required: true });
-const session = useSession();
 const {
   data: estimate,
   failure: noEstimate,
@@ -61,13 +59,7 @@ function close() {
         the entry changes until you approve a correction.
       </p>
       <p v-if="dirty" class="muted">The saved version is tested, not your edits.</p>
-      <FormField v-slot="{ field }" label="Project charged for the test">
-        <select v-bind="field" v-model="projectId" required :disabled="busy">
-          <option v-for="p in session?.projects.filter((p) => !p.demo)" :key="p.id" :value="p.id">
-            {{ p.name }}
-          </option>
-        </select>
-      </FormField>
+      <ChargedProject v-model="projectId" label="Project charged for the test" :disabled="busy" />
       <ErrorNote v-if="noEstimate" what="The cost" :retry>{{ noEstimate }}</ErrorNote>
       <LoadingState v-if="busy">Waiting for the model. This can take a few minutes.</LoadingState>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>

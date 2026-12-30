@@ -29,7 +29,7 @@ from contracts import (
     ToolResult,
 )
 from runner import HOME, WORKSPACE
-from runner.adapter import SettingName
+from runner.capabilities import SettingName
 
 
 def test_finishes_with_its_answer(harness: Harness, trials: Trials) -> None:
@@ -149,17 +149,16 @@ def test_capability_entry(harness: Harness) -> None:
 
 
 def test_declares_every_setting(harness: Harness, trials: Trials) -> None:
-    declared = json.loads(trials.start(harness.manifest, "--capabilities"))
+    declared = json.loads(trials.start(harness.manifest, "--capabilities"))["settings"]
 
     assert set(declared) == set(get_args(SettingName.__value__))
-    assert all(setting["reason"] for setting in declared.values())
     file = HARNESSES / harness.manifest.name / "capabilities.json"
     settings = json.loads(file.read_text())["settings"]
-    assert set(settings) == set(declared)
-    for name, setting in settings.items():
-        assert declared[name]["supported"] == (setting["support"] == "yes"), name
-        assert declared[name]["applied_by"] == setting.get("applied_by"), name
-        assert declared[name].get("max_characters") == setting.get("max_characters"), name
+    for name, setting in declared.items():
+        assert setting["reason"], name
+        assert (setting["applied_by"] is not None) == (setting["support"] == "yes"), name
+        # The image carries the folder's own file.
+        assert setting == {key: settings[name].get(key) for key in setting}, name
 
 
 def test_can_write_only_in_its_home_and_workspace(harness: Harness, trials: Trials) -> None:
@@ -224,7 +223,7 @@ def test_profile_and_tool_selection(
 
 
 def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> None:
-    declared = json.loads(trials.start(harness.manifest, "--capabilities"))
+    declared = json.loads(trials.start(harness.manifest, "--capabilities"))["settings"]
     spec = trials.spec("Reference is blue.")
     recall_step = TaskStepInput(
         position=2, session=2, reset_workspace=True, prompt=marker("recall-reference")
@@ -234,7 +233,7 @@ def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> 
     events = check(off, harness.manifest, Finished())
     assert off.output and off.output.final_answer == "Unknown." and off.output.memory_files is None
     assert not any(isinstance(e, (MemoryLoaded, MemoryWritten)) for e in events)
-    if not declared["memory_mode"]["supported"]:
+    if declared["memory_mode"]["support"] != "yes":
         return
     spec.memory.on = True
     spec.memory.files = []
@@ -306,7 +305,14 @@ def test_task_steps_keep_history_and_workspace_independently(
     run = trials.run(harness.manifest, spec, following=following)
     events = check(run, harness.manifest, Finished())
     assert [e.session for e in events if isinstance(e, SessionStarted)] == [1, 2]
-    assert [e.position for e in events if isinstance(e, TaskStepStarted)] == [1, 2, 3]
+    started = [e for e in events if isinstance(e, TaskStepStarted)]
+    assert [e.position for e in started] == [1, 2, 3]
+    # A name already in use gets a number, and the prompt says nothing of the files (ADR-0018).
+    assert [[path.root for path in e.introduced_files] for e in started] == [
+        ["note"],
+        ["note"],
+        ["note.1"],
+    ]
     assert [e.position for e in events if isinstance(e, TaskStepEnded)] == [1, 2, 3]
     assert run.output and run.output.steps
     assert [step.final_answer for step in run.output.steps] == [
@@ -317,9 +323,8 @@ def test_task_steps_keep_history_and_workspace_independently(
     assert [[f.content for f in step.changed_files] for step in run.output.steps] == [
         ["original"],
         ["second"],
-        ["second"],
+        ["second", "incoming"],
     ]
     prompts = [e.text for e in events if isinstance(e, MessageEvent) and e.sender == "user"]
+    assert prompts == [spec.question, "Continue.", "Start again."]
     assert [step.prompt for step in run.output.steps] == prompts
-    assert "incoming" in prompts[2] and "note" in prompts[2]
-    assert "incoming" not in "".join(prompts[:2])

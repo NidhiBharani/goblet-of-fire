@@ -9,17 +9,22 @@ from runner.adapter import AdapterFactory
 HARNESSES = Path("/app/harnesses")
 
 
-def find_harness() -> tuple[HarnessManifest, AdapterFactory]:
-    """The harness in this image. Each image has one."""
+def find_folder() -> Path:
+    """The folder of the harness in this image. Each image has one."""
     files = list(HARNESSES.glob("*/manifest.json"))
     if len(files) != 1:
         raise LookupError(f"This image must have one harness in {HARNESSES}, not {len(files)}.")
-    manifest = HarnessManifest.model_validate_json(files[0].read_text())
+    return files[0].parent
+
+
+def find_harness() -> tuple[HarnessManifest, AdapterFactory]:
+    folder = find_folder()
+    manifest = HarnessManifest.model_validate_json((folder / "manifest.json").read_bytes())
     if manifest.command is not None:
         from runner.process_adapter import ProcessAdapter
 
-        return manifest, lambda: ProcessAdapter(manifest, files[0].parent)
-    return manifest, _load(files[0].with_name("adapter.py"))
+        return manifest, lambda: ProcessAdapter(manifest, folder)
+    return manifest, _load(folder / "adapter.py")
 
 
 def _load(file: Path) -> AdapterFactory:

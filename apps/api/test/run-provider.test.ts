@@ -2,6 +2,7 @@ import { setTimeout } from 'node:timers/promises';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { readExperiment } from './experiment-drafts.js';
 import { oneAttempt, outcome } from './trial-answers.js';
+import { runConfigName } from './platform.js';
 import { platform, start, follow, readTrials, readEvents } from './run-fixture.js';
 
 describe('with a time limit shorter than the rate limit', () => {
@@ -49,10 +50,10 @@ describe('with a time limit shorter than the rate limit', () => {
 
     const trials = await readTrials(address);
     expect(trials.map(({ config }) => config.name)).toEqual([
-      'Second model',
-      'House config',
-      'House config',
-      'Second model',
+      runConfigName('Second model'),
+      runConfigName('House config'),
+      runConfigName('House config'),
+      runConfigName('Second model'),
     ]);
     expect(trials.map(outcome)).toEqual(trials.map(() => oneAttempt('graded', 'passed')));
     const events = await readEvents(address);

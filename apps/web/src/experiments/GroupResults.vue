@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { agentListSchema } from '@goblet/api/agent';
 import type { ExperimentAnswer } from '@goblet/api/experiment';
 import type { Plan } from '@goblet/api/plan';
 import { groupingNames } from '@goblet/api/plan-settings';
@@ -7,20 +6,17 @@ import { checkTypeSchema, measureNames, measureSchema } from '@goblet/api/task';
 import type { ComparisonResult } from '@goblet/contracts';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useAnswer } from '../api/use-answer';
 import { checkTypeNames } from '../tasks/check-types';
 import AppCard from '../ui/AppCard.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
 import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
 import { displayFigure, measureLabels, type Measure } from './result-figures';
 import TrialsLink from './TrialsLink.vue';
-import { describeRule, showInterval, showPercent, showPoints } from './verdict-words';
-import VerdictBadge from './VerdictBadge.vue';
+import { showPercent } from './verdict-words';
 
 const props = defineProps<{
   projectId: string;
@@ -30,19 +26,6 @@ const props = defineProps<{
   groups: NonNullable<ExperimentAnswer['lock']>['groups'];
   labels: PlanLabels;
 }>();
-const {
-  data: agents,
-  failure,
-  retry,
-} = useAnswer(
-  () =>
-    props.plan.analysis.groupBy === 'agent' ||
-    props.plan.compared.some((c) => c.verdictAgentIds?.length)
-      ? '/projects/' + props.projectId + '/agents'
-      : undefined,
-  agentListSchema,
-);
-const agentName = (id: string) => agents.value?.find((agent) => agent.id === id)?.name ?? id;
 const by = computed(() => props.plan.analysis.groupBy);
 const title = computed(() =>
   by.value === 'measure'
@@ -50,7 +33,6 @@ const title = computed(() =>
     : 'Results by ' + groupingNames[by.value].toLowerCase(),
 );
 function label(id: string) {
-  if (by.value === 'agent') return agentName(id);
   if (by.value === 'grader') {
     if (id === 'rubric') return 'Rubric';
     const type = checkTypeSchema.safeParse(id);
@@ -157,40 +139,10 @@ const grid = computed(() => {
   };
 });
 const variation = computed(() => props.result.variations.find((v) => v.grouping === by.value));
-/** The agents that were planned to have a verdict of their own. */
-const planned = computed(() =>
-  props.result.comparisons.flatMap(({ reference, config, groups }) => {
-    if (reference !== props.plan.baselineId) return [];
-    const agents = props.plan.compared.find((one) => one.configVersionId === config);
-    return groups
-      .filter((g) => g.grouping === 'agent' && agents?.verdictAgentIds?.includes(g.group))
-      .map((group) => ({ config, group, name: agentName(group.group) }));
-  }),
-);
-/** The groups that are too small for one, each once. */
-const tooSmall = computed(() => {
-  const found = new Map<string, number>();
-  let needed = 0;
-  for (const { groups } of props.result.comparisons) {
-    for (const { grouping, group, stopped_by: rules } of groups) {
-      const rule = rules.find((one) => one.rule === 'too_few_main_tasks');
-      if (grouping !== by.value || !rule) continue;
-      needed = rule.needed;
-      found.set(group, Math.min(found.get(group) ?? Infinity, rule.main_tasks));
-    }
-  }
-  const names = [...found].map(([group, tasks]) => `${label(group)} (${String(tasks)})`);
-  return names.length === 0
-    ? undefined
-    : `No verdict for ${names.join(', ')}: fewer than ${String(needed)} main tasks compared.`;
-});
 </script>
 <template>
-  <AppCard
-    v-if="by !== 'off' || planned.length"
-    :title="by === 'off' ? 'Planned agent comparisons' : title"
-  >
-    <template v-if="by !== 'off'" #aside>
+  <AppCard v-if="by !== 'off'" :title>
+    <template #aside>
       <label class="measure"
         >Measure
         <select v-model="selected">
@@ -207,86 +159,62 @@ const tooSmall = computed(() => {
         />
       </div>
     </template>
-    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
-    <template v-if="by !== 'off'">
-      <DataTable :min-width="180 + 130 * grid.headers.length">
-        <thead>
-          <tr>
-            <th scope="col">{{ transpose ? groupingNames[by] : 'Config' }}</th>
-            <th v-for="header in grid.headers" :key="header.id" scope="col">
-              <ConfigName
-                v-if="header.place !== undefined"
-                :name="header.name"
-                :place="header.place"
-              />
-              <template v-else>{{ header.name }}</template>
-              <p v-if="header.tasks" class="tasks">{{ header.tasks }}</p>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in grid.rows" :key="row.id">
-            <th scope="row">
-              <ConfigName v-if="row.place !== undefined" :name="row.name" :place="row.place" />
-              <template v-else>{{ row.name }}</template>
-              <p v-if="row.tasks" class="muted">{{ row.tasks }}</p>
-            </th>
-            <td v-for="(cell, i) in row.cells" :key="i">
-              <ShadeCell :share="cell.share" :colour="cell.colour">
-                <b v-if="cell.figure"
-                  ><TrialsLink :filters="cell.filters">{{ cell.figure.text }}</TrialsLink></b
+    <DataTable :min-width="180 + 130 * grid.headers.length">
+      <thead>
+        <tr>
+          <th scope="col">{{ transpose ? groupingNames[by] : 'Config' }}</th>
+          <th v-for="header in grid.headers" :key="header.id" scope="col">
+            <ConfigName
+              v-if="header.place !== undefined"
+              :name="header.name"
+              :place="header.place"
+            />
+            <template v-else>{{ header.name }}</template>
+            <p v-if="header.tasks" class="tasks">{{ header.tasks }}</p>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in grid.rows" :key="row.id">
+          <th scope="row">
+            <ConfigName v-if="row.place !== undefined" :name="row.name" :place="row.place" />
+            <template v-else>{{ row.name }}</template>
+            <p v-if="row.tasks" class="muted">{{ row.tasks }}</p>
+          </th>
+          <td v-for="(cell, i) in row.cells" :key="i">
+            <ShadeCell :share="cell.share" :colour="cell.colour">
+              <b v-if="cell.figure"
+                ><TrialsLink :filters="cell.filters">{{ cell.figure.text }}</TrialsLink></b
+              >
+              <b v-else>Unavailable</b>
+              <p v-if="cell.figure?.change">
+                <TrialsLink
+                  :filters="{ ...cell.filters, config: undefined, pair: pairOf(cell.config) }"
+                  >{{ cell.figure.change }}</TrialsLink
                 >
-                <b v-else>Unavailable</b>
-                <p v-if="cell.figure?.change">
-                  <TrialsLink
-                    :filters="{ ...cell.filters, config: undefined, pair: pairOf(cell.config) }"
-                    >{{ cell.figure.change }}</TrialsLink
-                  >
-                </p>
-              </ShadeCell>
-            </td>
-          </tr>
-        </tbody></DataTable
-      >
-      <p v-if="variation" class="variation">
-        Largest variation in pass rate, all tasks: {{ labels.inSentence(variation.config) }} ranges
-        from
-        <TrialsLink :filters="evidence(variation.config, variation.lowest.group, 'pass_rate')">{{
-          showPercent(variation.lowest.pass_rate)
-        }}</TrialsLink>
-        on {{ label(variation.lowest.group) }} to
-        <TrialsLink :filters="evidence(variation.config, variation.highest.group, 'pass_rate')">{{
-          showPercent(variation.highest.pass_rate)
-        }}</TrialsLink>
-        on {{ label(variation.highest.group) }}.
-      </p>
-      <p class="muted">Second line: change from the baseline. {{ tooSmall }}</p>
-    </template>
-    <h3 v-if="by !== 'off' && planned.length">Planned agent comparisons</h3>
-    <div v-if="planned.length" class="rows">
-      <div v-for="{ config, group, name } in planned" :key="config + group.group">
-        <div class="planned">
-          <b>{{ name }} · {{ labels.name(config) }}</b>
-          <VerdictBadge :verdict="group.verdict" />
-          <span v-if="group.main_tasks"
-            ><TrialsLink
-              :filters="{ [group.grouping]: group.group, main: 'true', pair: pairOf(config) }"
-              >{{ showPoints(group.main_tasks.points) }} points</TrialsLink
-            >, {{ showPercent(group.main_tasks.interval.level) }} interval
-            {{ showInterval(group.main_tasks.interval) }}, on {{ group.main_tasks.tasks }} main
-            tasks</span
-          >
-        </div>
-        <p v-for="rule in group.stopped_by" :key="JSON.stringify(rule)" class="muted">
-          {{ describeRule(rule, labels.inSentence) }} {{ rule.fix }}
-        </p>
-      </div>
-    </div>
+              </p>
+            </ShadeCell>
+          </td>
+        </tr>
+      </tbody></DataTable
+    >
+    <p v-if="variation" class="variation">
+      Largest variation in pass rate, all tasks: {{ labels.inSentence(variation.config) }} ranges
+      from
+      <TrialsLink :filters="evidence(variation.config, variation.lowest.group, 'pass_rate')">{{
+        showPercent(variation.lowest.pass_rate)
+      }}</TrialsLink>
+      on {{ label(variation.lowest.group) }} to
+      <TrialsLink :filters="evidence(variation.config, variation.highest.group, 'pass_rate')">{{
+        showPercent(variation.highest.pass_rate)
+      }}</TrialsLink>
+      on {{ label(variation.highest.group) }}.
+    </p>
+    <p class="muted">Second line: change from the baseline. Groups carry no verdict.</p>
   </AppCard>
 </template>
 <style scoped>
-.measure,
-.planned {
+.measure {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

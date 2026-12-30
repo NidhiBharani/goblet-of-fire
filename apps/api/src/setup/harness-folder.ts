@@ -20,6 +20,7 @@ export interface HarnessFolder {
   testTasks: unknown;
 }
 
+/** The default harness first, then the others by name. */
 export function readHarnesses(root: string): HarnessFolder[] {
   const folders = readdirSync(root)
     .map((name) => join(root, name))
@@ -33,13 +34,9 @@ export function readHarnesses(root: string): HarnessFolder[] {
         .parse(optionalJson(join(folder, 'kit-results.json')) ?? {}),
       testTasks: optionalJson(join(folder, 'test-tasks.json')) ?? [],
     }));
-  const marked = folders.filter(({ manifest }) => manifest.default);
-  if (!folders.length || marked.length > 1)
-    throw new Error(`Expected one default harness in ${root}`);
-  // Old installations have no marker and used the first folder by name.
-  return folders.sort(
-    (a, b) => Number(b.manifest.default ?? false) - Number(a.manifest.default ?? false),
-  );
+  const [marked, ...others] = folders.filter(({ manifest }) => manifest.default);
+  if (!marked || others.length) throw new Error(`Expected one default harness in ${root}`);
+  return [marked, ...folders.filter((folder) => folder !== marked)];
 }
 
 export function readFirstHarness(root: string): HarnessFolder {
@@ -56,7 +53,7 @@ function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-/** Every release has its own image. Keep an older row that uses the original image alias. */
+/** Every release has its own image. A registered build never changes. */
 export async function registerBuilds(database: Prisma.TransactionClient, root: string) {
   const registered: string[] = [];
   for (const { manifest, results, capabilities } of readHarnesses(root)) {

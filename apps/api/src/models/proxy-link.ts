@@ -1,4 +1,4 @@
-import { recordActivity } from '../platform/activity.js';
+import { recordSettingChange } from '../platform/activity.js';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import {
   BadRequestException,
@@ -142,13 +142,7 @@ export class ProxyLinkController {
     };
     await this.database.$transaction(async (tx) => {
       await tx.proxyLink.upsert({ where: { id: 1 }, create: data, update: data });
-      await recordActivity(tx, {
-        accountId: caller.id,
-        action: 'setting_changed',
-        targetKind: 'settings',
-        targetId: null,
-        targetName: 'Proxy link',
-      });
+      await recordSettingChange(tx, caller.id, 'Proxy link');
     });
     return this.read();
   }

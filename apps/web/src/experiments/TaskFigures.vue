@@ -3,7 +3,7 @@ import type { TaskResults } from '@goblet/api/results';
 import { computed } from 'vue';
 import { showCount, showDuration } from '../trials/trace-figures';
 import ConfigName from '../ui/ConfigName.vue';
-import { configVersionName, counted } from '../ui/words';
+import { counted } from '../ui/words';
 import type { PlanLabels } from './plan-labels';
 import { dollars } from './result-figures';
 
@@ -14,30 +14,24 @@ const props = defineProps<{
   labels: PlanLabels;
 }>();
 const rows = computed(() =>
-  props.configs.flatMap((side) => {
+  props.configs.map((side) => {
     const figures = props.leavesOut ? side.leftOut : side.countedAsFailures;
-    // Older demo recordings only have the trial list.
-    if (!figures || !side.config) return [];
-    const name = side.config.modelConfigVersionId
-      ? side.config.name
-      : configVersionName(side.config);
+    const { name } = side.config;
     const label = props.labels.name(side.configVersionId);
-    return [
-      {
-        ...figures,
-        id: side.configVersionId,
-        name,
-        label: name === label ? null : label,
-        trials: side.trials.length,
-      },
-    ];
+    return {
+      ...figures,
+      id: side.configVersionId,
+      name,
+      label: name === label ? null : label,
+      trials: side.trials.length,
+    };
   }),
 );
 const trials = computed(() => rows.value.reduce((sum, row) => sum + row.trials, 0));
 </script>
 
 <template>
-  <div v-if="rows.length" class="stack">
+  <div class="stack">
     <p>
       <b>{{ counted(rows.length, 'config') }} · {{ counted(trials, 'trial') }}</b>
       <span class="muted"> · Totals include the final attempt of each scored trial.</span>

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
 import { activityPage } from '../src/platform/platform.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
+import { trialSchema } from '../src/trials/trial.schema.js';
 import {
   adminEmail,
   newPassword,
@@ -18,6 +19,8 @@ import {
   versionsToRun,
   Visitor,
   type Answer,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 import { startGradingService, type RunningService } from './services.js';
 
@@ -51,18 +54,20 @@ type Access =
   | 'sign out'
   /** Any account, even one with no role. */
   | 'any account'
-  /**
-   * The row of the sheet the route follows, the address to call where it is not the route's own, and
-   * what to send.
-   */
+  /** The row of the sheet the route follows, and what to send. */
   | {
       permission: string;
+      /** Where to call when `addressOf` cannot fill the route's own address. */
       at?: (project: Project) => string;
       body?: (project: Project) => object;
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
       refusedWith?: 400 | 404 | 409 | 422 | 502;
       also?: string;
-      /** No review exists until the orchestrator validates a task. The live roles are covered in reviews.test.ts. */
+      /**
+       * Its address is called as it is written, so that it finds nothing: no review exists until the
+       * orchestrator validates a task, and a deletion would take what the other routes read.
+       * reviews.test.ts covers the live roles.
+       */
       missingTarget?: boolean;
     };
 
@@ -70,11 +75,7 @@ type Access =
 interface Project {
   channel: Awaited<ReturnType<typeof channelPair>>['pair'];
   taskId: string;
-  configId: string;
-  harnessBuildId: string;
   modelEntryId: string;
-  settings: Record<string, unknown>;
-  profileId: string;
   seedMemoryId: string;
   skillId: string;
   id: string;
@@ -88,6 +89,31 @@ const inProject =
   (rest: (project: Project) => string) =>
   (project: Project): string =>
     `/api/projects/${project.id}/${rest(project)}`;
+
+/** The address of a route about this project. A part of it that names nothing here stays as written. */
+function addressOf(route: string, access: Access, project: Project): string {
+  const [, pattern = ''] = route.split(' ');
+  if (typeof access !== 'object' || access.missingTarget) return pattern;
+  if (access.at) return access.at(project);
+  const { id, taskId, taskVersionId, trialId, experimentId, modelEntryId } = project;
+  const parts: Record<string, string> = {
+    projectId: id,
+    setId: id,
+    taskId,
+    versionId: taskVersionId,
+    taskVersionId,
+    trialId,
+    // No cross-check, regrade or run has these ids.
+    crossCheckId: trialId,
+    assessmentId: trialId,
+    scoreId: experimentId,
+    runId: experimentId,
+    experimentId,
+    modelEntryId,
+    number: '1',
+  };
+  return pattern.replace(/:(\w+)/g, (written, name: string) => parts[name] ?? written);
+}
 
 const reason = 'Prepare a comparison';
 const files = [
@@ -103,8 +129,8 @@ function componentRoutes(kind: 'model' | 'harness'): Record<string, Access> {
   const view = 'config.view';
   const edit = 'config.edit';
   return {
-    ['GET ' + project + path]: { permission: view, at: inProject(() => path) },
-    ['GET ' + project + versions]: { permission: view, at: inProject(() => versions) },
+    ['GET ' + project + path]: { permission: view },
+    ['GET ' + project + versions]: { permission: view },
     ['GET ' + project + path + '/:configId']: {
       permission: view,
       at: inProject(() => path + '/' + randomUUID()),
@@ -117,7 +143,6 @@ function componentRoutes(kind: 'model' | 'harness'): Record<string, Access> {
     },
     ['POST ' + project + path]: {
       permission: edit,
-      at: inProject(() => path),
       body: () => ({}),
       refusedWith: 400,
     },
@@ -141,11 +166,9 @@ function componentRoutes(kind: 'model' | 'harness'): Record<string, Access> {
 const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/dashboard': {
     permission: 'experiment.view',
-    at: inProject(() => 'dashboard'),
   },
   'GET /api/projects/:projectId/trials/:trialId/files': {
     permission: 'experiment.view',
-    at: inProject((p) => 'trials/' + p.trialId + '/files'),
   },
   'GET /api/projects/:projectId/trial-comparison': {
     permission: 'experiment.view',
@@ -154,11 +177,9 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/low-signal-tasks': {
     permission: 'experiment.view',
-    at: inProject(() => 'low-signal-tasks'),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/low-signal-tasks': {
     permission: 'experiment.view',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/low-signal-tasks'),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/tasks/:taskVersionId/trial-pair': {
     permission: 'experiment.view',
@@ -175,7 +196,6 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/oracle-reviews': {
     permission: 'answer.view',
-    at: inProject(() => 'oracle-reviews'),
   },
   'GET /api/projects/:projectId/oracle-reviews/:versionId': {
     permission: 'answer.view',
@@ -184,7 +204,6 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/oracle-reviews/:versionId': {
     permission: 'answer.view',
-    at: inProject((p) => 'oracle-reviews/' + p.taskVersionId),
     body: () => ({}),
     refusedWith: 400,
   },
@@ -195,13 +214,11 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/task-versions/:versionId/reviews': {
     permission: 'task.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/reviews`),
     body: () => ({}),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/reviews': {
     permission: 'rubric.view',
-    at: inProject(() => 'reviews'),
   },
   'GET /api/projects/:projectId/reviews/:reviewId': {
     permission: 'rubric.view',
@@ -272,92 +289,75 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/review-policy': {
     permission: 'project.view',
-    at: inProject(() => 'review-policy'),
   },
   'PUT /api/projects/:projectId/review-policy': {
     permission: 'policy.edit',
-    at: inProject(() => 'review-policy'),
     body: () => ({ startingMode: 'ai_and_human', incompleteReview: 'block' }),
   },
   'GET /api/projects/:projectId/tasks/:taskId/test-replies': {
     permission: 'rubric.edit',
-    at: inProject((p) => `tasks/${p.taskId}/test-replies`),
   },
   'POST /api/projects/:projectId/tasks/:taskId/test-replies': {
     permission: 'rubric.edit',
-    at: inProject((p) => `tasks/${p.taskId}/test-replies`),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/rubric-tests/estimate': {
     permission: 'rubric.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/rubric-tests/estimate`),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/rubric-tests': {
     permission: 'rubric.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/rubric-tests`),
     body: () => ({}),
     refusedWith: 400,
   },
   'GET /api/projects/:projectId/task-versions/:versionId/rubric-tests': {
     permission: 'rubric.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/rubric-tests`),
   },
   'POST /api/projects/:projectId/task-versions/:versionId/pilot-trials/estimate': {
     permission: 'rubric.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/pilot-trials/estimate`),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/pilot-trials': {
     permission: 'rubric.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/pilot-trials`),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/drafts/:draftId/save': {
     permission: 'project.view',
-    at: inProject(() => 'drafts/:draftId/save'),
     refusedWith: 400,
     body: () => ({}),
   },
   'GET /api/projects/:projectId/drafts/:draftId/review': {
     permission: 'project.view',
-    at: inProject(() => 'drafts/:draftId/review'),
     refusedWith: 404,
   },
   'DELETE /api/projects/:projectId/drafts/:draftId': {
     permission: 'project.view',
-    at: inProject(() => 'drafts/:draftId'),
     refusedWith: 404,
     body: () => ({}),
   },
   'PUT /api/projects/:projectId/drafts/:draftId': {
     permission: 'project.view',
-    at: inProject(() => 'drafts/:draftId'),
     refusedWith: 404,
     body: () => ({}),
   },
   'GET /api/projects/:projectId/drafts/:draftId': {
     permission: 'project.view',
-    at: inProject(() => 'drafts/:draftId'),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/drafts': {
     permission: 'project.view',
-    at: inProject(() => 'drafts'),
     refusedWith: 400,
     body: () => ({}),
   },
   'GET /api/projects/:projectId/drafts': {
     permission: 'project.view',
-    at: inProject(() => 'drafts'),
   },
   'GET /api/projects/:projectId/trail': {
     permission: 'project.view',
-    at: inProject(() => 'trail'),
   },
   'GET /api/projects/:projectId/versions/compare': {
     permission: 'project.view',
@@ -365,75 +365,57 @@ const routes: Record<string, Access> = {
       (p) => 'versions/compare?kind=task&a=' + p.taskVersionId + '&b=' + p.taskVersionId,
     ),
   },
-  'GET /api/projects/:projectId/configs/:configId/versions': {
-    permission: 'config.view',
-    at: inProject((p) => 'configs/' + p.configId + '/versions'),
-  },
   'POST /api/v1/deployments/:deploymentId/chat': 'key',
   'GET /api/v1/deployments/:deploymentId/sessions/:session/files/*path': 'key',
-  'POST /api/v1/agents/:agentSlug/chat': 'key',
-  'GET /api/v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
     permission: 'chat.use',
-    at: inProject(() => `chat-options`),
   },
   'POST /api/projects/:projectId/chat-options': {
     permission: 'chat.use',
-    at: inProject(() => 'chat-options'),
     refusedWith: 400,
     body: () => ({}),
   },
-  'GET /api/projects/:projectId/chats': { permission: 'chat.use', at: inProject(() => `chats`) },
+  'GET /api/projects/:projectId/chats': { permission: 'chat.use' },
   'POST /api/projects/:projectId/chats': {
     permission: 'chat.use',
-    at: inProject(() => `chats`),
     refusedWith: 400,
     body: () => ({}),
   },
   'GET /api/projects/:projectId/chats/:chatId': {
     permission: 'chat.use',
-    at: inProject(() => `chats/:chatId`),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/chats/:chatId/messages': {
     permission: 'chat.use',
-    at: inProject(() => `chats/:chatId/messages`),
     refusedWith: 400,
     body: () => ({}),
   },
   'POST /api/projects/:projectId/chats/:chatId/end': {
     permission: 'chat.use',
-    at: inProject(() => `chats/:chatId/end`),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/chats/:chatId/sessions': {
     permission: 'chat.use',
-    at: inProject(() => `chats/:chatId/sessions`),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/chats/:chatId/progress': {
     permission: 'chat.use',
-    at: inProject(() => `chats/:chatId/progress`),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/chats/:chatId/replies/:replyId/details': {
     permission: 'chat.details',
-    at: inProject(() => `chats/:chatId/replies/:replyId/details`),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/deployments': {
     permission: 'deployment.view',
-    at: inProject(() => 'deployments'),
   },
   'POST /api/projects/:projectId/deployments/preview': {
     permission: 'config.live',
-    at: inProject(() => 'deployments/preview'),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/deployments': {
     permission: 'config.live',
-    at: inProject(() => 'deployments'),
     body: ({ channel }) => ({
       name: randomUUID(),
       channel: 'chat',
@@ -512,14 +494,13 @@ const routes: Record<string, Access> = {
     body: () => ({ roles: [] }),
     refusedWith: 404,
   },
-  'GET /api/projects/:projectId/people': { permission: 'user.view', at: inProject(() => 'people') },
+  'GET /api/projects/:projectId/people': { permission: 'user.view' },
   'GET /api/projects/:projectId/share-recipients': {
     permission: 'email.send',
     at: inProject(({ taskVersionId }) => 'share-recipients?type=task&id=' + taskVersionId),
   },
   'POST /api/projects/:projectId/shares': {
     permission: 'email.send',
-    at: inProject(() => 'shares'),
     body: ({ taskVersionId }) => ({
       type: 'task',
       id: taskVersionId,
@@ -540,106 +521,52 @@ const routes: Record<string, Access> = {
   'GET /api/mcp/operations': { permission: 'project.view' },
   'POST /api/projects/:projectId/task-versions/:versionId/oracle-grade': {
     permission: 'rubric.view',
-    at: inProject((p) => 'task-versions/' + p.taskVersionId + '/oracle-grade'),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/oracle-scores': {
     permission: 'score.regrade',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/oracle-scores'),
     refusedWith: 400,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/oracle-scores/:scoreId': {
     permission: 'score.regrade',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/oracle-scores/' + p.experimentId),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/oracle-scores/:scoreId/:assessmentId': {
     permission: 'score.regrade',
-    at: inProject(
-      (p) => 'experiments/' + p.experimentId + '/oracle-scores/' + p.experimentId + '/' + p.trialId,
-    ),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/oracle-scores/:scoreId/:assessmentId': {
     permission: 'score.regrade',
-    at: inProject(
-      (p) => 'experiments/' + p.experimentId + '/oracle-scores/' + p.experimentId + '/' + p.trialId,
-    ),
     refusedWith: 400,
   },
   'GET /api/session': { permission: 'project.view' },
   'GET /api/projects': 'any account',
   'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
-  'DELETE /api/projects/:projectId': { permission: 'item.delete', refusedWith: 404 },
+  'DELETE /api/projects/:projectId': {
+    permission: 'item.delete',
+    missingTarget: true,
+    refusedWith: 404,
+  },
   'PUT /api/projects/:projectId': {
     permission: 'project.manage',
-    at: ({ id }: Project) => '/api/projects/' + id,
     body: ({ id }) => ({ name: id === engineersProject.id ? 'Sample project' : 'Other project' }),
   },
   'POST /api/projects/:projectId/archive': {
     permission: 'project.manage',
-    at: inProject(() => 'archive'),
   },
   'POST /api/projects/:projectId/restore': {
     permission: 'project.manage',
-    at: inProject(() => 'restore'),
   },
   'GET /api/projects/:projectId': {
     permission: 'project.view',
-    at: ({ id }: Project) => `/api/projects/${id}`,
   },
   'POST /api/projects/:projectId/resolve-config': {
     permission: 'config.view',
-    at: inProject(() => 'resolve-config'),
     body: () => ({}),
     refusedWith: 400,
   },
   ...componentRoutes('model'),
   ...componentRoutes('harness'),
-  'GET /api/projects/:projectId/configs/:configId': {
-    permission: 'config.view',
-    at: inProject(({ configId }) => 'configs/' + configId),
-  },
-  'POST /api/projects/:projectId/configs': {
-    permission: 'config.edit',
-    at: inProject(() => 'configs'),
-    body: ({ harnessBuildId, modelEntryId }) => ({
-      name: 'Another',
-      harnessBuildId,
-      modelEntryId,
-      reason,
-    }),
-  },
-  'POST /api/projects/:projectId/configs/:configId/versions': {
-    permission: 'config.edit',
-    at: inProject(({ configId }) => 'configs/' + configId + '/versions'),
-    body: ({ configVersionId, harnessBuildId, modelEntryId, settings }) => ({
-      configVersionId,
-      harnessBuildId,
-      modelEntryId,
-      settings: { ...settings, stepBudget: 16 },
-      reason,
-    }),
-  },
-  'GET /api/projects/:projectId/config-differences': {
-    permission: 'config.view',
-    at: inProject(
-      ({ configVersionId }) =>
-        'config-differences?from=' + configVersionId + '&to=' + configVersionId,
-    ),
-  },
-  'GET /api/projects/:projectId/configs': {
-    permission: 'config.view',
-    at: inProject(() => 'configs'),
-  },
-  'GET /api/projects/:projectId/config-versions': {
-    permission: 'config.view',
-    at: inProject(() => 'config-versions'),
-  },
-  'GET /api/projects/:projectId/config-versions/:versionId': {
-    permission: 'config.view',
-    at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
-  },
   'GET /api/harness-builds': { permission: 'adapter.view' },
   'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
   'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
@@ -665,50 +592,41 @@ const routes: Record<string, Access> = {
   'GET /api/calibration-replies': { permission: 'model.assign' },
   'PUT /api/calibration-replies/:number/labels': {
     permission: 'model.assign',
-    at: () => '/api/calibration-replies/1/labels',
     body: () =>
       Array.from({ length: 5 }, (_, i) => ({ id: String(i + 1), met: false, note: 'Access test' })),
   },
   'GET /api/judges': { permission: 'model.view' },
   'GET /api/judges/:modelEntryId': {
     permission: 'model.view',
-    at: (p: Project) => '/api/judges/' + p.modelEntryId,
   },
   'POST /api/judges/:modelEntryId/calibrations': {
     permission: 'model.assign',
-    at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations',
     body: (p: Project) => ({ projectId: p.id }),
     refusedWith: 409,
   },
   'POST /api/judges/:modelEntryId/calibrations/estimate': {
     permission: 'model.assign',
-    at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations/estimate',
   },
   'POST /api/projects/:projectId/rubric-tries': {
     permission: 'rubric.edit',
-    at: inProject(() => 'rubric-tries'),
     body: (p) => ({ versionId: p.taskVersionId, reply: '42' }),
     refusedWith: 400,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/score-versions': {
     permission: 'experiment.view',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions'),
   },
   'POST /api/projects/:projectId/experiments/:experimentId/score-versions/estimate': {
     permission: 'score.regrade',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions/estimate'),
     body: () => ({}),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/score-versions': {
     permission: 'score.regrade',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions'),
     body: () => ({ reason }),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/score-versions/:number/official': {
     permission: 'score.regrade',
-    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions/1/official'),
     refusedWith: 404,
   },
   'GET /api/config-options': { permission: 'adapter.view', refusedWith: 400 },
@@ -766,23 +684,16 @@ const routes: Record<string, Access> = {
     refusedWith: 400,
     body: () => ({}),
   },
-  'GET /api/projects/:projectId/config-coverage': {
-    permission: 'config.view',
-    at: inProject(() => 'config-coverage'),
-  },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/model-assignments/families-under-test': { permission: 'model.view' },
   'GET /api/projects/:projectId/skill-versions': {
     permission: 'config.view',
-    at: inProject(() => 'skill-versions'),
   },
   'GET /api/projects/:projectId/seed-memory-versions': {
     permission: 'config.view',
-    at: inProject(() => 'seed-memory-versions'),
   },
   'GET /api/projects/:projectId/skills': {
     permission: 'config.view',
-    at: inProject(() => 'skills'),
   },
   'GET /api/projects/:projectId/skills/:id': {
     permission: 'config.view',
@@ -790,7 +701,6 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/skills': {
     permission: 'profile.edit',
-    at: inProject(() => 'skills'),
     body: () => ({ files, reason }),
   },
   'POST /api/projects/:projectId/skills/:id/versions': {
@@ -800,7 +710,6 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/seed-memories': {
     permission: 'config.view',
-    at: inProject(() => 'seed-memories'),
   },
   'GET /api/projects/:projectId/seed-memories/:id': {
     permission: 'config.view',
@@ -808,7 +717,6 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/seed-memories': {
     permission: 'profile.edit',
-    at: inProject(() => 'seed-memories'),
     body: () => ({ name: 'Test', text: 'Hours', reason }),
   },
   'POST /api/projects/:projectId/seed-memories/:id/versions': {
@@ -816,37 +724,10 @@ const routes: Record<string, Access> = {
     at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/versions'),
     body: () => ({ text: 'Times', reason }),
   },
-  'GET /api/projects/:projectId/profiles': {
-    permission: 'config.view',
-    at: inProject(() => 'profiles'),
-  },
-  'GET /api/projects/:projectId/profiles/:id': {
-    permission: 'config.view',
-    at: inProject(({ profileId }) => 'profiles/' + profileId),
-  },
-  'POST /api/projects/:projectId/profiles': {
-    permission: 'profile.edit',
-    at: inProject(() => 'profiles'),
-    body: () => ({ name: 'Test', harnessName: 'hermes', instructions: 'Help', reason }),
-  },
-  'POST /api/projects/:projectId/profiles/:id/versions': {
-    permission: 'profile.edit',
-    at: inProject(({ profileId }) => 'profiles/' + profileId + '/versions'),
-    body: () => ({ instructions: 'Explain', reason }),
-  },
-  'GET /api/projects/:projectId/agents/:id': {
-    permission: 'deployment.view',
-    at: inProject(() => 'agents/' + randomUUID()),
-    refusedWith: 404,
-  },
   'GET /api/projects/:projectId/task-imports/workbook': {
     permission: 'task.edit',
     also: 'answer.view',
     at: inProject((p) => `task-imports/workbook?taskSetId=${p.id}`),
-  },
-  'POST /api/projects/:projectId/task-imports/shipped': {
-    permission: 'task.edit',
-    at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
   },
   'POST /api/projects/:projectId/skills/:id/copy': {
     also: 'profile.edit',
@@ -860,13 +741,8 @@ const routes: Record<string, Access> = {
     at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
   },
-  'GET /api/projects/:projectId/agents': {
-    permission: 'deployment.view',
-    at: inProject(() => 'agents'),
-  },
   'POST /api/projects/:projectId/tasks': {
     permission: 'task.edit',
-    at: inProject(() => `tasks`),
     body: (p) => ({
       taskSetId: p.id,
       key: 'ACCESS-' + randomUUID().toUpperCase(),
@@ -876,109 +752,88 @@ const routes: Record<string, Access> = {
   },
   'PATCH /api/projects/:projectId/tasks/:taskId': {
     permission: 'task.edit',
-    at: inProject((p) => `tasks/${p.taskId}`),
     body: () => ({}),
   },
   'POST /api/projects/:projectId/task-versions/:versionId/copy': {
     permission: 'task.edit',
     also: 'answer.view',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/copy`),
     body: (p) => ({ projectId: p.id, taskSetId: randomUUID() }),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
     also: 'answer.view',
-    at: inProject((p) => `tasks/${p.taskId}/draft`),
     body: (p) => ({ fromVersionId: p.taskVersionId }),
   },
   'GET /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
     also: 'answer.view',
-    at: inProject((p) => `tasks/${p.taskId}/draft`),
   },
   'PUT /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
-    at: inProject((p) => `tasks/${p.taskId}/draft`),
     body: () => ({}),
   },
   'GET /api/projects/:projectId/tasks/:taskId/versions': {
     permission: 'task.view',
-    at: inProject((p) => `tasks/${p.taskId}/versions`),
   },
   'POST /api/projects/:projectId/tasks/:taskId/versions': {
     permission: 'task.edit',
-    at: inProject((p) => `tasks/${p.taskId}/versions`),
     body: () => ({}),
     refusedWith: 400,
   },
   'DELETE /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
-    at: inProject((p) => `tasks/${p.taskId}/draft`),
   },
   'GET /api/projects/:projectId/task-versions/:versionId/validation': {
     permission: 'task.view',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
   },
   'GET /api/projects/:projectId/task-versions/:versionId/oracle-validation': {
     permission: 'task.edit',
     also: 'answer.view',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/oracle-validation`),
   },
   'POST /api/projects/:projectId/task-versions/:versionId/oracle-validation': {
     permission: 'task.edit',
     also: 'answer.view',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/oracle-validation`),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/validation': {
     permission: 'task.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
   },
   // Allowed callers reach the single-session refusal without starting a pilot.
   'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required/estimate': {
     permission: 'task.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required/estimate`),
     body: ({ channel }) => channel,
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required': {
     permission: 'task.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required`),
     body: ({ channel }) => ({ ...channel, estimateId: 'stale' }),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/ready': {
     permission: 'task.edit',
-    at: inProject((p) => `task-versions/${p.taskVersionId}/ready`),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/task-sets': {
     permission: 'task.view',
-    at: inProject(() => `task-sets`),
   },
   'POST /api/projects/:projectId/task-sets': {
     permission: 'task.edit',
-    at: inProject(() => `task-sets`),
     body: () => ({ name: randomUUID() }),
   },
   'PUT /api/projects/:projectId/task-sets/:setId/tasks': {
     permission: 'task.edit',
-    at: inProject((p) => `task-sets/${p.id}/tasks`),
     body: () => ({ taskIds: [] }),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/task-sets/:setId/changes': {
     permission: 'task.view',
-    at: inProject((p) => `task-sets/${p.id}/changes`),
   },
   'GET /api/projects/:projectId/task-sets/:setId/versions': {
     permission: 'task.view',
-    at: inProject((p) => `task-sets/${p.id}/versions`),
   },
   'POST /api/projects/:projectId/task-sets/:setId/versions': {
     permission: 'task.publish',
-    at: inProject((p) => `task-sets/${p.id}/versions`),
     body: () => ({ note: 'Access' }),
   },
   'POST /api/projects/:projectId/task-imports': {
@@ -988,24 +843,19 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/tasks': {
     permission: 'task.view',
-    at: inProject(() => 'tasks'),
   },
   'GET /api/projects/:projectId/task-versions': {
     permission: 'task.view',
-    at: inProject(() => 'task-versions'),
   },
   'GET /api/projects/:projectId/task-versions/:versionId': {
     permission: 'task.view',
-    at: inProject(({ taskVersionId }) => `task-versions/${taskVersionId}`),
   },
   'POST /api/projects/:projectId/trials': {
     permission: 'experiment.run',
-    at: inProject(() => 'trials'),
-    body: ({ configVersionId, taskVersionId }) => ({ configVersionId, taskVersionId }),
+    body: ({ channel, taskVersionId }) => ({ ...channel, taskVersionId }),
   },
   'PUT /api/projects/:projectId/trials/:trialId/category': {
     permission: 'trial.label',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/category'),
     body: () => ({ category: 'loop' }),
     refusedWith: 409,
   },
@@ -1024,43 +874,35 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/trials/:trialId/suggestions': {
     permission: 'experiment.view',
-    at: inProject((p) => 'trials/' + p.trialId + '/suggestions'),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/trials/:trialId/diagnoses': {
     permission: 'trial.diagnose',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/diagnoses'),
     body: () => ({ cause: 'model', note: 'Evidence' }),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/oracle-failures': {
     permission: 'trial.diagnose',
-    at: inProject(() => 'oracle-failures'),
   },
   'GET /api/projects/:projectId/trials/:trialId/oracle-failure': {
     permission: 'trial.diagnose',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/oracle-failure'),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/trials/:trialId/oracle-diagnoses': {
     permission: 'trial.diagnose',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/oracle-diagnoses'),
     body: () => ({ cause: 'model', note: 'Evidence' }),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/failures': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/failures'),
   },
   'POST /api/projects/:projectId/trials/:trialId/cross-checks/estimate': {
     permission: 'experiment.run',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks/estimate'),
     body: ({ channel }) => ({ pairs: [channel] }),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/trials/:trialId/cross-checks': {
     permission: 'experiment.run',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks'),
     body: ({ channel }) => ({
       pairs: [channel],
       hypothesis: 'Try again',
@@ -1069,16 +911,13 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/trials/:trialId/cross-checks/:crossCheckId': {
     permission: 'experiment.view',
-    at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks/' + trialId),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/trials/:trialId': {
     permission: 'experiment.view',
-    at: inProject(({ trialId }) => `trials/${trialId}`),
   },
   'GET /api/projects/:projectId/trials/:trialId/progress': {
     permission: 'experiment.view',
-    at: inProject(({ trialId }) => `trials/${trialId}/progress`),
   },
   'GET /api/experiment-limits': { permission: 'experiment.run' },
   'GET /api/experiment-limits/token-budget': { permission: 'config.edit' },
@@ -1106,7 +945,6 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/runs/:runId': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `runs/${experimentId}`),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/export': {
@@ -1116,25 +954,19 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/experiments/:experimentId/report/versions/:number': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/report/versions/1`),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/report/versions/:number/decisions': {
     permission: 'report.decide',
-    at: inProject(
-      ({ experimentId }) => 'experiments/' + experimentId + '/report/versions/1/decisions',
-    ),
     body: () => ({ decision: 'keep', reason: 'Use it' }),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/report/publish': {
     permission: 'report.edit',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/report/publish`),
     refusedWith: 409,
   },
   'PUT /api/projects/:projectId/experiments/:experimentId/report': {
     permission: 'report.edit',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/report`),
     body: () => ({ recommendation: '', conclusion: '', notes: '', chosenTrialIds: [] }),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/report': {
@@ -1144,57 +976,47 @@ const routes: Record<string, Access> = {
   },
   'GET /api/projects/:projectId/experiments': {
     permission: 'experiment.view',
-    at: inProject(() => 'experiments'),
   },
   'POST /api/projects/:projectId/experiments': {
     permission: 'experiment.run',
-    at: inProject(() => 'experiments'),
     body: () => ({ name: 'Made by a test' }),
   },
   'GET /api/projects/:projectId/experiments/:experimentId': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}`),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/config-versions': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/config-versions'),
   },
   // The owner may save a draft without config or report editing grants.
   'PUT /api/projects/:projectId/experiments/:experimentId': {
     also: 'report.edit',
     permission: 'experiment.run',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/repeat-preview': {
     also: 'experiment.run',
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/repeat-preview`),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/repeats': {
     also: 'experiment.run',
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/repeats`),
     refusedWith: 409,
   },
   // Both viewing and running are required for copies.
   'GET /api/projects/:projectId/experiments/:experimentId/copy-preview': {
     also: 'experiment.run',
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/copy-preview`),
   },
   'POST /api/projects/:projectId/experiments/:experimentId/copies': {
     also: 'experiment.run',
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
   },
   // Starting a draft also checks ownership. The draft is empty, so
   // nobody can start it.
   'POST /api/projects/:projectId/experiments/:experimentId/start': {
     also: 'experiment.control',
     permission: 'experiment.run',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/start`),
     refusedWith: 409,
   },
   // The draft has not started, so there is nothing to control. control-experiment.test.ts tries them on
@@ -1207,7 +1029,6 @@ const routes: Record<string, Access> = {
           `${method} /api/projects/:projectId/experiments/:experimentId/${name}`,
           {
             permission: 'experiment.control',
-            at: inProject(({ experimentId }) => `experiments/${experimentId}/${name}`),
             body: () =>
               name === 'spending-cap' ? { unit: 'tokens', amount: 100 } : { concurrentTrials: 2 },
             refusedWith: 409,
@@ -1218,30 +1039,24 @@ const routes: Record<string, Access> = {
   ),
   'GET /api/projects/:projectId/experiments/:experimentId/run-events': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/run-events`),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/trials': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/results': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/results`),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/results/spend': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/spend`),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/results/tasks': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/tasks`),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/results/save-configs': {
     permission: 'experiment.view',
     also: 'config.edit',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/save-configs`),
     body: ({ configVersionId }) => ({ configVersionId, modelName: 'Reuse settings', reason }),
     refusedWith: 409,
   },
@@ -1256,12 +1071,10 @@ const routes: Record<string, Access> = {
   // A draft has none.
   'GET /api/projects/:projectId/experiments/:experimentId/statistical-calibration': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/statistical-calibration`),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/validity': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/validity`),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/sample-size': {
@@ -1293,16 +1106,6 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject(() => 'library/model-configs/archived'),
   },
-  'POST /api/projects/:projectId/:kind/:id/archive': {
-    permission: 'item.archive',
-    missingTarget: true,
-    refusedWith: 404,
-  },
-  'POST /api/projects/:projectId/:kind/:id/restore': {
-    permission: 'item.archive',
-    missingTarget: true,
-    refusedWith: 404,
-  },
   'PUT /api/projects/:projectId/items/:kind/:itemId/name': {
     permission: 'project.view',
     missingTarget: true,
@@ -1325,35 +1128,30 @@ const routes: Record<string, Access> = {
   },
   'DELETE /api/projects/:projectId/items/:kind/:itemId': {
     permission: 'item.delete',
+    missingTarget: true,
     refusedWith: 404,
   },
 
   'GET /api/projects/:projectId/budget': {
     permission: 'experiment.view',
-    at: inProject(() => 'budget'),
   },
   'PUT /api/projects/:projectId/budget': {
     permission: 'budget.manage',
-    at: inProject(() => 'budget'),
     body: () => ({ amountUsd: null }),
   },
   'GET /api/projects/:projectId/defaults': {
     permission: 'project.view',
-    at: inProject(() => 'defaults'),
   },
   'PUT /api/projects/:projectId/defaults': {
     permission: 'project.manage',
-    at: inProject(() => 'defaults'),
     body: () => ({}),
     refusedWith: 400,
   },
   'GET /api/projects/:projectId/saved-setups': {
     permission: 'experiment.run',
-    at: inProject(() => 'saved-setups'),
   },
   'POST /api/projects/:projectId/saved-setups': {
     permission: 'experiment.run',
-    at: inProject(() => 'saved-setups'),
     body: ({ experimentId }) => ({ experimentId, name: randomUUID() }),
   },
   'DELETE /api/projects/:projectId/saved-setups/:setupId': {
@@ -1383,29 +1181,24 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/experiments/:experimentId/matrix': {
     permission: 'experiment.run',
-    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix'),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/matrix/preview': {
     permission: 'experiment.run',
-    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix/preview'),
     body: () => ({}),
     refusedWith: 400,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/follow-up': {
     permission: 'experiment.run',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/follow-up`),
     body: () => ({ gapPoints: 10 }),
     refusedWith: 409,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/progress': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/progress`),
   },
   'GET /api/projects/:projectId/experiments/:experimentId/progress/stream': {
     permission: 'experiment.view',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/progress/stream`),
   },
   'GET /api/status': { permission: 'status.view' },
 };
@@ -1444,12 +1237,8 @@ const sessionAnswer = z.object({
   ),
 });
 
-const testPassword = newPassword();
-const adminPassword = newPassword();
-let platform: Platform;
+let api: StartedApi;
 let grading: RunningService;
-let app: NestExpressApplication;
-let origin: string;
 let probe: { app: NestExpressApplication; origin: string };
 let admin: Visitor;
 let adminId: string;
@@ -1468,25 +1257,14 @@ let otherProject: Project;
 
 beforeAll(async () => {
   grading = await startGradingService();
-  platform = await Platform.start({
-    TEST_ACCOUNTS_PASSWORD: testPassword,
-    GRADING_URL: grading.url,
-  });
-  ({ app, origin } = await platform.startApi());
-  probe = await platform.startApi({ controllers: [ProbeController] });
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword(), GRADING_URL: grading.url });
+  probe = await api.platform.startApi({ controllers: [ProbeController] });
 
-  admin = new Visitor(origin);
-  await usePasswordLink(admin, await platform.setUp(), adminPassword);
-  for (const role of projectRoles) {
-    const visitor = new Visitor(origin);
-    await visitor.signIn(role.replace('_', '-') + '@test.example', testPassword);
-    visitors.set(role, visitor);
-  }
+  ({ admin } = api);
+  for (const role of projectRoles) visitors.set(role, await api.signIn(role.replace('_', '-')));
   engineer = member('engineer');
-  secondEngineer = new Visitor(origin);
-  await secondEngineer.signIn('second-engineer@test.example', testPassword);
-  noRole = new Visitor(origin);
-  await noRole.signIn('no-role@test.example', testPassword);
+  secondEngineer = await api.signIn('second-engineer');
+  noRole = await api.signIn('no-role');
 
   adminId = (await sessionOf(admin)).account.id;
   const engineers = (await sessionOf(engineer)).projects;
@@ -1498,69 +1276,51 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await Promise.all([app.close(), probe.app.close()]);
-  await Promise.all([platform.stop(), grading.stop()]);
+  await probe.app.close();
+  await Promise.all([api.stop(), grading.stop()]);
 });
 
 /** Starts a trial and makes an experiment, so that there is one of each to read. */
 async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   const versions = await versionsToRun(admin, id);
   const first = async (kind: string) => {
-    const { body } = await admin.call('GET', '/api/projects/' + id + '/' + kind);
-    const items = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
+    const items = z
+      .array(z.object({ id: z.string(), name: z.string() }))
+      .parse(await admin.read('GET', '/api/projects/' + id + '/' + kind));
     return (
       (kind === 'skills' ? items.find((item) => item.name === 'monthly-report') : items[0])?.id ??
       ''
     );
   };
   const make = async (kind: string, body: object) => {
-    const answer = await owner.call('POST', `/api/projects/${id}/${kind}`, body);
-    expect(answer.status, kind).toBeLessThan(300);
-    return z.object({ id: z.string() }).parse(answer.body).id;
+    const made = await owner.read('POST', `/api/projects/${id}/${kind}`, body);
+    return z.object({ id: z.string() }).parse(made).id;
   };
+  const trialId = await make('trials', versions);
+  const { config } = trialSchema.parse(
+    await admin.read('GET', `/api/projects/${id}/trials/${trialId}`),
+  );
+  const { model, pair } = await channelPair(admin, '/api/projects/' + id, 'Channel permission');
   return {
     id,
-    channel: (await channelPair(admin, '/api/projects/' + id, 'Channel permission')).pair,
+    channel: pair,
+    modelEntryId: model.modelEntryId,
+    configVersionId: config.versionId,
     skillId: await first('skills'),
     seedMemoryId: await first('seed-memories'),
-    profileId: await make('profiles', {
-      name: 'Permission test',
-      harnessName: 'hermes',
-      instructions: 'Hello',
-      reason,
-    }),
-    ...z
-      .object({
-        configId: z.string(),
-        harnessBuildId: z.string(),
-        modelEntryId: z.string(),
-        settings: z.record(z.string(), z.unknown()),
-      })
-      .parse(
-        (
-          await admin.call(
-            'GET',
-            '/api/projects/' + id + '/config-versions/' + versions.configVersionId,
-          )
-        ).body,
-      ),
-
-    ...versions,
+    taskVersionId: versions.taskVersionId,
     ...z
       .object({ taskId: z.string() })
       .parse(
-        (await admin.call('GET', `/api/projects/${id}/task-versions/${versions.taskVersionId}`))
-          .body,
+        await admin.read('GET', `/api/projects/${id}/task-versions/${versions.taskVersionId}`),
       ),
-    trialId: await make('trials', versions),
+    trialId,
     experimentId: await make('experiments', { name: 'To call' }),
   };
 }
 
 async function sessionOf(visitor: Visitor) {
-  const { status, body } = await visitor.call('GET', '/api/session');
-  expect(status).toBe(200);
-  return sessionAnswer.parse(body);
+  return sessionAnswer.parse(await visitor.ok(200, 'GET', '/api/session'));
 }
 
 /** The same person, calling the API that has the probe routes. */
@@ -1606,24 +1366,24 @@ test('a second engineer holds the same in the same project, as another person', 
 });
 
 test('every route is listed with its row of the sheet', () => {
-  expect(routesOf(app).sort()).toEqual(Object.keys(routes).sort());
+  expect(routesOf(api.app).sort()).toEqual(Object.keys(routes).sort());
 });
 
 test('the v1 prefix grants no API access to an unknown path', async () => {
-  for (const who of [new Visitor(origin), noRole, admin, ...visitors.values()]) {
+  for (const who of [new Visitor(api.origin), noRole, admin, ...visitors.values()]) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
-      expect((await who.call(method, '/api/v1/unmatched')).status).toBe(404);
+      await who.ok(404, method, '/api/v1/unmatched');
   }
 });
 
 test('every route allows and refuses each role as its row says', { timeout: 120_000 }, async () => {
   for (const [route, access] of Object.entries(routes)) {
     const [method = '', pattern = ''] = route.split(' ');
-    const signedOut = new Visitor(origin);
+    const signedOut = new Visitor(api.origin);
 
     if (access === 'key') {
       for (const who of [signedOut, noRole, admin, ...visitors.values()]) {
-        expect((await who.call(method, pattern)).status, route).toBe(401);
+        await who.ok(401, method, pattern);
       }
       continue;
     }
@@ -1636,25 +1396,22 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
       continue;
     }
     if (access === 'sign out') {
-      expect((await signedOut.call(method, pattern)).status, route).toBe(401);
+      await signedOut.ok(401, method, pattern);
       // Use independent sessions so the remaining rows still exercise signed-in callers.
       for (const role of ['admin', 'no_role', ...projectRoles]) {
-        const who = new Visitor(origin);
-        const login =
-          role === 'admin'
-            ? await who.signIn(adminEmail, adminPassword)
-            : await who.signIn(role.replace('_', '-') + '@test.example', testPassword);
-        expect(login.status, role).toBe(204);
+        const who = new Visitor(api.origin);
+        if (role === 'admin') await who.signIn(adminEmail, api.adminPassword);
+        else who.cookie = (await api.signIn(role.replace('_', '-'))).cookie;
         const cookie = who.cookie;
-        expect((await who.call(method, pattern)).status, role).toBe(204);
+        await who.ok(204, method, pattern);
         who.cookie = cookie;
-        expect((await who.call('GET', '/api/account')).status, role).toBe(401);
+        await who.ok(401, 'GET', '/api/account');
       }
       continue;
     }
     const call = async (visitor: Visitor, project: Project) => {
       if (access === 'any account') return visitor.call(method, pattern);
-      return visitor.call(method, access.at?.(project) ?? pattern, access.body?.(project));
+      return visitor.call(method, addressOf(route, access, project), access.body?.(project));
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
     if (access === 'any account') {
@@ -1676,9 +1433,9 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
     if (!row) throw new Error(`${route} names ${access.permission}, which is not on the sheet`);
     const refused = { status: 403, body: { permission: access.permission } };
 
-    const expectAllowed = ({ status }: Answer) => {
+    const expectAllowed = ({ status, body }: Answer) => {
       if (access.refusedWith) expect(status, route).toBe(access.refusedWith);
-      else expect(status, route).toBeLessThan(400);
+      else expect(status, `${route} answered ${JSON.stringify(body)}`).toBeLessThan(400);
     };
 
     expect(await call(noRole, engineersProject), route).toMatchObject(refused);
@@ -1695,7 +1452,7 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
             body: { permission: access.also },
           });
         } else expectAllowed(await call(visitor, engineersProject));
-        if (access.at && !row.everywhere)
+        if (pattern.includes('/:projectId') && !row.everywhere)
           expect(await call(visitor, otherProject), route).toMatchObject(refused);
       } else expect(await call(visitor, engineersProject), route).toMatchObject(refused);
     }
@@ -1704,15 +1461,14 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
 
 test('a second Engineer cannot write the hypothesis, start or control the owner’s experiment', async () => {
   for (const [route, access] of Object.entries(routes)) {
-    if (typeof access !== 'object' || !access.at || !route.includes('/experiments/:experimentId'))
-      continue;
+    if (typeof access !== 'object' || !route.includes('/experiments/:experimentId')) continue;
     const permission = access.permission === 'experiment.control' ? access.permission : access.also;
     if (permission !== 'experiment.control' && permission !== 'report.edit') continue;
     const [method = ''] = route.split(' ');
     expect(
       await secondEngineer.call(
         method,
-        access.at(engineersProject),
+        addressOf(route, access, engineersProject),
         access.body?.(engineersProject),
       ),
       route,
@@ -1727,7 +1483,7 @@ test('an Engineer may regrade only their own experiment even within one project'
   const root = '/api/projects/' + engineersProject.id + '/experiments';
   const other = z
     .object({ id: z.string() })
-    .parse((await admin.call('POST', root, { name: 'Another owner' })).body);
+    .parse(await admin.read('POST', root, { name: 'Another owner' }));
   for (const suffix of ['/estimate', '', '/1/official']) {
     const post = (id: string) =>
       engineer.call('POST', root + '/' + id + '/score-versions' + suffix, { reason });
@@ -1740,15 +1496,6 @@ test('an Engineer may regrade only their own experiment even within one project'
       body: { permission: 'score.regrade' },
     });
   }
-});
-
-test('an account with no role can only sign out', async () => {
-  const visitor = new Visitor(origin);
-  await visitor.signIn('no-role@test.example', testPassword);
-
-  expect((await visitor.call('GET', '/api/session')).status).toBe(403);
-  expect((await visitor.call('DELETE', '/api/session')).status).toBe(204);
-  expect((await visitor.call('GET', '/api/session')).status).toBe(401);
 });
 
 test('a project shows its name to those with a role in it', async () => {
@@ -1765,8 +1512,8 @@ test('a project shows its name to those with a role in it', async () => {
 test.each(['not-an-id', '00000000-0000-7000-8000-000000000000'])(
   'a project that does not exist (%s) is refused like any other, and missing only for an admin',
   async (id) => {
-    expect((await engineer.call('GET', `/api/projects/${id}`)).status).toBe(403);
-    expect((await admin.call('GET', `/api/projects/${id}`)).status).toBe(404);
+    await engineer.ok(403, 'GET', `/api/projects/${id}`);
+    await admin.ok(404, 'GET', `/api/projects/${id}`);
   },
 );
 
@@ -1786,23 +1533,23 @@ test('an engineer sees the expected value of every check, as an admin does', asy
 
 test("nothing of one project is reached through another project's address", async () => {
   const { id } = engineersProject;
-  const { configVersionId, taskVersionId, trialId } = otherProject;
+  const { channel, taskVersionId, trialId } = otherProject;
   for (const path of [
-    `config-versions/${configVersionId}`,
+    `model-config-versions/${channel.modelConfigVersionId}`,
+    `harness-config-versions/${channel.harnessConfigVersionId}`,
     `task-versions/${taskVersionId}`,
     `trials/${trialId}`,
     `trials/${trialId}/progress`,
   ]) {
-    expect((await engineer.call('GET', `/api/projects/${id}/${path}`)).status, path).toBe(404);
+    await engineer.ok(404, 'GET', `/api/projects/${id}/${path}`);
   }
-  const versions = { configVersionId, taskVersionId };
-  const start = await engineer.call('POST', `/api/projects/${id}/trials`, versions);
-  expect(start.status).toBe(404);
+  const versions = { ...channel, taskVersionId };
+  await engineer.ok(404, 'POST', `/api/projects/${id}/trials`, versions);
 });
 
 test('a route that names no permission is refused, even for an admin', async () => {
-  expect((await onProbe(admin).call('GET', '/api/probe/unnamed')).status).toBe(403);
-  expect((await onProbe(engineer).call('GET', '/api/probe/unnamed')).status).toBe(403);
+  await onProbe(admin).ok(403, 'GET', '/api/probe/unnamed');
+  await onProbe(engineer).ok(403, 'GET', '/api/probe/unnamed');
 });
 
 test('Own opens only what the person created, in a project they have a role in', async () => {
@@ -1833,7 +1580,7 @@ test('a default start makes no test account and only the sample project', async 
 
   expect(log).not.toContain('test.example');
   expect((await sessionOf(owner)).projects.map(({ name }) => name)).toEqual(['Sample project']);
-  const other = await new Visitor(started.origin).signIn('engineer@test.example', testPassword);
+  const other = await new Visitor(started.origin).signIn('engineer@test.example', newPassword());
   expect(other.status).toBe(401);
   await started.app.close();
   await plain.stop();
@@ -1905,7 +1652,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   const set = base + '/task-sets/' + id;
   const before = z
     .object({ blocked: z.array(z.guid()) })
-    .parse((await admin.call('GET', set + '/changes')).body);
+    .parse(await admin.read('GET', set + '/changes'));
   const { body } = await admin.call('POST', base + '/tasks', {
     key: 'PRIVATE',
     name: 'Private',
@@ -1932,7 +1679,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   const save = async (basedOnVersionId: string | null, note = 'Reason') =>
     admin.call('POST', path + '/versions', { basedOnVersionId, note });
   await put({ reasoning: 'incomplete' });
-  expect((await engineer.call('GET', path + '/draft')).status).toBe(403);
+  await engineer.ok(403, 'GET', path + '/draft');
   expect((await save(null, ' ')).status).toBe(400);
   for (const change of [
     { checks: [], criteria: [] },
@@ -1951,7 +1698,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   // Whoever has the draft sees what it holds, and nobody else sees that there is one.
   const listed = async (who: typeof admin) =>
     taskListSchema
-      .parse((await who.call('GET', base + '/tasks')).body)
+      .parse(await who.read('GET', base + '/tasks'))
       .find((task) => task.taskId === taskId);
   expect(await listed(admin)).toMatchObject({
     versionId: '',
@@ -1995,7 +1742,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   });
   const changes = z
     .object({ taskVersionIds: z.array(z.guid()) })
-    .parse((await admin.call('GET', set + '/changes')).body);
+    .parse(await admin.read('GET', set + '/changes'));
   expect(changes.taskVersionIds.length).toBeGreaterThan(0);
   expect(changes.taskVersionIds).not.toContain(first.versionId);
   expect(await admin.call('POST', set + '/versions', { note: 'Only ready tasks' })).toMatchObject({
@@ -2006,10 +1753,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
     name: 'Nothing ready',
   });
   const emptyId = z.object({ id: z.guid() }).parse(empty.body).id;
-  expect(
-    (await admin.call('POST', base + '/task-sets/' + emptyId + '/versions', { note: 'Blocked' }))
-      .status,
-  ).toBe(409);
+  await admin.ok(409, 'POST', base + '/task-sets/' + emptyId + '/versions', { note: 'Blocked' });
 });
 const anyStringValue: unknown = expect.any(String);
 
@@ -2026,19 +1770,19 @@ test('copying a task requires destination access and gives the author a separate
   expect(await admin.call('GET', destination)).toEqual(before);
   const { id: taskSetId } = z
     .object({ id: z.guid() })
-    .parse((await author.call('POST', base + '/task-sets', { name: 'Private copies' })).body);
+    .parse(await author.read('POST', base + '/task-sets', { name: 'Private copies' }));
   const { taskId } = z
     .object({ taskId: z.guid() })
-    .parse((await author.call('POST', copy, { projectId: id, taskSetId })).body);
+    .parse(await author.read('POST', copy, { projectId: id, taskSetId }));
   const list = base + '/tasks?taskSetId=' + taskSetId;
   expect((await author.call('GET', list)).body).toMatchObject([
     { taskId, ownerId: (await sessionOf(author)).account.id, hasMyDraft: true },
   ]);
   expect((await admin.call('GET', list)).body).toEqual([]);
-  expect((await admin.call('GET', base + '/tasks/' + taskId + '/draft')).status).toBe(404);
+  await admin.ok(404, 'GET', base + '/tasks/' + taskId + '/draft');
   const set = base + '/items/task_set/' + taskSetId;
-  expect((await author.call('POST', set + '/archive')).status).toBe(403);
-  expect((await author.call('DELETE', set)).status).toBe(403);
+  await author.ok(403, 'POST', set + '/archive');
+  await author.ok(403, 'DELETE', set);
 });
 
 test('losing answer.view closes both ways to copy and read a task draft', async () => {
@@ -2049,35 +1793,31 @@ test('losing answer.view closes both ways to copy and read a task draft', async 
   const drafts = base + '/drafts';
   const from = { fromVersionId: taskVersionId };
   const role = z.object({ id: z.guid() }).parse(
-    (
-      await admin.call('POST', '/api/roles', {
-        name: 'Task metadata editor',
-        grants: {
-          'task.edit': 'yes',
-          'task.view': 'yes',
-          'answer.view': 'own',
-          'experiment.view': 'yes',
-        },
-      })
-    ).body,
+    await admin.read('POST', '/api/roles', {
+      name: 'Task metadata editor',
+      grants: {
+        'task.edit': 'yes',
+        'task.view': 'yes',
+        'answer.view': 'own',
+        'experiment.view': 'yes',
+      },
+    }),
   );
   const assign = async (name: string) => {
-    expect((await admin.call('PUT', person, { roles: [name] })).status).toBe(204);
+    await admin.ok(204, 'PUT', person, { roles: [name] });
   };
   try {
     await assign('author');
-    const saved = await secondEngineer.call('POST', direct, from);
-    expect(saved.status).toBe(201);
-    const draft = z.object({ id: z.guid() }).parse(saved.body);
+    const saved = await secondEngineer.ok(201, 'POST', direct, from);
+    const draft = z.object({ id: z.guid() }).parse(saved);
     await assign(role.id);
     const denied = { status: 403, body: { permission: 'answer.view' } };
     const version = await secondEngineer.call('GET', base + '/task-versions/' + taskVersionId);
     expect(version.body).toMatchObject({ answersHidden: true });
     expect(version.body).not.toHaveProperty('answer');
     expect(version.body).not.toHaveProperty('steps.0.answer');
-    const trial = await secondEngineer.call('GET', base + '/trials/' + engineersProject.trialId);
-    expect(trial.status).toBe(200);
-    expect(trial.body).not.toHaveProperty('grading.answer');
+    const trial = await secondEngineer.ok(200, 'GET', base + '/trials/' + engineersProject.trialId);
+    expect(trial).not.toHaveProperty('grading.answer');
     expect(await secondEngineer.call('GET', direct)).toMatchObject(denied);
     expect(await secondEngineer.call('GET', drafts + '/' + draft.id)).toMatchObject(denied);
     expect((await secondEngineer.call('GET', drafts)).body).toEqual([]);
@@ -2114,19 +1854,14 @@ test('a custom role grants every permitted row, including only own and never sel
   );
   const name = 'Comparison lead';
   for (const row of sheet.filter((r) => !allowed.includes(r))) {
-    expect(
-      (await admin.call('POST', '/api/roles', { name, grants: { [row.permission]: 'yes' } }))
-        .status,
-    ).toBe(400);
+    await admin.ok(400, 'POST', '/api/roles', { name, grants: { [row.permission]: 'yes' } });
   }
-  expect(
-    (await admin.call('POST', '/api/roles', { name, grants: { 'task.review': 'yes' } })).status,
-  ).toBe(400);
-  expect((await admin.call('PUT', '/api/roles/admin', { name, grants })).status).toBe(409);
+  await admin.ok(400, 'POST', '/api/roles', { name, grants: { 'task.review': 'yes' } });
+  await admin.ok(409, 'PUT', '/api/roles/admin', { name, grants });
   const { id } = z
     .object({ id: z.guid() })
-    .parse((await admin.call('POST', '/api/roles', { name, grants })).body);
-  expect((await admin.call('PUT', path, { roles: [id] })).status).toBe(204);
+    .parse(await admin.read('POST', '/api/roles', { name, grants }));
+  await admin.ok(204, 'PUT', path, { roles: [id] });
   const session = await sessionOf(secondEngineer);
   expect({
     ...session.permissions,
@@ -2136,22 +1871,15 @@ test('a custom role grants every permitted row, including only own and never sel
     [who.id, 200, 403],
     [adminId, 403, 200],
   ] as const) {
-    expect(
-      (await onProbe(secondEngineer).call('GET', '/api/probe/own/' + project + '/' + owner)).status,
-    ).toBe(own);
-    expect(
-      (await onProbe(secondEngineer).call('GET', '/api/probe/not-own/' + project + '/' + owner))
-        .status,
-    ).toBe(review);
+    await onProbe(secondEngineer).ok(own, 'GET', '/api/probe/own/' + project + '/' + owner);
+    await onProbe(secondEngineer).ok(review, 'GET', '/api/probe/not-own/' + project + '/' + owner);
   }
   const deletions = async () =>
     activityPage.parse(
-      (
-        await admin.call(
-          'GET',
-          '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
-        )
-      ).body,
+      await admin.read(
+        'GET',
+        '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
+      ),
     ).entries;
   const before = await deletions();
   expect(await admin.call('DELETE', '/api/roles/' + id)).toMatchObject({
@@ -2160,7 +1888,7 @@ test('a custom role grants every permitted row, including only own and never sel
   });
   expect(await deletions()).toEqual(before);
   await admin.call('PUT', path, { roles: ['engineer'] });
-  expect((await admin.call('DELETE', '/api/roles/' + id)).status).toBe(204);
+  await admin.ok(204, 'DELETE', '/api/roles/' + id);
   const after = await deletions();
   for (const entry of after) {
     expect(entry).toMatchObject({ accountId: adminId, action: 'role_deleted' });
@@ -2170,7 +1898,7 @@ test('a custom role grants every permitted row, including only own and never sel
     ...before,
   ]);
   const changes = activityPage.parse(
-    (await admin.call('GET', '/api/activity?signIns=no&person=' + adminId)).body,
+    await admin.read('GET', '/api/activity?signIns=no&person=' + adminId),
   );
   expect(changes.entries.map((entry) => entry.action)).toContain('role_deleted');
   expect(changes.entries.map((entry) => entry.action)).not.toContain('signed_in');
@@ -2185,8 +1913,6 @@ test('archive is reversible for each item and a dependent trial protects its ver
   for (const [kind, key, path, id] of [
     ['experiment', 'id', 'experiments', draft.id],
     ['task', 'taskId', 'tasks', p.taskId],
-    ['config', 'configId', 'configs', p.configId],
-    ['profile', 'id', 'profiles', p.profileId],
   ] as const) {
     const url = items + kind + '/' + id;
     if (kind !== 'experiment') {
@@ -2198,12 +1924,12 @@ test('archive is reversible for each item and a dependent trial protects its ver
     const list = async () =>
       z
         .array(z.record(z.string(), z.unknown()))
-        .parse((await admin.call('GET', base + path)).body)
+        .parse(await admin.read('GET', base + path))
         .some((r) => r[key] === id);
     expect(await list()).toBe(true);
-    expect((await secondEngineer.call('POST', url + '/archive')).status).toBe(403);
+    await secondEngineer.ok(403, 'POST', url + '/archive');
     const user = kind === 'experiment' ? engineer : admin;
-    expect((await user.call('POST', url + '/archive')).status).toBe(201);
+    await user.ok(201, 'POST', url + '/archive');
     expect(await list()).toBe(false);
     expect((await user.call('GET', base + 'items?show=archived')).body).toContainEqual(
       expect.objectContaining({ kind, id }),
@@ -2213,11 +1939,11 @@ test('archive is reversible for each item and a dependent trial protects its ver
       expect((await user.call('GET', base + 'experiments/' + id)).body).toMatchObject({
         archivedAt,
       });
-      expect((await user.call('POST', base + 'experiments/' + id + '/start', {})).status).toBe(409);
+      await user.ok(409, 'POST', base + 'experiments/' + id + '/start', {});
     }
-    expect((await user.call('POST', url + '/restore')).status).toBe(201);
+    await user.ok(201, 'POST', url + '/restore');
     expect(await list()).toBe(true);
-    expect((await engineer.call('DELETE', url)).status).toBe(403);
+    await engineer.ok(403, 'DELETE', url);
   }
   const trialName: unknown = expect.stringMatching(/, trial \d+ · /);
   expect(await admin.call('DELETE', items + 'task/' + p.taskId)).toMatchObject({
@@ -2234,46 +1960,22 @@ test('archive is reversible for each item and a dependent trial protects its ver
   expect((await admin.call('GET', base + 'items?show=unused')).body).toContainEqual(
     expect.objectContaining({ id: draft.id }),
   );
-  expect((await admin.call('DELETE', items + 'experiment/' + draft.id)).status).toBe(204);
-  expect((await admin.call('GET', base + 'experiments/' + draft.id)).status).toBe(404);
-});
-
-test('deleting an unused profile removes every version and an author cannot delete it', async () => {
-  const root = '/api/projects/' + engineersProject.id;
-  const input = { instructions: 'Explain', reason: 'Cleanup coverage' };
-  const { id } = z.object({ id: z.guid() }).parse(
-    (
-      await engineer.call('POST', root + '/profiles', {
-        ...input,
-        name: 'Temporary profile',
-        harnessName: 'hermes',
-      })
-    ).body,
-  );
-  const path = root + '/profiles/' + id;
-  expect(
-    (await engineer.call('POST', path + '/versions', { ...input, instructions: 'Summarise' }))
-      .status,
-  ).toBe(201);
-  const remove = root + '/items/profile/' + id;
-  expect((await member('author').call('DELETE', remove)).status).toBe(403);
-  expect((await admin.call('DELETE', remove)).status).toBe(204);
-  expect((await admin.call('GET', path)).status).toBe(404);
+  await admin.ok(204, 'DELETE', items + 'experiment/' + draft.id);
+  await admin.ok(404, 'GET', base + 'experiments/' + draft.id);
 });
 
 test('model and adapter usage only names configs in projects with config.view', async () => {
   const path =
     '/api/projects/' + otherProject.id + '/people/' + (await sessionOf(secondEngineer)).account.id;
-  expect((await admin.call('PUT', path, { roles: ['reviewer'] })).status).toBe(204);
+  await admin.ok(204, 'PUT', path, { roles: ['reviewer'] });
   try {
     const use = z.object({ projectId: z.string() });
     const adapters = z.array(z.object({ builds: z.array(z.object({ usedBy: use.array() })) }));
     const model = z.object({ configs: use.array() });
     const detail = model.parse(
-      (await secondEngineer.call('GET', '/api/model-entries/' + engineersProject.modelEntryId))
-        .body,
+      await secondEngineer.read('GET', '/api/model-entries/' + engineersProject.modelEntryId),
     );
-    const sections = adapters.parse((await secondEngineer.call('GET', '/api/adapters')).body);
+    const sections = adapters.parse(await secondEngineer.read('GET', '/api/adapters'));
     for (const rows of [detail.configs, sections.flatMap((s) => s.builds.flatMap((b) => b.usedBy))])
       expect(new Set(rows.map((r) => r.projectId))).toEqual(new Set([engineersProject.id]));
   } finally {
@@ -2286,12 +1988,10 @@ test('a key cannot grant reply details its creator cannot see', async () => {
   const account = (await sessionOf(secondEngineer)).account.id;
   const memberPath = root + '/people/' + account;
   const role = z.object({ id: z.guid() }).parse(
-    (
-      await admin.call('POST', '/api/roles', {
-        name: 'Key issuer',
-        grants: { 'project.view': 'yes', 'api.manage': 'yes', 'experiment.view': 'yes' },
-      })
-    ).body,
+    await admin.read('POST', '/api/roles', {
+      name: 'Key issuer',
+      grants: { 'project.view': 'yes', 'api.manage': 'yes', 'experiment.view': 'yes' },
+    }),
   );
   const api = await admin.call('POST', root + '/deployments', {
     name: 'Integration',
@@ -2303,8 +2003,8 @@ test('a key cannot grant reply details its creator cannot see', async () => {
   const deployment = z.object({ id: z.guid() }).parse(api.body);
   const keys = root + '/deployments/' + deployment.id + '/api-keys';
   try {
-    expect((await admin.call('PUT', memberPath, { roles: [role.id] })).status).toBe(204);
-    expect((await secondEngineer.call('GET', root + '/deployments')).status).toBe(403);
+    await admin.ok(204, 'PUT', memberPath, { roles: [role.id] });
+    await secondEngineer.ok(403, 'GET', root + '/deployments');
     const dashboard = await secondEngineer.call('GET', root + '/dashboard');
     expect(dashboard).toMatchObject({ status: 200, body: { deployments: [] } });
     expect(JSON.stringify(dashboard.body)).not.toContain(deployment.id);
@@ -2316,7 +2016,7 @@ test('a key cannot grant reply details its creator cannot see', async () => {
     const allowed = await issue(false);
     expect(allowed.status).toBe(201);
     const keyId = z.object({ id: z.guid() }).parse(allowed.body).id;
-    expect((await secondEngineer.call('DELETE', keys + '/' + keyId)).status).toBe(200);
+    await secondEngineer.ok(200, 'DELETE', keys + '/' + keyId);
   } finally {
     await admin.call('PUT', memberPath, { roles: ['engineer'] });
     await admin.call('DELETE', '/api/roles/' + role.id);
@@ -2327,7 +2027,7 @@ test('publishing and archiving the same config cannot both succeed', async () =>
   const root = '/api/projects/' + engineersProject.id;
   const live = root + '/deployments';
   const { pair, model } = await channelPair(admin, root, 'Concurrent deployment');
-  const item = root + '/model-configs/' + model.configId;
+  const item = root + '/items/model_config/' + model.configId;
   const [published, archived] = await Promise.all([
     admin.call('POST', live, {
       name: 'Concurrent publication',

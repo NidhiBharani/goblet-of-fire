@@ -1,9 +1,13 @@
-import { globSync, readFileSync } from 'node:fs';
+import {
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+} from '../src/configs/config.schema.js';
+import { readFirstHarness } from '../src/setup/harness-folder.js';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { harnessesFolder, startApi, type StartedApi } from './platform.js';
 
 const taskSchema = z.object({
   name: z.string(),
@@ -13,52 +17,43 @@ const taskSchema = z.object({
   allowedDomains: z.array(z.string()),
 });
 
-let platform: Platform;
-let app: NestExpressApplication;
-let admin: Visitor;
-let project: string;
+const listedSchema = z.array(
+  z.object({
+    versionId: z.string(),
+    name: z.string(),
+    taskSetName: z.literal('Project tasks'),
+    tags: z.object({ focus: z.string(), measures: z.string() }),
+  }),
+);
+/** The tasks that experiments run. */
+const experimentFocuses = ['Customer memory', 'Code reports'];
+
+let api: StartedApi;
+let listed: z.infer<typeof listedSchema>;
+/** Every other task, by name. */
 let tasks: Map<string, z.infer<typeof taskSchema>>;
 
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
   // The setting is off on the first start, and on from the second.
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  await platform.setUp({ env: { TEST_TASKS: '1' } });
-  await platform.setUp({ env: { TEST_TASKS: '1' } });
+  api = await startApi();
+  await api.platform.setUp({ env: { TEST_TASKS: '1' } });
+  await api.platform.setUp({ env: { TEST_TASKS: '1' } });
+  listed = listedSchema.parse(await read('tasks'));
   tasks = await readTasks();
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
+
+function read(path: string): Promise<unknown> {
+  return api.admin.read('GET', `/api/projects/${api.projectId}/${path}`);
+}
 
 async function readTasks() {
-  const session = await admin.call('GET', '/api/session');
-  const { projects } = z
-    .object({ projects: z.array(z.object({ id: z.string() })) })
-    .parse(session.body);
-  project = `/api/projects/${projects[0]?.id ?? ''}`;
-  const list = z
-    .array(
-      z.object({
-        versionId: z.string(),
-        agent: z.null(),
-        taskSetName: z.literal('Project tasks'),
-        tags: z.object({ focus: z.string() }),
-      }),
-    )
-    .parse((await admin.call('GET', `${project}/tasks`)).body)
-    // Those that experiments run are in test-experiments.test.ts.
-    .filter(({ tags }) => ['File analysis', 'Platform tests'].includes(tags.focus));
+  const others = listed.filter(({ tags }) =>
+    ['File analysis', 'Platform tests'].includes(tags.focus),
+  );
   const versions = await Promise.all(
-    list.map(async ({ versionId }) => {
-      const { body } = await admin.call('GET', `${project}/task-versions/${versionId}`);
-      return taskSchema.parse(body);
-    }),
+    others.map(async ({ versionId }) => taskSchema.parse(await read(`task-versions/${versionId}`))),
   );
   expect(new Set(versions.map(({ name }) => name)).size).toBe(versions.length);
   return new Map(versions.map((version) => [version.name, version]));
@@ -156,16 +151,79 @@ test('the probes carry the list they read', () => {
   }
 });
 
-test('a config that differs from the seeded one only in its step budget is made once', async () => {
-  const { body } = await admin.call('GET', `${project}/config-versions`);
-  const list = z.array(z.looseObject({ name: z.string() })).parse(body);
-  // Those that experiments run are in test-experiments.test.ts.
-  const both = list.filter(({ name }) => ['House config', 'Fewer steps'].includes(name));
-  const settings = { stepBudget: 30, tokenBudget: 200_000 };
+test('a harness config that differs from the seeded one only in its step budget is made once', async () => {
+  const list = harnessConfigVersionSchema.array().parse(await read('harness-config-versions'));
+  const named = (name: string) => list.filter((config) => config.name === name);
+  const [house] = named('House harness');
+  if (!house) throw new Error('Missing House harness');
 
-  expect(both).toHaveLength(2);
-  expect(both).toMatchObject([
-    { name: 'House config', settings },
-    { name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
+  expect(house.settings).toMatchObject({ stepBudget: 30, tokenBudget: 200_000 });
+  expect(named('Fewer steps')).toMatchObject([
+    { harnessBuildId: house.harnessBuildId, settings: { ...house.settings, stepBudget: 20 } },
   ]);
+});
+
+test('the tests have two model configs and two builds of one harness, alike in everything else', async () => {
+  const named = <T extends { name: string }>(configs: T[], ...names: string[]) =>
+    names.map((name) => {
+      const [config, ...others] = configs.filter((one) => one.name === name);
+      if (!config || others.length) throw new Error('Expected one ' + name);
+      return config;
+    });
+  const models = modelConfigVersionSchema.array().parse(await read('model-configs'));
+  const [house, second] = named(models, 'House model', 'Second model');
+  expect(house).toMatchObject({ number: 1, model: 'gpt-6-luna' });
+  expect(second).toMatchObject({ number: 1, model: 'mistral-5-nano', settings: house?.settings });
+
+  const harnesses = harnessConfigVersionSchema.array().parse(await read('harness-configs'));
+  const [first, other] = named(harnesses, 'House harness', 'Second build');
+  const { name, version, other_versions } = readFirstHarness(harnessesFolder).manifest;
+  expect(other_versions?.[0]).toBeTruthy();
+  expect(first).toMatchObject({ number: 1, harness: { name, version } });
+  expect(other).toMatchObject({
+    number: 1,
+    harness: { name, version: other_versions?.[0] },
+    settings: first?.settings,
+  });
+});
+
+test('each focus has 12 tasks and the customer tasks all measure memory', () => {
+  const measuredBy = (focus: string) =>
+    listed.filter((task) => task.tags.focus === focus).map(({ tags }) => tags.measures);
+
+  expect(measuredBy('Customer memory')).toEqual(Array(12).fill('memory'));
+  expect(measuredBy('Code reports').sort()).toEqual([
+    ...Array<string>(8).fill('control'),
+    ...Array<string>(4).fill('skill'),
+  ]);
+});
+
+test('the name of each task says on which model it passes, and its question picks that script', async () => {
+  const numbered = (word: string, from: number, to: number, on: string, script: string) =>
+    Array.from({ length: to - from + 1 }, (_, index) => {
+      const number = String(from + index).padStart(2, '0');
+      return [`${word} ${number}, ${on}`, script];
+    });
+  const ofExperiments = listed.filter(({ tags }) => experimentFocuses.includes(tags.focus));
+  const picked = await Promise.all(
+    ofExperiments.map(async ({ name, versionId }) => {
+      const { question } = z
+        .object({ question: z.string() })
+        .parse(await read(`task-versions/${versionId}`));
+      return [name, /\[canned-model: ([^\]]+)\]/.exec(question)?.[1] ?? ''];
+    }),
+  );
+
+  // Trials of one task of each kind show what its script leads to, in orchestrator.test.ts.
+  expect(picked.sort()).toEqual([
+    ...numbered('Recall', 1, 10, 'second model only', 'second-model-only'),
+    ...numbered('Recall', 11, 12, 'both models', 'default'),
+    ...numbered('Report', 1, 10, 'both models', 'default'),
+    ...numbered('Report', 11, 11, 'first model only', 'first-model-only'),
+    ...numbered('Report', 12, 12, 'neither model', 'wrong-answer'),
+  ]);
+  const folder = resolve(import.meta.dirname, '../../canned-model/scripts');
+  for (const [, script = ''] of picked) {
+    expect(existsSync(resolve(folder, `${script}.json`)), script).toBe(true);
+  }
 });

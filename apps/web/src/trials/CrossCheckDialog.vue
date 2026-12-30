@@ -131,19 +131,6 @@ function submit() {
 </template>
 
 <style scoped>
-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-legend {
-  margin-bottom: 4px;
-  padding: 0;
-  color: var(--muted);
-}
-
 .few {
   max-width: 120px;
 }

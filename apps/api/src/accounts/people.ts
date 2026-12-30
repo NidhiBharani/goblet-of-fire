@@ -1,15 +1,13 @@
 import { findReview, notify, persist } from '../reviews/reviews.js';
 import { recordSchema } from '../reviews/review.schema.js';
 import { recordActivity } from '../platform/activity.js';
+import { activeAdmin } from '../platform/roles.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Emails } from '../email/emails.js';
-import type { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import type { HandOver, OwnedAnswer, OwnedItem, Person } from './account.schema.js';
 import { stateOf } from './policy.js';
-
-export type Tx = Prisma.TransactionClient;
-export const activeAdmin = { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } };
+import type { Tx } from '../database/database.js';
 
 /** Serialize membership changes, especially two admins removing one another. */
 export async function lockPeople(tx: Tx) {

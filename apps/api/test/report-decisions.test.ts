@@ -8,8 +8,7 @@ import { platform, start, waitForResults } from './result-fixture.js';
 
 test('the dashboard follows decisions, the budget and the archived experiment', async () => {
   const dashboard = '/api/projects/' + platform.project + '/dashboard';
-  const load = async () =>
-    dashboardSchema.parse((await platform.admin.call('GET', dashboard)).body);
+  const load = async () => dashboardSchema.parse(await platform.admin.read('GET', dashboard));
   expect(await load()).toMatchObject({
     runs: [],
     latestVerdicts: [],
@@ -35,8 +34,8 @@ test('the dashboard follows decisions, the budget and the archived experiment', 
     notes: 'Check diagnosis.',
     chosenTrialIds,
   };
-  expect((await platform.admin.call('PUT', report, text)).status).toBe(200);
-  expect((await platform.admin.call('POST', report + '/publish')).status).toBe(201);
+  await platform.admin.ok(200, 'PUT', report, text);
+  await platform.admin.ok(201, 'POST', report + '/publish');
   await platform.admin.call('PUT', report, { ...text, notes: 'Updated' });
   expect((await platform.admin.call('POST', report + '/publish')).body).toMatchObject({
     number: 2,
@@ -75,17 +74,13 @@ test('the dashboard follows decisions, the budget and the archived experiment', 
   const textValue: unknown = expect.any(String);
   expect(view.baselinePassRate).toMatchObject({ value: 0, period: textValue });
   expect(view.costPerTrial.period).toBeTruthy();
-  expect(view.byConfigAndAgent).toHaveLength(3);
-  expect(view.byConfigAndAgent.every((row) => row.agents.length === 0)).toBe(true);
-  const engineerView = dashboardSchema.parse((await platform.engineer.call('GET', dashboard)).body);
+  const engineerView = dashboardSchema.parse(await platform.engineer.read('GET', dashboard));
   expect(
     engineerView.pendingActions.some((a) => a.kind === 'decision' || a.kind === 'access_request'),
   ).toBe(false);
   const decisions = report + '/versions/2/decisions';
   for (const decision of ['keep', 'drop', 'more_evidence']) {
-    expect(
-      (await platform.admin.call('POST', decisions, { decision, reason: 'Costs changed' })).status,
-    ).toBe(201);
+    await platform.admin.ok(201, 'POST', decisions, { decision, reason: 'Costs changed' });
   }
   expect((await load()).decisionRequired?.openAt).not.toBe(reportAt);
   expect(await platform.admin.call('DELETE', item)).toMatchObject({
@@ -94,10 +89,10 @@ test('the dashboard follows decisions, the budget and the archived experiment', 
       dependents: containsRow({ kind: 'report_decision', openAt: report.slice(4) + '?version=2' }),
     },
   });
-  expect((await platform.admin.call('POST', item + '/archive')).status).toBe(201);
+  await platform.admin.ok(201, 'POST', item + '/archive');
   expect((await load()).runs).toHaveLength(0);
   expect((await load()).decisionRequired).toBeNull();
-  expect((await platform.admin.call('POST', item + '/restore')).status).toBe(201);
+  await platform.admin.ok(201, 'POST', item + '/restore');
   const historyOfDecisions = ['more_evidence', 'drop', 'keep'].map((decision) => ({
     decision,
     number: 2,

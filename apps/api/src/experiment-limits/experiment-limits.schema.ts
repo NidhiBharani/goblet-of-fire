@@ -41,7 +41,7 @@ export const limitNames: Record<LimitName, string> = {
 const doneSchema = z.object({ by: z.string().nullable(), at: z.iso.datetime() });
 export type Done = z.infer<typeof doneSchema>;
 
-export const limitsVersionSchema = z.object({
+const limitsVersionSchema = z.object({
   number: z.number(),
   saved: doneSchema,
   limits: experimentLimitsSchema,

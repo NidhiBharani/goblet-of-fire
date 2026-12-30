@@ -633,6 +633,24 @@ class CheckResult(Contract):
     """
 
 
+class PlannedComparison(Contract):
+    """
+    One config compared with its reference.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    reference: Annotated[str | None, Field(min_length=1)] = None
+    """
+    The reference config's id. Null or omitted uses the overall baseline.
+    """
+    config: Annotated[str, Field(min_length=1)]
+    """
+    The config's id, given back with its figures.
+    """
+
+
 class TaskGroup(Contract):
     """
     Tasks that belong together, by one way of grouping them.
@@ -643,11 +661,11 @@ class TaskGroup(Contract):
     )
     grouping: Annotated[str, Field(min_length=1)]
     """
-    What the tasks are grouped by, such as agent, grader type or what a task measures.
+    What the tasks are grouped by, such as grader type or what a task measures.
     """
     group: Annotated[str, Field(min_length=1)]
     """
-    The group's id, such as one agent's.
+    The group's id.
     """
 
 
@@ -773,9 +791,9 @@ class ExperimentCancelled(Contract):
     """
 
 
-class GroupNotPlanned(Contract):
+class NotPlanned(Contract):
     """
-    No verdict was planned for this group, or for the whole comparison, before the run.
+    The comparison was not planned before the run.
     """
 
     model_config = ConfigDict(
@@ -816,7 +834,7 @@ class Interval(Contract):
     )
     level: Annotated[float, Field(gt=0.0, lt=1.0)]
     """
-    The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.
+    The confidence level: that of the comparison's Holm step, or the one asked for in a group and in a comparison that was not planned.
     """
     low: Annotated[float, Field(ge=-1.0, le=1.0)]
     """
@@ -1042,7 +1060,7 @@ class ComparisonMethod(Contract):
     """
     comparisons: Annotated[int, Field(ge=0)]
     """
-    How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.
+    How many planned comparisons the correction counts. Zero for an exploratory request.
     """
     resamples: Annotated[int, Field(ge=1)]
     """
@@ -1607,7 +1625,6 @@ class RunTask(Contract):
         extra="forbid",
     )
     task: Annotated[str, Field(min_length=1)]
-    agent: Annotated[str, Field(min_length=1)]
     trials: list[ComparedTrial]
 
 
@@ -1620,6 +1637,10 @@ class RunFiguresRequest(Contract):
     One flag per task in the run, including those excluded from scoring. True when every trial reached a grade on its first attempt.
     """
     tasks: list[RunTask]
+    by_task: bool = True
+    """
+    Whether to work out the figures of each task as well. They take longer than those of the run.
+    """
     level: Annotated[float, Field(gt=0.0, lt=1.0)]
     """
     The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
@@ -1889,28 +1910,6 @@ class GradeRequest(Contract):
     rubric_result: RubricResult | None = None
 
 
-class PlannedComparison(Contract):
-    """
-    One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    reference: Annotated[str | None, Field(min_length=1)] = None
-    """
-    The reference config's id. Null or omitted uses the overall baseline.
-    """
-    config: Annotated[str, Field(min_length=1)]
-    """
-    The config's id, given back with its figures.
-    """
-    planned_groups: list[TaskGroup]
-    """
-    The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.
-    """
-
-
 class ConfigTrials(Contract):
     """
     One config's trials on one task.
@@ -2134,7 +2133,7 @@ class CalibratedEffect(Contract):
             | TooManyUnscored
             | FlipsIfMissingFailed
             | ExperimentCancelled
-            | GroupNotPlanned
+            | NotPlanned
             | SharedMemory,
             Field(discriminator="rule"),
         ]
@@ -2234,7 +2233,7 @@ class MainTasksResult(Contract):
     """
     corrected_p_value: Annotated[float | None, Field(gt=0.0, le=1.0)]
     """
-    The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.
+    The p-value after the Holm correction over the planned comparisons. Null for a group and for a comparison that was not planned.
     """
     arrangements: Annotated[int, Field(ge=1)]
     """
@@ -2353,24 +2352,6 @@ class GroupOutcome(Contract):
     """
     The group's id.
     """
-    verdict: Literal["better", "worse", "inconclusive", "same", "no_verdict"]
-    """
-    Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.
-    """
-    stopped_by: list[
-        Annotated[
-            TooFewMainTasks
-            | TooManyUnscored
-            | FlipsIfMissingFailed
-            | ExperimentCancelled
-            | GroupNotPlanned
-            | SharedMemory,
-            Field(discriminator="rule"),
-        ]
-    ]
-    """
-    Every rule that stopped the verdict. Empty when there is one.
-    """
     main_tasks: MainTasksResult | None
     """
     Null when every main task was left out, or there was none.
@@ -2429,7 +2410,6 @@ class RunFiguresResult(Contract):
     )
     reliability: RunReliability | None = None
     overall: RunMeasures
-    by_agent: list[RunMeasures]
     by_task: list[RunMeasures]
 
 
@@ -2459,7 +2439,7 @@ class ComparisonOutcome(Contract):
             | TooManyUnscored
             | FlipsIfMissingFailed
             | ExperimentCancelled
-            | GroupNotPlanned
+            | NotPlanned
             | SharedMemory,
             Field(discriminator="rule"),
         ]
@@ -2485,7 +2465,7 @@ class ComparisonOutcome(Contract):
     """
     groups: list[GroupOutcome]
     """
-    The same figures for each group of tasks, in the order the request first names them.
+    The figures for each group of tasks, in the order the request first names them. No group has a verdict, and the correction counts none.
     """
 
 

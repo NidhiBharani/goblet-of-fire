@@ -1,6 +1,5 @@
 import { effectiveResult, countsAs, resultFields } from '../trials/effective-result.js';
 import { categorySchema, labelSchema, type TrialFilters } from '../trials/failures.schema.js';
-import { backfill } from '../trials/classify.js';
 import { officialScore, scoringTasks, trialScoring } from '../judge/score-versions.js';
 import { readContent } from '../tasks/versions.js';
 import type { Plan } from './plan.js';
@@ -120,7 +119,6 @@ export async function readRunOrder(
       runId: true,
       place: true,
       configVersionId: true,
-      profileVersionId: true,
       taskVersionId: true,
       index: true,
       state: true,
@@ -160,12 +158,11 @@ export async function readRunOrder(
     const row = details.get(t.id);
     const version = tasks?.get(t.taskVersionId);
     if (!row || (tasks && !version)) continue;
-    const { agentId, id: taskId, measures } = row.taskVersion.task;
+    const { id: taskId, measures } = row.taskVersion.task;
     const isMain = main.has(t.taskVersionId);
     if (
       (q.config && q.config !== t.configVersionId && q.config !== row.configVersion.configId) ||
       (q.task && q.task !== taskId && q.task !== t.taskVersionId && q.task !== version?.id) ||
-      (q.agent && q.agent !== agentId) ||
       (q.main !== undefined && q.main !== isMain) ||
       (q.measure && q.measure !== measures)
     )
@@ -192,10 +189,6 @@ export async function readRunOrder(
     const wanted = q['counts-as'];
     if (wanted && (wanted === 'scored' ? count === 'not-scored' || !count : count !== wanted))
       continue;
-    if (result?.startsWith('failed_') && !row.labels.length) {
-      await backfill(database, t.id);
-      row.labels = await database.failureLabel.findMany({ where: { trialId: t.id } });
-    }
     const label =
       row.labels.find((l) => l.source === 'person') ?? row.labels.find((l) => l.source === 'rule');
     const category = result?.startsWith('failed_')
@@ -209,7 +202,6 @@ export async function readRunOrder(
       taskName: row.taskVersion.task.name,
       configName: row.configVersion.config.name,
       suggestion: advice ? labelSchema.parse({ ...advice, at: advice.at.toISOString() }) : null,
-      ...(agentId ? { agentId } : {}),
       taskId,
       main: isMain,
       result,

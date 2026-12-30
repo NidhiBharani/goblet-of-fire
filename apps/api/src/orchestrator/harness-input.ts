@@ -6,15 +6,9 @@ import { filesSchema } from '../profiles/profile.schema.js';
 export async function harnessInput(
   db: Prisma.TransactionClient,
   settings: ConfigSettings,
-  inline: HarnessSettings | null | undefined,
-  profileVersionId: string | null,
+  { instructions, skillVersionIds, seedMemoryVersionId }: HarnessSettings,
 ) {
-  const source =
-    inline ??
-    (profileVersionId
-      ? await db.behaviourProfileVersion.findUniqueOrThrow({ where: { id: profileVersionId } })
-      : null);
-  const skillIds = settings.skills === 'off' ? [] : (source?.skillVersionIds ?? []);
+  const skillIds = settings.skills === 'off' ? [] : skillVersionIds;
   const versions = skillIds.length
     ? await db.skillVersion.findMany({
         where: { id: { in: skillIds } },
@@ -22,14 +16,14 @@ export async function harnessInput(
       })
     : [];
   const seed =
-    source?.seedMemoryVersionId && ['on_from_seed', 'shared'].includes(settings.memoryMode)
+    seedMemoryVersionId && ['on_from_seed', 'shared'].includes(settings.memoryMode)
       ? await db.seedMemoryVersion.findUniqueOrThrow({
-          where: { id: source.seedMemoryVersionId },
+          where: { id: seedMemoryVersionId },
           select: { text: true },
         })
       : null;
   return {
-    instructions: source?.instructions ?? '',
+    instructions,
     tools: settings.tools,
     memory: {
       on: settings.memoryMode !== 'off',

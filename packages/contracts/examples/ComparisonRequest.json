@@ -1,20 +1,13 @@
 {
   "valid": {
-    "two configs, tasks in groups, and a planned verdict for one group": {
+    "two configs and tasks in groups": {
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "memory-off-v1",
-          "planned_groups": [
-            {
-              "grouping": "agent",
-              "group": "shop-assistant"
-            }
-          ]
+          "config": "memory-off-v1"
         },
         {
-          "config": "candidate-v2",
-          "planned_groups": []
+          "config": "candidate-v2"
         }
       ],
       "tasks": [
@@ -283,8 +276,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "memory-off-v1",
-          "planned_groups": []
+          "config": "memory-off-v1"
         }
       ],
       "tasks": [
@@ -339,8 +331,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "memory-off-v1",
-          "planned_groups": []
+          "config": "memory-off-v1"
         }
       ],
       "tasks": [
@@ -420,8 +411,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "candidate-v2",
-          "planned_groups": []
+          "config": "candidate-v2"
         }
       ],
       "tasks": [
@@ -588,1027 +578,107 @@
     }
   },
   "invalid": {
-    "no tasks": {
-      "change": {
-        "tasks": []
-      },
-      "fault": "tasks"
-    },
-    "a task with no name": {
-      "change": {
-        "tasks": [
-          {
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "fault": "task"
-    },
+    "no tasks": { "path": "/tasks", "value": [], "fault": "tasks" },
+    "a task with no name": { "path": "/tasks/0/task", "remove": true, "fault": "task" },
     "a task that does not say whether it is a main task": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/main",
+      "remove": true,
       "fault": "main"
     },
     "a task that does not say its groups": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/groups",
+      "remove": true,
       "fault": "groups"
     },
     "a group that does not say what it groups by": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/groups/0/grouping",
+      "remove": true,
       "fault": "grouping"
     },
     "a task with no trials of the baseline": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 73000,
-                    "tokens": 63000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 69000,
-                    "tokens": 59000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline",
+      "remove": true,
       "fault": "baseline"
     },
     "a task with no config compared": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": []
-          }
-        ]
-      },
+      "path": "/tasks/0/configs",
+      "value": [],
       "fault": "configs"
     },
     "trials that do not say their config": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/configs/0/config",
+      "remove": true,
       "fault": "config"
     },
     "a trial result that does not exist": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "skipped",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline/0/result",
+      "value": "skipped",
       "fault": "result"
     },
     "a trial that does not say its cost": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline/0/cost_usd",
+      "remove": true,
       "fault": "cost_usd"
     },
     "a cost below zero": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": -0.01,
-                "duration_ms": 73000,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline/0/cost_usd",
+      "value": -0.01,
       "fault": "cost_usd"
     },
     "a trial that does not say its time": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline/0/duration_ms",
+      "remove": true,
       "fault": "duration_ms"
     },
     "a time that is not known": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": null,
-                "tokens": 63000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline/0/duration_ms",
+      "value": null,
       "fault": "duration_ms"
     },
     "a trial that does not say its tokens": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
+      "path": "/tasks/0/baseline/0/tokens",
+      "remove": true,
       "fault": "tokens"
     },
-    "half a token": {
-      "change": {
-        "tasks": [
-          {
-            "task": "order-total",
-            "main": true,
-            "groups": [
-              {
-                "grouping": "agent",
-                "group": "shop-assistant"
-              },
-              {
-                "grouping": "measures",
-                "group": "skill"
-              }
-            ],
-            "baseline": [
-              {
-                "result": "passed",
-                "cost_usd": 0.011,
-                "duration_ms": 73000,
-                "tokens": 0.5
-              },
-              {
-                "result": "failed",
-                "cost_usd": 0.013,
-                "duration_ms": 69000,
-                "tokens": 59000
-              }
-            ],
-            "configs": [
-              {
-                "config": "memory-off-v1",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.01,
-                    "duration_ms": 76000,
-                    "tokens": 66000
-                  },
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.012,
-                    "duration_ms": 73000,
-                    "tokens": 61000
-                  }
-                ]
-              },
-              {
-                "config": "candidate-v2",
-                "trials": [
-                  {
-                    "result": "passed",
-                    "cost_usd": 0.011,
-                    "duration_ms": 69000,
-                    "tokens": 58000
-                  },
-                  {
-                    "result": "failed",
-                    "cost_usd": 0.013,
-                    "duration_ms": 76000,
-                    "tokens": 63000
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "fault": "tokens"
-    },
-    "no comparison": {
-      "change": {
-        "comparisons": []
-      },
-      "fault": "comparisons"
-    },
-    "a comparison that does not say which groups were planned": {
-      "change": {
-        "comparisons": [
-          {
-            "config": "memory-off-v1"
-          },
-          {
-            "config": "candidate-v2",
-            "planned_groups": []
-          }
-        ]
-      },
+    "half a token": { "path": "/tasks/0/baseline/0/tokens", "value": 0.5, "fault": "tokens" },
+    "no comparison": { "path": "/comparisons", "value": [], "fault": "comparisons" },
+    "groups planned to have a verdict": {
+      "path": "/comparisons/0/planned_groups",
+      "value": [],
       "fault": "planned_groups"
     },
-    "no baseline": {
-      "remove": "baseline",
-      "fault": "baseline"
-    },
-    "a level of 95 in place of 0.95": {
-      "change": {
-        "level": 95
-      },
-      "fault": "level"
-    },
-    "a level of 1, which no interval can have": {
-      "change": {
-        "level": 1
-      },
-      "fault": "level"
-    },
+    "no baseline": { "path": "/baseline", "remove": true, "fault": "baseline" },
+    "a level of 95 in place of 0.95": { "path": "/level", "value": 95, "fault": "level" },
+    "a level of 1, which no interval can have": { "path": "/level", "value": 1, "fault": "level" },
     "a minimum difference of 5 points in place of 0.05": {
-      "change": {
-        "minimum_difference": 5
-      },
+      "path": "/minimum_difference",
+      "value": 5,
       "fault": "minimum_difference"
     },
     "a minimum difference of zero, which is none": {
-      "change": {
-        "minimum_difference": 0
-      },
+      "path": "/minimum_difference",
+      "value": 0,
       "fault": "minimum_difference"
     },
     "the minimum difference not said to be none": {
-      "remove": "minimum_difference",
+      "path": "/minimum_difference",
+      "remove": true,
       "fault": "minimum_difference"
     },
     "a maximum of 5% in place of 0.05": {
-      "change": {
-        "maximum_unscored": 5
-      },
+      "path": "/maximum_unscored",
+      "value": 5,
       "fault": "maximum_unscored"
     },
     "trials awaiting diagnosis counted as passed": {
-      "change": {
-        "awaiting_diagnosis": "count_as_passed"
-      },
+      "path": "/awaiting_diagnosis",
+      "value": "count_as_passed",
       "fault": "awaiting_diagnosis"
     },
-    "cancelled or not, not said": {
-      "remove": "cancelled",
-      "fault": "cancelled"
-    },
-    "no seed": {
-      "remove": "seed",
-      "fault": "seed"
-    },
-    "a seed below zero": {
-      "change": {
-        "seed": -1
-      },
-      "fault": "seed"
-    },
-    "the trials per task": {
-      "change": {
-        "trials_per_task": 2
-      },
-      "fault": "trials_per_task"
-    },
-    "planned or not, not said": {
-      "remove": "exploratory",
-      "fault": "exploratory"
-    }
+    "cancelled or not, not said": { "path": "/cancelled", "remove": true, "fault": "cancelled" },
+    "no seed": { "path": "/seed", "remove": true, "fault": "seed" },
+    "a seed below zero": { "path": "/seed", "value": -1, "fault": "seed" },
+    "the trials per task": { "path": "/trials_per_task", "value": 2, "fault": "trials_per_task" },
+    "planned or not, not said": { "path": "/exploratory", "remove": true, "fault": "exploratory" }
   }
 }

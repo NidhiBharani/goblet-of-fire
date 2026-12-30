@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from service import post
 
 from grading.app import app
 
@@ -35,10 +36,7 @@ def effect(baseline: float, config: float) -> dict[str, float]:
 
 
 def calibrate(*effects: dict[str, float], **design: float) -> dict[str, Any]:
-    request = {**POWER_TABLE, "effects": effects, **design}
-    response = TestClient(app).post("/statistical-calibration", json=request)
-    assert response.status_code == 200, response.text
-    return response.json()
+    return post("/statistical-calibration", {**POWER_TABLE, "effects": effects, **design})
 
 
 def test_6_main_tasks_never_get_a_verdict() -> None:
@@ -171,12 +169,11 @@ def test_a_pattern_is_graded_the_same_while_a_calibration_goes_on() -> None:
         "final_answer": "a" * 26 + "b",
         "files": [],
     }
-    client = TestClient(app)
     with ThreadPoolExecutor() as threads:
         calibration = threads.submit(calibrate, effect(0.5, 0.5), comparisons=3)
         outcomes: set[str] = set()
         while not calibration.done():
-            grade = client.post("/grade", json=request).json()
+            grade = post("/grade", request)
             outcomes.add(grade["checks"][0]["outcome"])
         calibration.result()
 
@@ -193,9 +190,7 @@ def test_a_changed_config_can_be_the_reference_of_another_true_effect() -> None:
         "comparisons": 2,
         "pairs": [{"reference": "A", "config": "B"}, {"reference": "B", "config": "C"}],
     }
-    response = TestClient(app).post("/statistical-calibration", json=request)
-    assert response.status_code == 200, response.text
-    [gap] = response.json()["effects"]
+    [gap] = post("/statistical-calibration", request)["effects"]
     assert gap["verdicts"]["better"] == 1
     assert gap["any_false_verdict"] is None
     request["comparisons"] = 3

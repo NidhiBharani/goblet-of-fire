@@ -1,4 +1,3 @@
-import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { savedPair } from './platform.js';
@@ -8,7 +7,7 @@ import {
   type ExperimentAnswer,
 } from '../src/experiments/experiment.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
-import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { makeDraft, readExperiment, recallTasks } from './experiment-drafts.js';
 import { outcome, typesIn } from './trial-answers.js';
 import { docker, WholePlatform } from './whole-platform.js';
 
@@ -22,13 +21,7 @@ beforeAll(async () => {
   platform = await WholePlatform.start({ CONCURRENT_TRIALS: '3' });
 });
 
-afterAll(async () => {
-  try {
-    await platform.waitUntilClean();
-  } finally {
-    await platform.stop();
-  }
-});
+afterAll(() => platform.stopClean());
 
 /** 2 configs x (2 main tasks x 2 trials + 1 other task x 2 trials) = 12 trials, and all pass. */
 const plan = {
@@ -114,30 +107,29 @@ const isWaitingLong = ({ result, attempts }: TrialAnswer) =>
 
 /** Waits until some trials of an experiment have a result and others are sure to go on for a while. */
 async function untilHalfWay(address: string): Promise<void> {
-  const deadline = Date.now() + 90_000;
-  for (;;) {
-    const trials = await readTrials(address);
-    if (trials.filter(isOver).length >= 2 && trials.filter(isWaitingLong).length === 3) return;
-    if (Date.now() > deadline) throw new Error(`Not half way: ${await explain(trials)}`);
-    await setTimeout(200);
-  }
+  let trials: TrialAnswer[] = [];
+  await platform.waitFor(
+    () => `the experiment to be half way: ${JSON.stringify(trials.map(outcome))}`,
+    async () => {
+      trials = await readTrials(address);
+      return trials.filter(isOver).length >= 2 && trials.filter(isWaitingLong).length === 3
+        ? true
+        : undefined;
+    },
+    90,
+  );
 }
 
 async function untilCompleted(address: string): Promise<ExperimentAnswer> {
-  const deadline = Date.now() + 150_000;
-  for (;;) {
-    const experiment = await readExperiment(platform.admin, address);
-    if (experiment.state === 'completed') return experiment;
-    if (Date.now() > deadline) {
-      throw new Error(`Not completed: ${await explain(await readTrials(address))}`);
-    }
-    await setTimeout(500);
-  }
-}
-
-async function explain(trials: TrialAnswer[]): Promise<string> {
-  const log = await platform.compose('logs', '--tail', '40', 'orchestrator');
-  return `${JSON.stringify(trials.map(outcome))}\n${log}`;
+  return platform.waitFor(
+    'the experiment to be completed',
+    async () => {
+      const experiment = await readExperiment(platform.admin, address);
+      return experiment.state === 'completed' ? experiment : undefined;
+    },
+    150,
+    500,
+  );
 }
 
 /** Every trial of the plan is there once, and has exactly one result, that of its last attempt. */
@@ -212,7 +204,7 @@ test('a pause survives an orchestrator restart and no trial starts until resume'
   await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
   // Pause before the dispatcher can hand over any of the trials.
   try {
-    expect((await admin.call('POST', `${address}/start`)).status).toBe(202);
+    await admin.ok(202, 'POST', `${address}/start`);
     expect(await admin.call('POST', `${address}/pause`)).toMatchObject({
       status: 200,
       body: { state: 'paused', pause: { by: 'Mara' } },
@@ -223,7 +215,7 @@ test('a pause survives an orchestrator restart and no trial starts until resume'
 
   // A second experiment proves the dispatcher is serving waiting trials again.
   const other = await makeDraft(admin, project, small);
-  expect((await admin.call('POST', `${other}/start`)).status).toBe(202);
+  await admin.ok(202, 'POST', `${other}/start`);
   await untilCompleted(other);
   expect(await read(address)).toMatchObject({
     state: 'paused',
@@ -233,7 +225,7 @@ test('a pause survives an orchestrator restart and no trial starts until resume'
   const waiting = { state: 'planned', result: null, attempts: [] };
   expect(await readTrials(address)).toMatchObject([waiting, waiting]);
 
-  expect((await admin.call('POST', `${address}/resume`)).status).toBe(200);
+  await admin.ok(200, 'POST', `${address}/resume`);
   await untilCompleted(address);
   const passed = { result: 'passed', attempts: [{ number: 1, ending: 'passed' }] };
   expect(await readTrials(address)).toMatchObject([passed, passed]);
@@ -248,22 +240,18 @@ test('a model disabled after lock blocks new attempts until its approval', async
     main: ['Recall 11, both models'],
   });
   const pair = await savedPair(admin, '/api/projects/' + project);
-  expect(
-    (
-      await admin.call('POST', address + '/matrix', {
-        modelConfigVersionIds: [pair.modelConfigVersionId],
-        harnessConfigVersionIds: [pair.harnessConfigVersionId],
-        settings: { stepBudget: [10, 20] },
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', address + '/matrix', {
+    modelConfigVersionIds: [pair.modelConfigVersionId],
+    harnessConfigVersionIds: [pair.harnessConfigVersionId],
+    settings: { stepBudget: [10, 20] },
+  });
   const [config] = configVersionListSchema.parse(await read(address + '/config-versions'));
   if (!config) throw new Error('Missing matrix snapshot');
   const model = '/api/model-entries/' + config.modelEntryId;
   await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
   try {
-    expect((await admin.call('POST', address + '/start')).status).toBe(202);
-    expect((await admin.call('POST', model + '/disable', {})).status).toBe(201);
+    await admin.ok(202, 'POST', address + '/start');
+    await admin.ok(201, 'POST', model + '/disable', {});
   } finally {
     await platform.compose('start', 'orchestrator');
   }
@@ -286,7 +274,7 @@ test('a model disabled after lock blocks new attempts until its approval', async
   } finally {
     await admin.call('POST', model + '/approve', {});
   }
-  expect((await admin.call('POST', address + '/resume')).status).toBe(200);
+  await admin.ok(200, 'POST', address + '/resume');
   await untilCompleted(address);
   expect(await readTrials(address)).toMatchObject([{ result: 'passed' }, { result: 'passed' }]);
 });
@@ -313,24 +301,17 @@ describe('with a completed experiment', () => {
     const limitsAddress = '/api/experiment-limits';
     const { limits } = limitsInForceSchema.parse(await read(limitsAddress));
     for (const concurrentTrials of [7, 6]) {
-      const saved = await platform.admin.call('POST', limitsAddress, {
+      await platform.admin.ok(201, 'POST', limitsAddress, {
         ...limits,
         concurrentTrials,
       });
-      expect(saved.status).toBe(201);
     }
 
     // Ten gains and one failure awaiting diagnosis on both sides. Leaving it out puts
     // the unscored share over 5%. The other task keeps the changed files in this check.
     completed = await start({
       ...plan,
-      main: [
-        ...Array.from(
-          { length: 10 },
-          (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
-        ),
-        'Slow check',
-      ],
+      main: [...recallTasks(10), 'Slow check'],
       other: ['Planted file and memory'],
       trialsPerTask: { main: 1, other: 1 },
     });
@@ -355,7 +336,7 @@ describe('with a completed experiment', () => {
       expect(pin.modelConfigVersionId).toBeTruthy();
       expect(pin.modelEntryVersionId).toBeTruthy();
       expect(pin.harnessConfigVersionId).toBeTruthy();
-      expect(pin.harnessSettings?.stepBudget).toBe(27);
+      expect(pin.harnessSettings.stepBudget).toBe(27);
     }
     const method = { seed: SEED, test: 'paired_permutation', correction: 'holm', comparisons: 1 };
     expect(kept['the verdicts']).toMatchObject({

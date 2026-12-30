@@ -2,7 +2,7 @@ import { memoryModes, skillModes } from '../configs/library';
 import { kindSchema, partSchema, type Trail } from '@goblet/api/trail';
 import { z } from 'zod';
 import { settingName } from '../models/setting';
-import { harnessName, harnessText, inWords } from '../ui/words';
+import { effortName, harnessName, harnessText, inWords } from '../ui/words';
 const value = z.union([z.string(), z.object({ hidden: z.literal(true) })]).nullable();
 export const differences = z.array(
   z.object({ part: partSchema, name: z.string(), before: value, after: value }),
@@ -158,6 +158,10 @@ function sayChange({ part, name, before, after }: Differences[number]): SaidChan
       },
     ];
   }
+  if (name === 'thinking effort')
+    return [
+      { name: label, before: before && effortName(before), after: after && effortName(after) },
+    ];
   if (name === 'instructions')
     return [{ name: label, before: before || null, after: after || null }];
   const [some, others] = [ids.safeParse(from).data, ids.safeParse(to).data];
@@ -234,17 +238,15 @@ export const trail = z.object({
         free: z.boolean(),
       }),
       usedBy: z.object({
-        configs: z
-          .array(
-            z.object({
-              kind: z.enum(['model_config', 'harness_config', 'config']),
-              configId: z.string(),
-              name: z.string(),
-              versionId: z.string(),
-              number: z.number(),
-            }),
-          )
-          .transform((configs) => configs.filter((c) => c.kind !== 'config')),
+        configs: z.array(
+          z.object({
+            kind: z.enum(['model_config', 'harness_config']),
+            configId: z.string(),
+            name: z.string(),
+            versionId: z.string(),
+            number: z.number(),
+          }),
+        ),
         runs: z.array(
           z.object({ runId: z.string(), number: z.number(), experimentId: z.string() }),
         ),

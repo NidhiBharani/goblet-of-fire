@@ -11,6 +11,8 @@ import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { admin, call, engineer, make, named, read, sample } from './project-fixture.js';
+import { editModel } from './edit-model.js';
+import { channelPair } from './channel-pair.js';
 
 async function draft() {
   const address = sample + '/experiments';
@@ -39,38 +41,17 @@ test('a preview explains every unavailable combination without changing the draf
   });
   expect(preview.matrix.cells[0]?.reason).toMatch(/model config version/i);
   expect(preview.matrix.cells[1]?.reason).toMatch(/step budget/i);
-  expect((await admin.call('POST', address + '/matrix', request)).status).toBe(400);
+  await admin.ok(400, 'POST', address + '/matrix', request);
   expect(await read(address)).toEqual(before);
 });
 
-async function choices(harnessName = 'hermes') {
-  const [entry] = modelSchema.array().parse(await read('/api/model-entries'));
-  const build = named
-    .array()
-    .parse(await read('/api/harness-builds'))
-    .find((b) => b.name === harnessName);
-  if (!entry || !build) throw new Error('Missing sample model or harness');
-  const saved = z.object({ versionId: z.guid() });
-  const reason = 'Compare settings';
-  const model = saved.parse(
-    await make(sample + '/model-configs', {
-      name: 'Brief ' + randomUUID(),
-      modelEntryVersionId: entry.currentVersion.id,
-      reason,
-    }),
-  );
-  const harness = saved.parse(
-    await make(sample + '/harness-configs', {
-      name: 'Shop ' + randomUUID(),
-      harnessBuildId: build.id,
-      reason,
-    }),
-  );
+async function choices(harnessName?: string) {
+  const { model, pair } = await channelPair(admin, sample, 'Choice ' + randomUUID(), harnessName);
   return {
-    modelEntryId: entry.id,
+    modelEntryId: model.modelEntryId,
     request: {
-      modelConfigVersionIds: [model.versionId],
-      harnessConfigVersionIds: [harness.versionId],
+      modelConfigVersionIds: [pair.modelConfigVersionId],
+      harnessConfigVersionIds: [pair.harnessConfigVersionId],
     },
   };
 }
@@ -97,7 +78,7 @@ test('a selected baseline and all step comparisons share three runs with two tri
   const { request, modelEntryId } = await choices();
   const { plan, name } = await readExperiment(admin, address);
   const prices = { [modelEntryId]: { inputUsdPerMillion: 1, outputUsdPerMillion: 5 } };
-  expect((await admin.call('PUT', address, { name, plan: { ...plan, prices } })).status).toBe(200);
+  await admin.ok(200, 'PUT', address, { name, plan: { ...plan, prices } });
   const options = { ...request, settings: { stepBudget: [10, 20, 30, 40, 30, 0] } };
   const path = address + '/matrix';
   const preview = matrixAnswerSchema.parse(await make(path + '/preview', options));
@@ -157,9 +138,6 @@ test('100 variations stay private to the draft and never enter the config or res
         'harness-config-versions',
         'skills',
         'seed-memories',
-        'profiles',
-        'configs',
-        'config-versions',
       ].map((kind) => read(sample + '/' + kind)),
     );
   const before = await libraries();
@@ -173,8 +151,7 @@ test('100 variations stay private to the draft and never enter the config or res
   expect(versions.map((v) => v.settings.stepBudget).sort((a, b) => a - b)).toEqual(steps);
   const { name, plan } = await readExperiment(admin, address);
   delete plan.matrix;
-  const saved = await admin.call('PUT', address, { name, plan });
-  expect(saved.status).toBe(200);
+  await admin.ok(200, 'PUT', address, { name, plan });
   expect((await readExperiment(admin, address)).plan.matrix).toEqual(answer.matrix);
   expect(await libraries()).toEqual(before);
 }, 60000);
@@ -188,40 +165,12 @@ test('a private version cannot be edited, forged, shared as a setup or supplied 
   const settings = first?.resolved;
   if (!first || !settings || !plan.baselineId) throw new Error('Missing baseline');
   const other = await draft();
-  const configChanges = [
-    {
-      configVersionId: plan.baselineId,
-      settings: settings.settings,
-      harnessBuildId: settings.harnessBuildId,
-      modelEntryId: settings.modelEntryId,
-      reason: 'Overwrite',
-    },
-  ];
-  expect((await admin.call('PUT', other, { name, plan })).status).toBe(400);
-  expect(
-    (await admin.call('PUT', other, { name, plan: { ...plan, matrix: undefined }, configChanges }))
-      .status,
-  ).toBe(400);
-  expect((await admin.call('PUT', address, { name, plan, configChanges })).status).toBe(400);
-  expect(
-    (
-      await admin.call('POST', other + '/grid', {
-        baselineId: plan.baselineId,
-        modelEntryIds: [settings.modelEntryId],
-        harnessBuildIds: [settings.harnessBuildId],
-        settings: {},
-      })
-    ).status,
-  ).toBe(404);
-  expect(
-    (await admin.call('POST', sample + '/saved-setups', { name, experimentId: id })).status,
-  ).toBe(409);
+  await admin.ok(400, 'PUT', other, { name, plan });
+  await admin.ok(400, 'PUT', other, { name, plan: { ...plan, matrix: undefined } });
+  await admin.ok(409, 'POST', sample + '/saved-setups', { name, experimentId: id });
   first.selection.overrides.stepBudget = 999;
-  expect((await admin.call('PUT', address, { name, plan })).status).toBe(400);
-  expect(
-    (await admin.call('PUT', address, { name, plan: { ...plan, matrix: undefined, compared: [] } }))
-      .status,
-  ).toBe(400);
+  await admin.ok(400, 'PUT', address, { name, plan });
+  await admin.ok(400, 'PUT', address, { name, plan: { ...plan, matrix: undefined, compared: [] } });
   expect(
     (await readExperiment(admin, address)).plan.matrix?.cells[0]?.selection.overrides.stepBudget,
   ).toBe(4);
@@ -263,30 +212,6 @@ test('view and run permissions suffice only on the runner’s own draft and neve
     });
     const before = await readExperiment(engineer, own);
     expect((await run('PUT', others, { name: 'Change', plan: before.plan })).status).toBe(403);
-    expect(
-      (
-        await run('PUT', own, {
-          name: 'Change',
-          plan: before.plan,
-          configChanges: [
-            {
-              configVersionId: before.plan.baselineId,
-              reason: 'Edit',
-              harnessBuildId: randomUUID(),
-              modelEntryId: randomUUID(),
-              settings: {
-                temperature: null,
-                thinkingEffort: null,
-                maxOutputTokens: null,
-                tokenBudget: 4000,
-                stepBudget: 8,
-                profiles: { mode: 'none' },
-              },
-            },
-          ],
-        })
-      ).status,
-    ).toBe(403);
     expect((await run('POST', own + '/matrix/preview', options)).status).toBe(201);
     expect((await run('POST', own + '/matrix', options)).status).toBe(201);
     const { plan, name } = await readExperiment(engineer, own);
@@ -455,12 +380,6 @@ test('skill choices with skills off share one run, active sets each keep their o
     }),
   );
   expect(made).toMatchObject({ runs: 5, plannedComparisons: 6 });
-  const { review } = await readExperiment(admin, address);
-  const offered = review.presets.flatMap(({ configs }) =>
-    configs ? [configs.baselineId, ...configs.compared.map((c) => c.configVersionId)] : [],
-  );
-  for (const cell of made.matrix.cells.filter((c) => c.selected))
-    expect(offered).not.toContain(cell.configVersionId);
   const cells = made.matrix.cells.filter((c) => c.selected);
   expect(cells.filter((c) => c.equivalentTo === disabled.key)).toHaveLength(3);
   expect(cells[1]?.selection.overrides.skillVersionIds).toEqual([a]);
@@ -487,13 +406,12 @@ test('skill choices with skills off share one run, active sets each keep their o
 test('a comparison dimension cannot expand into an unbounded list of pairs', async () => {
   const address = await draft();
   const { request } = await choices();
-  const response = await admin.call('POST', address + '/matrix/preview', {
+  const response = await admin.ok(400, 'POST', address + '/matrix/preview', {
     ...request,
     settings: { stepBudget: Array.from({ length: 142 }, (_, i) => i + 1) },
     compareBy: ['stepBudget'],
   });
-  expect(response.status).toBe(400);
-  expect(JSON.stringify(response.body)).toMatch(/comparisons/i);
+  expect(JSON.stringify(response)).toMatch(/comparisons/i);
 });
 
 test('private selections require scored evidence before they can enter the library', async () => {
@@ -511,16 +429,12 @@ test('private selections require scored evidence before they can enter the libra
   const configVersionId = answer.matrix.cells[0]?.configVersionId;
   const save = { configVersionId, modelName: 'Unevaluated', reason: 'Too soon' };
   const path = address + '/results/save-configs';
-  expect((await admin.call('POST', path, save)).status).toBe(409);
+  await admin.ok(409, 'POST', path, save);
   await make(address + '/start', {});
   // These trials have been queued, but no orchestrator has run them.
-  expect((await admin.call('POST', path, save)).status).toBe(409);
-  expect((await admin.call('POST', path, { ...save, settings: { temperature: 1 } })).status).toBe(
-    400,
-  );
-  expect((await admin.call('POST', path, { configVersionId, reason: save.reason })).status).toBe(
-    400,
-  );
+  await admin.ok(409, 'POST', path, save);
+  await admin.ok(400, 'POST', path, { ...save, settings: { temperature: 1 } });
+  await admin.ok(400, 'POST', path, { configVersionId, reason: save.reason });
   expect(await read(sample + '/model-configs')).not.toContainEqual(
     expect.objectContaining({ name: save.modelName }),
   );
@@ -584,7 +498,7 @@ test('an accepted token reduction keeps the selected pins and changes the repeat
     const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
     expect(preview).toMatchObject({ blockers: [], tokenLimit: 100000 });
     expect(preview.changes).toHaveLength(2);
-    expect((await admin.call('POST', address + '/repeats', {})).status).toBe(409);
+    await admin.ok(409, 'POST', address + '/repeats', {});
     const { id } = z
       .object({ id: z.guid() })
       .parse(await make(address + '/repeats', { acceptedChanges: preview.changes }));
@@ -628,9 +542,7 @@ test('a lower limit cannot silently double the repetitions of one effective conf
     await make(path, { ...limits, tokensPerTrial: 100000 });
     const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
     expect(preview.blockers.join(' ')).toMatch(/same settings/);
-    expect(
-      (await admin.call('POST', address + '/repeats', { acceptedChanges: preview.changes })).status,
-    ).toBe(409);
+    await admin.ok(409, 'POST', address + '/repeats', { acceptedChanges: preview.changes });
   } finally {
     await make(path, limits);
   }
@@ -638,19 +550,9 @@ test('a lower limit cannot silently double the repetitions of one effective conf
 
 test('catalog pins quote independently, including an unpriced pin and a private price', async () => {
   const { modelEntryId, request } = await choices();
-  const path = '/api/model-entries/' + modelEntryId;
-  const original = modelSchema.parse(await read(path)).currentVersion;
-  const set = async (content: typeof original.content) => {
-    await make(path + '/versions', {
-      baseVersionId: modelSchema.parse(await read(path)).currentVersion.id,
-      content,
-      reason: 'Test catalog pins',
-    });
-    return modelSchema.parse(await read(path)).currentVersion.id;
-  };
+  const { original, change, restore } = await editModel(admin, modelEntryId);
   const model = async (rate: number) => {
-    const version = await set({
-      ...original.content,
+    const version = await change({
       inputPricePerMillion: rate,
       outputPricePerMillion: 5,
       priceDate: '2026-12-01',
@@ -681,7 +583,7 @@ test('catalog pins quote independently, including an unpriced pin and a private 
     const { plan, name, review, estimate } = await readExperiment(admin, address);
     expect(estimate).toEqual(applied.estimate);
     expect(review.ready).toBe(false);
-    expect((await admin.call('POST', address + '/start', {})).status).toBe(409);
+    await admin.ok(409, 'POST', address + '/start', {});
     plan.prices[original.id] = { inputUsdPerMillion: 2, outputUsdPerMillion: 5 };
     await call('PUT', address, { name, plan });
     expect(await make(address + '/start', {})).toMatchObject({
@@ -689,7 +591,7 @@ test('catalog pins quote independently, including an unpriced pin and a private 
       estimate: { configs: [{ costUsd: 0.1 }, { costUsd: 0.2 }, { costUsd: 0.15 }] },
     });
   } finally {
-    await set(original.content);
+    await restore();
   }
 });
 
@@ -702,7 +604,7 @@ test('resume waits for the disabled model of a locked matrix without changing it
   await make(address + '/matrix', { ...request, settings: { stepBudget: [10, 20] } });
   await make(address + '/start', {});
   const before = await read(address + '/config-versions');
-  expect((await admin.call('POST', address + '/pause')).status).toBe(200);
+  await admin.ok(200, 'POST', address + '/pause');
   const model = '/api/model-entries/' + modelEntryId;
   await make(model + '/disable', {});
   const disabledReason: unknown = expect.stringMatching(/disabled.*new experiment/i);
@@ -718,7 +620,7 @@ test('resume waits for the disabled model of a locked matrix without changing it
   } finally {
     await make(model + '/approve', {});
   }
-  expect((await admin.call('POST', address + '/resume')).status).toBe(200);
+  await admin.ok(200, 'POST', address + '/resume');
   expect(await read(address + '/config-versions')).toEqual(before);
 });
 
@@ -747,7 +649,7 @@ test('a valid matrix cell cannot carry foreign or missing pins into the saved pl
     const preview = matrixAnswerSchema.parse(await make(address + '/matrix/preview', mixed));
     expect(preview.runs).toBe(1);
     expect(preview.matrix.cells[1]?.reason).toMatch(/project/i);
-    expect((await admin.call('POST', address + '/matrix', mixed)).status).toBe(400);
+    await admin.ok(400, 'POST', address + '/matrix', mixed);
     expect(await read(address)).toEqual(before);
   }
 });

@@ -43,15 +43,10 @@ model Account {
   projects                      Project[]                 @relation("Created")
   archivedProjects              Project[]                 @relation("Archived")
   savedConfigVersions           ConfigVersion[]
-  savedBehaviourProfileVersions BehaviourProfileVersion[]
   savedSeedMemoryVersions       SeedMemoryVersion[]
   savedSkillVersions            SkillVersion[]
-  ownedProfiles                 BehaviourProfile[]        @relation("ownerProfile")
-  createdProfiles               BehaviourProfile[]        @relation("createdProfile")
   configs                       Config[]                  @relation("createdByConfig")
   ownerConfigs                  Config[]                  @relation("ownerConfig")
-  agents                        Agent[]                   @relation("createdByAgent")
-  ownerAgents                   Agent[]                   @relation("ownerAgent")
   tasks                         Task[]                    @relation("createdByTask")
   ownerTasks                    Task[]                    @relation("ownerTask")
   trials                        Trial[]
@@ -111,7 +106,6 @@ model Project {
   archivedAt    DateTime?           @db.Timestamptz(3)
   archivedById  String?             @db.Uuid
   archivedBy    Account?            @relation("Archived", fields: [archivedById], references: [id])
-  profiles      BehaviourProfile[]
   seedMemories  SeedMemory[]
   skills        Skill[]
   createdBy     Account             @relation("Created", fields: [createdById], references: [id])
@@ -119,20 +113,11 @@ model Project {
   createdAt     DateTime            @default(now()) @db.Timestamptz(3)
   roles         ProjectRole[]
   configs       Config[]
-  agents        Agent[]
   tasks         Task[]
   trials        Trial[]
   experiments   Experiment[]
   runs          Run[]
   platformCalls PlatformModelCall[]
-}
-
-/// The roles a person can have in a project. Admin is not one: it is on the account.
-enum Role {
-  engineer
-  author
-  reviewer
-  decision_maker
 }
 
 model ProjectRole {
@@ -285,10 +270,8 @@ model HarnessConfigVersion {
   @@index([harnessBuildId])
 }
 
+/// The private execution identity of one model config version and one harness config version.
 model Config {
-  archivedAt DateTime? @db.Timestamptz(3)
-  archivedById String? @db.Uuid
-  slug        String          @default(dbgenerated())
   id          String          @id @default(uuid(7)) @db.Uuid
   ownerId     String          @db.Uuid
   owner       Account         @relation("ownerConfig", fields: [ownerId], references: [id])
@@ -300,23 +283,19 @@ model Config {
   createdAt   DateTime        @default(now()) @db.Timestamptz(3)
   versions    ConfigVersion[]
 
-  @@unique([projectId, slug])
   @@index([projectId])
 }
 
 /// Insert-only: a trigger refuses any change.
 model ConfigVersion {
-  /// Composed execution snapshots pin both sources and the effective inline settings.
-  harnessSettings Json?
-  modelEntryVersionId String? @db.Uuid
-  modelEntryVersion ModelEntryVersion? @relation(fields: [modelEntryVersionId], references: [id], onDelete: Restrict)
-  harnessConfigVersionId String? @db.Uuid
-  harnessConfigVersion HarnessConfigVersion? @relation(fields: [harnessConfigVersionId], references: [id], onDelete: Restrict)
-  @@index([harnessConfigVersionId])
-  modelConfigVersionId String? @db.Uuid
-  modelConfigVersion ModelConfigVersion? @relation(fields: [modelConfigVersionId], references: [id], onDelete: Restrict)
-  @@index([modelConfigVersionId])
-  legacyProfiles LegacyDeploymentProfile[]
+  /// Pins both sources and the effective inline settings.
+  harnessSettings        Json
+  modelEntryVersionId    String               @db.Uuid
+  modelEntryVersion      ModelEntryVersion    @relation(fields: [modelEntryVersionId], references: [id], onDelete: Restrict)
+  harnessConfigVersionId String               @db.Uuid
+  harnessConfigVersion   HarnessConfigVersion @relation(fields: [harnessConfigVersionId], references: [id], onDelete: Restrict)
+  modelConfigVersionId   String               @db.Uuid
+  modelConfigVersion     ModelConfigVersion   @relation(fields: [modelConfigVersionId], references: [id], onDelete: Restrict)
   deployments Deployment[]
   deploymentChanges DeploymentChange[]
   id             String          @id @default(uuid(7)) @db.Uuid
@@ -327,9 +306,6 @@ model ConfigVersion {
   note           String
   savedById      String?         @db.Uuid
   savedBy        Account?        @relation(fields: [savedById], references: [id])
-  startedFromId  String?         @db.Uuid
-  startedFrom    ConfigVersion?  @relation("ConfigStart", fields: [startedFromId], references: [id], onDelete: Restrict)
-  changes        ConfigVersion[] @relation("ConfigStart")
   harnessBuildId String          @db.Uuid
   harnessBuild   HarnessBuild    @relation(fields: [harnessBuildId], references: [id])
   modelEntryId   String          @db.Uuid
@@ -343,30 +319,8 @@ model ConfigVersion {
   runs           Run[]
 
   @@unique([configId, number])
-}
-
-/// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
-model Agent {
-  archivedAt DateTime? @db.Timestamptz(3)
-  archivedById String? @db.Uuid
-  slug        String            @default(dbgenerated())
-  id          String            @id @default(uuid(7)) @db.Uuid
-  ownerId     String            @db.Uuid
-  owner       Account           @relation("ownerAgent", fields: [ownerId], references: [id])
-  projectId   String            @db.Uuid
-  project     Project           @relation(fields: [projectId], references: [id])
-  name        String
-  createdById String            @db.Uuid
-  createdBy   Account           @relation("createdByAgent", fields: [createdById], references: [id])
-  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
-  profileId   String?           @db.Uuid
-  profile     BehaviourProfile? @relation(fields: [profileId, projectId], references: [id, projectId], onDelete: Restrict)
-  tasks       Task[]
-
-  @@unique([projectId, slug])
-  @@unique([projectId, name])
-  /// For `Task.agent`, which must be of the task's own project.
-  @@unique([id, projectId])
+  @@index([harnessConfigVersionId])
+  @@index([modelConfigVersionId])
 }
 
 /// What a task is there to show.
@@ -390,8 +344,6 @@ model Task {
   owner       Account       @relation("ownerTask", fields: [ownerId], references: [id])
   projectId   String        @db.Uuid
   project     Project       @relation(fields: [projectId], references: [id])
-  agentId     String?       @db.Uuid
-  agent       Agent?        @relation(fields: [agentId, projectId], references: [id, projectId])
   /// The tag for its kind of work, such as File analysis.
   focus       String
   /// The tag for what it measures.
@@ -404,7 +356,6 @@ model Task {
 
   @@unique([taskSetId, key])
   @@index([projectId])
-  @@index([agentId])
 }
 
 /// What a trial's container may reach (ADR-0007), narrowest first.
@@ -703,8 +654,6 @@ model Trial {
   project          Project                  @relation(fields: [projectId], references: [id])
   configVersionId  String                   @db.Uuid
   configVersion    ConfigVersion            @relation(fields: [configVersionId], references: [id])
-  profileVersionId String?                  @db.Uuid
-  profileVersion   BehaviourProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: Restrict)
   taskVersionId    String                   @db.Uuid
   taskVersion      TaskVersion              @relation(fields: [taskVersionId], references: [id])
   /// Empty for a trial that was started by itself, from a task's page. It is in no experiment.
@@ -718,7 +667,7 @@ model Trial {
   state            TrialState               @default(planned)
   /// `trialTermsSchema` in src/trials/trial.schema.ts. Empty for a trial made before they were kept,
   /// which runs under the platform defaults.
-  terms            Json?
+  terms            Json
   /// The policy it ran under. Empty until its first attempt.
   networkPolicy    NetworkPolicy?
   /// The domains it could reach. Empty unless the policy is limited.
@@ -778,7 +727,7 @@ model Attempt {
   /// From 1.
   number     Int
   /// Empty for an attempt from before it was kept.
-  startedAt  DateTime?    @default(now()) @db.Timestamptz(3)
+  startedAt  DateTime     @default(now()) @db.Timestamptz(3)
   /// When its container had ended and what it left was saved. Empty until then, and for an attempt
   /// from before it was kept.
   endedAt    DateTime?    @db.Timestamptz(3)
@@ -806,6 +755,9 @@ model TraceEvent {
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
   event     Json       @db.Json
+  /// Of a tool result: how long its tool took. Where the harness does not say, the time since its
+  /// call. Indexed in the migration.
+  toolMs    Float?
   modelCall ModelCall?
 
   @@id([attemptId, position])
@@ -843,6 +795,8 @@ model ModelCall {
   /// The place of its trace event in the trace.
   position        Int
   traceEvent      TraceEvent       @relation(fields: [attemptId, position], references: [attemptId, position])
+  /// The time of its trace event.
+  at              DateTime         @default(now()) @db.Timestamptz(3)
   purpose         ModelCallPurpose
   modelAskedFor   String
   /// The model the proxy link says answered. Unknown usage and charges remain null.
@@ -1187,7 +1141,6 @@ model SeedMemory {
 }
 
 model SeedMemoryVersion {
-  profiles      BehaviourProfileVersion[]
   id            String                    @id @default(uuid(7)) @db.Uuid
   seedMemoryId  String                    @db.Uuid
   seedMemory    SeedMemory                @relation(fields: [seedMemoryId], references: [id])
@@ -1205,50 +1158,6 @@ model SeedMemoryVersion {
   @@unique([seedMemoryId, number])
 }
 
-model BehaviourProfile {
-  /// Null only for an older profile with no unambiguous harness.
-  harnessName String?
-  archivedAt DateTime? @db.Timestamptz(3)
-  archivedById String? @db.Uuid
-  ownerId     String                    @db.Uuid
-  owner       Account                   @relation("ownerProfile", fields: [ownerId], references: [id])
-  createdById String                    @db.Uuid
-  createdBy   Account                   @relation("createdProfile", fields: [createdById], references: [id])
-  agents      Agent[]
-  id          String                    @id @default(uuid(7)) @db.Uuid
-  projectId   String                    @db.Uuid
-  project     Project                   @relation(fields: [projectId], references: [id])
-  name        String
-  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
-  versions    BehaviourProfileVersion[]
-
-  @@unique([id, projectId])
-  @@index([projectId])
-}
-
-model BehaviourProfileVersion {
-  legacyProfiles LegacyDeploymentProfile[]
-  trials              Trial[]
-  id                  String                    @id @default(uuid(7)) @db.Uuid
-  profileId           String                    @db.Uuid
-  profile             BehaviourProfile          @relation(fields: [profileId], references: [id])
-  number              Int
-  note                String
-  savedById           String?                   @db.Uuid
-  savedBy             Account?                  @relation(fields: [savedById], references: [id])
-  startedFromId       String?                   @db.Uuid
-  startedFrom         BehaviourProfileVersion?  @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
-  changes             BehaviourProfileVersion[] @relation("StartedFrom")
-  createdAt           DateTime                  @default(now()) @db.Timestamptz(3)
-  contentHash         String
-  instructions        String
-  seedMemoryVersionId String?                   @db.Uuid
-  seedMemoryVersion   SeedMemoryVersion?        @relation(fields: [seedMemoryVersionId], references: [id], onDelete: Restrict)
-  skillVersionIds     String[]                  @db.Uuid
-
-  @@unique([profileId, number])
-}
-
 enum DeploymentChannel {
   chat
   api
@@ -1257,79 +1166,45 @@ enum DeploymentChannel {
 model Deployment {
   archivedAt DateTime? @db.Timestamptz(3)
   archivedById String? @db.Uuid
-  legacyProfiles LegacyDeploymentProfile[]
   id              String             @id @default(uuid(7)) @db.Uuid
   projectId       String             @db.Uuid
   project         Project            @relation(fields: [projectId], references: [id])
   name            String
-  slug            String             @default(dbgenerated())
   channel         DeploymentChannel
-  configVersionId String?            @db.Uuid
-  configVersion   ConfigVersion?     @relation(fields: [configVersionId], references: [id], onDelete: Restrict)
+  configVersionId String             @db.Uuid
+  configVersion   ConfigVersion      @relation(fields: [configVersionId], references: [id], onDelete: Restrict)
   enabled         Boolean            @default(false)
   callsPerMinute  Int                @default(20)
   dailySpendUsd   Decimal            @default(2)
-  /// Identifies the saved profile mapping and the single allowance shared by this migrated pair.
-  legacyAgentId   String?            @db.Uuid
-  sharedAllowance ApiLimits?         @relation(fields: [legacyAgentId], references: [agentId], onDelete: Restrict)
   changes         DeploymentChange[]
   keys            ApiKey[]
   chats           Chat[]
 
-  @@unique([projectId, channel, slug])
   @@unique([projectId, channel, name])
-  @@unique([legacyAgentId, channel])
-}
-
-/// The exact profile a legacy publication used. An explicit null means No profile.
-model LegacyDeploymentProfile {
-  deploymentId String @db.Uuid
-  deployment Deployment @relation(fields: [deploymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  configVersionId String @db.Uuid
-  configVersion ConfigVersion @relation(fields: [configVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  profileVersionId String? @db.Uuid
-  profileVersion BehaviourProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@id([deploymentId,configVersionId])
 }
 
 model DeploymentChange {
   id                 Int           @id @default(autoincrement())
   deploymentId       String        @db.Uuid
   deployment         Deployment    @relation(fields: [deploymentId], references: [id])
-  configVersionId    String?       @db.Uuid
-  configVersion      ConfigVersion? @relation(fields: [configVersionId], references: [id])
+  configVersionId    String        @db.Uuid
+  configVersion      ConfigVersion @relation(fields: [configVersionId], references: [id])
   changedById        String        @db.Uuid
   changedBy          Account       @relation(fields: [changedById], references: [id])
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
-  legacyLiveConfigId Int?
-  action             String        @default("published")
-  enabled            Boolean?
-  callsPerMinute     Int?
-  dailySpendUsd      Decimal?
+  action             String
+  enabled            Boolean
+  callsPerMinute     Int
+  dailySpendUsd      Decimal
   restoredFromId     Int?
 
-  @@unique([deploymentId, legacyLiveConfigId])
   @@index([deploymentId, id])
 }
 
-model LiveConfig {
-  id              Int      @id @default(autoincrement())
-  agentId         String   @db.Uuid
-  configVersionId String   @db.Uuid
-  changedById     String   @db.Uuid
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
-
-  @@index([agentId, id])
-}
-
 model ApiKey {
-  /// The archived address already denied access to this key before migration.
-  legacyArchivedAt DateTime? @db.Timestamptz(3)
-  deploymentId    String?       @db.Uuid
-  deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
+  deploymentId String     @db.Uuid
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
   id        String    @id @default(uuid(7)) @db.Uuid
-  agentId   String?   @db.Uuid
   name      String
   hash      String    @unique
   details   Boolean
@@ -1339,19 +1214,11 @@ model ApiKey {
   @@index([deploymentId])
 }
 
-model ApiLimits {
-  deployments Deployment[]
-  agentId        String  @id @db.Uuid
-  callsPerMinute Int     @default(20)
-  dailySpendUsd  Decimal @default(2)
-}
-
 model Chat {
   deploymentId    String?       @db.Uuid
   deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
   id              String        @id @default(uuid(7)) @db.Uuid
   projectId       String        @db.Uuid
-  agentId         String?       @db.Uuid
   accountId       String?       @db.Uuid
   keyId           String?       @db.Uuid
   session         String?
@@ -1365,7 +1232,6 @@ model Chat {
   sessions        ChatSession[]
 
   @@index([state])
-  @@index([agentId, createdAt])
   @@index([deploymentId])
 }
 
@@ -1383,7 +1249,6 @@ model ChatReply {
   id        String           @id @default(uuid(7)) @db.Uuid
   sessionId String           @db.Uuid
   session   ChatSession      @relation(fields: [sessionId], references: [id])
-  agentId   String?          @db.Uuid
   number    Int
   text      String
   answer    String?          @db.Text
@@ -1395,7 +1260,6 @@ model ChatReply {
   calls     ChatModelCall[]
 
   @@unique([sessionId, number])
-  @@index([agentId, createdAt])
 }
 
 model ChatTraceEvent {

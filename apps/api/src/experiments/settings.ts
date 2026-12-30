@@ -89,7 +89,6 @@ interface Definition<Value> {
 }
 
 export const groupingNames: Record<Plan['analysis']['groupBy'], string> = {
-  agent: 'Agent',
   grader: 'Grader',
   measure: 'What a task measures',
   off: 'Off',

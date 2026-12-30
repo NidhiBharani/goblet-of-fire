@@ -1,9 +1,9 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { Caller } from '../access/caller.js';
 import { checkTarget } from '../access/access.guard.js';
-import type { Tx } from '../accounts/people.js';
 import { recordActivity } from './activity.js';
 import { canDisable, renamePermissions, type ItemAnswer } from './platform.schema.js';
+import type { Tx } from '../database/database.js';
 
 export async function updateItem(
   tx: Tx,

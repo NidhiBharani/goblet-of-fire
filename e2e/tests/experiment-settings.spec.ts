@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { matrixChoices, openMatrix } from '../choose-matrix.js';
-import { expectExperimentScreen } from '../experiment-screen.js';
+import { createDraft, expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
 
 test('an engineer changes a setting of one config, sees what differs, and keeps variations private', async ({
@@ -9,16 +10,14 @@ test('an engineer changes a setting of one config, sees what differs, and keeps 
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const choices = await matrixChoices(page, 'Tune');
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Tuned steps');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Tuned steps');
   const configs = page.getByRole('region', { name: 'Configs' });
   const dialog = await openMatrix(page, [choices.model], [choices.harness]);
   await dialog.getByText('Settings to vary').click();
   await dialog.getByLabel('Step budget').fill('30, 20');
   await dialog
     .getByLabel('Thinking effort', { exact: true })
-    .getByLabel('None', { exact: true })
+    .getByLabel('No thinking', { exact: true })
     .check();
   await dialog.getByLabel('Temperature', { exact: true }).fill('default, 0.05');
   await dialog.getByRole('button', { name: 'Preview matrix' }).click();
@@ -58,7 +57,7 @@ test('an engineer changes a setting of one config, sees what differs, and keeps 
       .last();
   await expect(value('Step budget')).toHaveText('20');
   await expect(value('Temperature')).toHaveText('0.05');
-  await expect(value('Thinking effort')).toHaveText('None');
+  await expect(value('Thinking effort')).toHaveText('No thinking');
   await expect(value('Changed from baseline')).toContainText('Temperature, step budget');
   await expect(value('Changed from baseline')).toContainText('The cause cannot be isolated');
   for (const name of ['Memory', 'Skills', 'Instructions', 'Skill versions', 'Tools'])
@@ -82,12 +81,9 @@ test('an engineer changes a setting of one config, sees what differs, and keeps 
   // A model that is retired after selection is blocked without silently changing either pin.
   await page.route('**/api/model-entries', async (route) => {
     const response = await route.fetch();
-    const entries: unknown = await response.json();
-    if (!Array.isArray(entries)) throw new Error('Expected model entries');
-    const json = entries.map((entry: unknown) =>
-      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'gpt-6-luna'
-        ? { ...entry, state: 'retired' }
-        : entry,
+    const entries = z.array(z.looseObject({ name: z.string() })).parse(await response.json());
+    const json = entries.map((entry) =>
+      entry.name === 'gpt-6-luna' ? { ...entry, state: 'retired' } : entry,
     );
     await route.fulfill({ response, json });
   });
@@ -106,9 +102,7 @@ const setting = (page: Page, name: string) => page.getByRole('group', { name, ex
 test('an engineer tunes one experiment, sees each source, and resets', async ({ page }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Tuned');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Tuned');
   await region(page, 'Tasks').getByLabel('Trials per main task').fill('8');
   await expect(region(page, 'Overrides')).toContainText('8, was 5');
 
@@ -175,9 +169,7 @@ test('the tasks used are chosen by what they measure, and reset to all of them',
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Fewer tasks');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Fewer tasks');
   await tab(page, 'Settings').click();
   const tasks = setting(page, 'Tasks used');
   await tasks.getByRole('button', { name: /^All/ }).click();
@@ -212,9 +204,7 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Long trials');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Long trials');
   await tab(page, 'Settings').click();
 
   const time = setting(page, 'Time limit, minutes');
@@ -264,9 +254,7 @@ test('configs that cannot be read are named under the tabs, and a new try brings
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Configs away');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Configs away');
   await expect(page.getByRole('region', { name: 'Configs' })).toBeVisible();
 
   await page.route('**/api/projects/*/experiments/*/config-versions', (route) =>

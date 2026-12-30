@@ -4,7 +4,7 @@ import { thinkingEfforts, type ModelSettings } from '@goblet/api/config';
 import { computed } from 'vue';
 import NumberSetting from '../experiments/NumberSetting.vue';
 import FormField from '../ui/FormField.vue';
-import { inWords } from '../ui/words';
+import { effortName, midSentence } from '../ui/words';
 import type { Errors } from './library';
 
 const props = defineProps<{ options?: Options; errors?: Errors }>();
@@ -15,9 +15,8 @@ const effort = computed({
 });
 const efforts = computed(() => props.options?.thinkingEffort?.values ?? thinkingEfforts);
 function effortLabel(value: string) {
-  if (value === 'none') return 'No thinking';
-  if (efforts.value.length === 2 && efforts.value.includes('none')) return 'Thinking';
-  return inWords(value);
+  const onOrOff = efforts.value.length === 2 && efforts.value.includes('none');
+  return onOrOff && value !== 'none' ? 'Thinking' : effortName(value);
 }
 function locked(key: keyof ModelSettings) {
   const option = props.options?.[key];
@@ -32,7 +31,9 @@ function locked(key: keyof ModelSettings) {
   )
     return choices.length === 1 && choices[0] === 'none'
       ? 'Choose No thinking to change this setting.'
-      : 'Choose ' + choices.join(' or ') + ' thinking effort to change this setting.';
+      : 'Choose ' +
+          choices.map((c) => midSentence(effortName(String(c)))).join(' or ') +
+          ' thinking effort to change this setting.';
 }
 </script>
 <template>
@@ -50,7 +51,7 @@ function locked(key: keyof ModelSettings) {
           :value="settings.thinkingEffort"
           disabled
         >
-          {{ inWords(settings.thinkingEffort) }} (unsupported)
+          {{ effortName(settings.thinkingEffort) }} (unsupported)
         </option>
         <option v-for="value in efforts" :key="value" :value="value">
           {{ effortLabel(value) }}

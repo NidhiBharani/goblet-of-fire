@@ -1,6 +1,6 @@
-import { newPassword, versionsToRun } from './platform.js';
+import { newPassword, runConfigName, versionsToRun } from './platform.js';
 import { modelSchema } from '../src/models/models.schema.js';
-import { configVersionSchema } from '../src/configs/config.schema.js';
+import { modelConfigVersionSchema } from '../src/configs/config.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { validitySchema } from '../src/experiments/validity.schema.js';
@@ -16,13 +16,27 @@ beforeAll(async () => {
   platform = await WholePlatform.start({ RETRY_WAIT_SECONDS: '0.1', SECRETS_KEY: newPassword() });
 });
 
-afterAll(async () => {
-  try {
-    await platform.waitUntilClean();
-  } finally {
-    await platform.stop();
-  }
-});
+afterAll(() => platform.stopClean());
+
+async function savedModel(name: string) {
+  const address = '/api/projects/' + platform.project + '/model-configs';
+  const model = modelConfigVersionSchema
+    .array()
+    .parse(await platform.admin.read('GET', address))
+    .find((config) => config.name === name);
+  if (!model) throw new Error('Missing ' + name);
+  return model;
+}
+
+/** Saves a model config on a version of a model entry that was just made. */
+async function pinModel(name: string, version: unknown) {
+  const address = '/api/projects/' + platform.project + '/model-configs';
+  await platform.admin.ok(201, 'POST', address, {
+    name,
+    modelEntryVersionId: z.object({ id: z.guid() }).parse(version).id,
+    reason: 'Pin this version',
+  });
+}
 
 /** The row each model call in a trial's traces should have. */
 function callsInTraces({ attempts }: TrialAnswer) {
@@ -33,10 +47,12 @@ function callsInTraces({ attempts }: TrialAnswer) {
       return {
         attempt: number,
         position: index + 1,
+        at: event.time,
         purpose: 'agent',
         modelAskedFor: event.settings_sent.model,
         realModel: event.real_model,
         inputTokens: event.input_tokens,
+        cachedInputTokens: event.cached_input_tokens ?? null,
         outputTokens: event.output_tokens,
         costUsd: event.cost_usd,
         durationMs: event.duration_ms,
@@ -51,7 +67,7 @@ function callsInTraces({ attempts }: TrialAnswer) {
 /** The settings evidence of an experiment, which is given once all of it has ended. */
 async function readAppliedSettings(address: string) {
   const read = async () =>
-    validitySchema.parse((await platform.admin.call('GET', address + '/validity')).body).settings;
+    validitySchema.parse(await platform.admin.read('GET', address + '/validity')).settings;
   await expect.poll(read, { timeout: 60_000, interval: 500 }).not.toBeNull();
   return read();
 }
@@ -85,7 +101,7 @@ test('a call refused over a budget used nothing, so it hides no total', async ()
 test('a trial that was tried again keeps the calls of every attempt, each with its own', async () => {
   const trial = await platform.runTrial('Stop from inside');
   const budget = projectBudgetSchema.parse(
-    (await platform.admin.call('GET', '/api/projects/' + platform.project + '/budget')).body,
+    await platform.admin.read('GET', '/api/projects/' + platform.project + '/budget'),
   );
   expect(
     budget.byPurpose.find((p) => p.purpose === 'retries')?.unknownPriceCalls,
@@ -118,8 +134,7 @@ import { z } from 'zod';
 test('known pilot spend counts, missing prices stay visible, one alert is mailed and new calls stop', async () => {
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
-  const read = async () =>
-    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const read = async () => projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
   const set = (amountUsd: number | null) => admin.call('PUT', root + '/budget', { amountUsd });
   const before = await read();
   await platform.runTrial('Priced calls');
@@ -146,25 +161,17 @@ test('known pilot spend counts, missing prices stay visible, one alert is mailed
     await set(after.spentUsd);
     const alerts = z
       .array(z.object({ kind: z.string() }))
-      .parse((await admin.call('GET', '/api/emails')).body);
+      .parse(await admin.read('GET', '/api/emails'));
     expect(alerts.filter((e) => e.kind === 'budget_alert')).toHaveLength(1);
     const trial = await versionsToRun(admin, project);
-    expect((await admin.call('POST', root + '/trials', trial)).status).toBe(409);
-    const config = configVersionSchema.parse(
-      (await admin.call('GET', root + '/config-versions/' + trial.configVersionId)).body,
-    );
-    const model = '/api/model-entries/' + config.modelEntryId;
-    expect(
-      (await admin.call('POST', model + '/capability-tests', { projectId: project })).status,
-    ).toBe(409);
-    expect(
-      (
-        await admin.call('POST', model + '/web-drafts', {
-          projectId: project,
-          pages: ['https://example.com/'],
-        })
-      ).status,
-    ).toBe(409);
+    await admin.ok(409, 'POST', root + '/trials', trial);
+    const { modelEntryId } = await savedModel('House model');
+    const model = '/api/model-entries/' + modelEntryId;
+    await admin.ok(409, 'POST', model + '/capability-tests', { projectId: project });
+    await admin.ok(409, 'POST', model + '/web-drafts', {
+      projectId: project,
+      pages: ['https://example.com/'],
+    });
   } finally {
     await set(null);
   }
@@ -195,46 +202,27 @@ test('redeploying the baseline preserves model calls and their trace evidence', 
 test('trial calls after a gateway restart use the saved link and versioned effort parameter, and flag a changed real model', async () => {
   const { admin, project } = platform;
   const address = '/api/projects/' + project;
-  const { configVersionId } = await versionsToRun(admin, project, 'Order total', 'Fewer steps');
-  const config = configVersionSchema.parse(
-    (await admin.call('GET', address + '/config-versions/' + configVersionId)).body,
-  );
+  const config = await savedModel('House model');
   const path = '/api/model-entries/' + config.modelEntryId;
-  const read = async () => modelSchema.parse((await admin.call('GET', path)).body);
+  const read = async () => modelSchema.parse(await admin.read('GET', path));
   const current = (await read()).currentVersion;
   const content = current.content;
   content.realModel = 'gpt-6-luna';
   const effort = content.capabilities.settings.thinking_effort;
   if (!effort) throw new Error('No thinking setting');
   effort.param = 'effort_level';
-  expect(
-    (
-      await admin.call('POST', path + '/versions', {
-        reason: 'Check the provider parameter',
-        content,
-        baseVersionId: current.id,
-      })
-    ).status,
-  ).toBe(201);
-  const draft = await makeDraft(admin, project, { baseline: 'Fewer steps', main: ['Order total'] });
-  const { plan, name } = await readExperiment(admin, draft);
-  expect(
-    (
-      await admin.call('PUT', draft, {
-        plan,
-        name,
-        configChanges: [
-          {
-            configVersionId,
-            harnessBuildId: config.harnessBuildId,
-            modelEntryId: config.modelEntryId,
-            settings: { ...config.settings, thinkingEffort: 'high' },
-            reason: 'Use high effort',
-          },
-        ],
-      })
-    ).status,
-  ).toBe(200);
+  await admin.ok(201, 'POST', path + '/versions', {
+    reason: 'Check the provider parameter',
+    content,
+    baseVersionId: current.id,
+  });
+  const { currentVersion } = await read();
+  await admin.ok(201, 'POST', address + '/model-configs', {
+    name: 'High effort',
+    modelEntryVersionId: currentVersion.id,
+    settings: { thinkingEffort: 'high' },
+    reason: 'Use high effort',
+  });
 
   // An ordinary proxy that only accepts the new spelling and passes the request to the canned model.
   await platform.compose(
@@ -264,33 +252,28 @@ test('trial calls after a gateway restart use the saved link and versioned effor
     running,
     (t) => t.state === 'running' && t.attempts[0]?.trace.length !== 0 && !!t.attempts.length,
   );
-  expect((await admin.call('PUT', '/api/proxy-link', change)).status).toBe(409);
-  expect((await admin.call('PUT', '/api/proxy-link', { ...change, confirmed: true })).status).toBe(
-    200,
-  );
+  await admin.ok(409, 'PUT', '/api/proxy-link', change);
+  await admin.ok(200, 'PUT', '/api/proxy-link', { ...change, confirmed: true });
   await platform.waitForEnd(running);
   await platform.waitUntilClean();
   await platform.compose('restart', 'gateway');
   await platform.compose('up', '--no-deps', '--wait', 'gateway');
-  const trial = await platform.runTrial('Priced calls', 'Fewer steps');
+  const trial = await platform.runTrial('Priced calls', ['High effort', 'Fewer steps']);
   expect(trial.result).toBe('passed');
   expect(trial.modelEntryVersion?.realModel).toBe('gpt-6-luna');
   const updated = await read();
   expect(updated.warning).toContain('canned-1201');
   expect(updated.currentVersion.savedById).toBeNull();
   expect(updated.currentVersion.content.realModel).toBe('canned-1201');
-  expect(
-    (
-      await admin.call('PUT', '/api/proxy-link', {
-        address: 'http://canned-model:3000/v1',
-        key: newPassword(),
-      })
-    ).status,
-  ).toBe(200);
+  await admin.ok(200, 'PUT', '/api/proxy-link', {
+    address: 'http://canned-model:3000/v1',
+    key: newPassword(),
+  });
 });
 
 test('a call issued with a different output limit is recorded, excluded from scoring and never retried', async () => {
   // Change one setting in transit on control. The real gateway applies and records it as usual.
+  // A task step is posted there too, without settings.
   await platform.compose(
     'exec',
     '-d',
@@ -306,7 +289,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
    let body;
    if(method==='POST'){
      const terms=JSON.parse(Buffer.concat(chunks));
-     if(terms.settings.model==='gpt-6-luna')terms.settings.max_output_tokens=333;
+     if(terms.settings?.model==='gpt-6-luna')terms.settings.max_output_tokens=333;
      body=JSON.stringify(terms);
    }
    const answer=await fetch('http://gateway-control:3001'+req.url,{method,body,headers:{'content-type':'application/json'}});
@@ -316,12 +299,10 @@ test('a call issued with a different output limit is recorded, excluded from sco
   );
   await platform.restart({ TEST_CONTROL_URL: 'http://canned-model:3002' });
   const draft = await makeDraft(platform.admin, platform.project, { main: ['Order total'] });
-  expect((await platform.admin.call('POST', draft + '/start')).status).toBe(202);
-  const ids = experimentTrialsSchema.parse(
-    (await platform.admin.call('GET', draft + '/trials')).body,
-  );
+  await platform.admin.ok(202, 'POST', draft + '/start');
+  const ids = experimentTrialsSchema.parse(await platform.admin.read('GET', draft + '/trials'));
   const trials = await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
-  const trial = trials.find((row) => row.config.name === 'House config');
+  const trial = trials.find((row) => row.config.name === runConfigName('House config'));
   expect(trial?.attempts).toHaveLength(1);
   expect(trial?.attempts[0]?.trace.find((event) => event.type === 'model_call')).toMatchObject({
     settings_sent: { max_output_tokens: 333 },
@@ -337,7 +318,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
   expect(settings).toMatchObject({ scored: 1, matching: 1, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs[0]?.settings).toContainEqual({
     setting: 'max_output_tokens',
-    requested: null,
+    requested: 65_536,
     applied: [{ value: 333, trials: 1, matches: false }],
   });
   const [house, second] = settings?.configs ?? [];
@@ -351,32 +332,26 @@ test('a call issued with a different output limit is recorded, excluded from sco
 
 test('a served model that nothing can be compared with is counted, never taken for a match', async () => {
   const { admin, project } = platform;
-  const draft = await makeDraft(admin, project, {
-    baseline: 'Second model',
-    compared: ['House config'],
-    main: ['Priced calls'],
-  });
-  const { plan } = await readExperiment(admin, draft);
-  const baseline = configVersionSchema.parse(
-    (await admin.call('GET', `/api/projects/${project}/config-versions/${plan.baselineId ?? ''}`))
-      .body,
-  );
-  const path = '/api/model-entries/' + baseline.modelEntryId;
-  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
-  const forgotten = await admin.call('POST', path + '/versions', {
+  const path = '/api/model-entries/' + (await savedModel('Second model')).modelEntryId;
+  const { currentVersion } = modelSchema.parse(await admin.read('GET', path));
+  const forgotten = await admin.ok(201, 'POST', path + '/versions', {
     reason: 'The real model is not known',
     content: { ...currentVersion.content, realModel: null },
     baseVersionId: currentVersion.id,
   });
-  expect(forgotten.status).toBe(201);
-  expect((await admin.call('POST', draft + '/start')).status).toBe(202);
-  const ids = experimentTrialsSchema.parse((await admin.call('GET', draft + '/trials')).body);
+  const name = 'Unknown real model';
+  await pinModel(name, forgotten);
+  const draft = await makeDraft(admin, project, {
+    baseline: [name, 'House harness'],
+    compared: ['House config'],
+    main: ['Priced calls'],
+  });
+  await admin.ok(202, 'POST', draft + '/start');
+  const ids = experimentTrialsSchema.parse(await admin.read('GET', draft + '/trials'));
   await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
   const settings = await readAppliedSettings(draft);
-  const unchecked = settings?.configs.filter(({ settings }) =>
-    settings.some(({ applied }) => applied.some(({ matches }) => matches === null)),
-  );
-  expect(settings?.modelUnchecked).toBe(unchecked?.length);
+  // Only the scored trial counts. The control change of the test before still excludes the other.
+  expect(settings).toMatchObject({ scored: 1, modelUnchecked: 1 });
   expect(settings?.configs[0]?.settings).toContainEqual({
     setting: 'model',
     requested: 'mistral-5-nano',
@@ -387,13 +362,9 @@ test('a served model that nothing can be compared with is counted, never taken f
 test('a standalone trial without proxy prices uses the price pinned to its model entry', async () => {
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
-  const { configVersionId } = await versionsToRun(admin, project, 'Order total', 'Script tools');
-  const config = configVersionSchema.parse(
-    (await admin.call('GET', root + '/config-versions/' + configVersionId)).body,
-  );
-  const path = '/api/model-entries/' + config.modelEntryId;
-  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
-  const edit = await admin.call('POST', path + '/versions', {
+  const path = '/api/model-entries/' + (await savedModel('House model')).modelEntryId;
+  const { currentVersion } = modelSchema.parse(await admin.read('GET', path));
+  const edit = await admin.ok(201, 'POST', path + '/versions', {
     baseVersionId: currentVersion.id,
     reason: 'Known prices for standalone calls',
     content: {
@@ -403,11 +374,10 @@ test('a standalone trial without proxy prices uses the price pinned to its model
       priceDate: '2026-01-01',
     },
   });
-  expect(edit.status).toBe(201);
-  const budget = async () =>
-    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  await pinModel('Known prices', edit);
+  const budget = async () => projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
   const before = await budget();
-  const trial = await platform.runTrial('Missing price');
+  const trial = await platform.runTrial('Missing price', ['Known prices', 'Script tools']);
   const after = await budget();
   expect(after.unknownPriceCalls).toBe(before.unknownPriceCalls);
   expect(after.spentUsd - before.spentUsd).toBeCloseTo(0.10115, 7);

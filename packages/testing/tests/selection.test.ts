@@ -10,6 +10,7 @@ import {
   affected,
   inventory,
   isTest,
+  testsOfParts,
   isSource,
   modules,
   roles,
@@ -22,7 +23,7 @@ const files = execFileSync(
   { encoding: 'utf8' },
 )
   .split('\0')
-  .filter(Boolean);
+  .filter((file) => file && existsSync(file));
 const tests = inventory(files);
 await test('the distribution leaves task data to the project', () => {
   assert.deepEqual(
@@ -135,6 +136,26 @@ await test('the release plan includes each file once, with one kit selection per
       assert.ok(isAdapterKit(file) || file.startsWith('eval/harnesses/' + part.slice(8) + '/'));
   }
   assert.doesNotMatch(plan('harness-kit'), /test_adapters\.py/);
+});
+
+await test('a harness in any language needs only its manifest to get the kit as a part', () => {
+  const folder = 'eval/harnesses/stdio/';
+  const installed = [...files, folder + 'manifest.json', folder + 'process/echo'];
+  const found = inventory(installed);
+  assert.ok(harnessParts(installed).includes('harness-stdio'));
+  assert.deepEqual(
+    testsOfParts(found, harnessParts(installed))
+      .filter(({ part }) => part === 'harness-stdio')
+      .map(({ file }) => file),
+    ['eval/adapter_kit/tests/test_adapters.py'],
+  );
+  const { tags } = selectChanges([folder + 'process/echo'], found);
+  assert.ok(tags.includes('models'));
+  // Its image build runs these. The same names elsewhere still need a part.
+  for (const name of ['echo.test.mjs', 'src/echo.spec.ts', 'test_echo.py']) {
+    assert.ok(!isTest(folder + 'process/' + name), name);
+    assert.ok(isTest(folder + 'tests/' + name), name);
+  }
 });
 
 await test('one module omits journeys, crossing modules adds them and unknown paths include checks', () => {

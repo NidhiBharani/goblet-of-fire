@@ -67,8 +67,9 @@ def test_recorded_harnesses_are_installed_releases() -> None:
     # This generated recording contains real build names, just like a live trial.
     pages = json.loads((REPO / "apps/api/demo/recording.json").read_text())
     manifests = read_manifests()
-    assert pages["config-versions"]
-    for version in pages["config-versions"]:
+    [versions] = [page for path, page in pages.items() if path.endswith("/config-versions")]
+    assert versions
+    for version in versions:
         harness = version["harness"]
         manifest = manifests[harness["name"]]
         assert harness["version"] in [manifest.version, *(v.root for v in manifest.other_versions)]

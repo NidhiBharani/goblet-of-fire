@@ -14,13 +14,7 @@
     }
   },
   "invalid": {
-    "no text": {
-      "remove": "text",
-      "fault": "text"
-    },
-    "no source": {
-      "remove": "source",
-      "fault": "source"
-    }
+    "no text": { "path": "/text", "remove": true, "fault": "text" },
+    "no source": { "path": "/source", "remove": true, "fault": "source" }
   }
 }

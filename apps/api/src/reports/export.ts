@@ -1,12 +1,6 @@
-import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { taskSets } from './versions.js';
 import { decisions } from './decisions.js';
-import {
-  isGradeResult,
-  parseComparisonRequest,
-  parseComparisonResult,
-  type ComparedTrial,
-} from '@goblet/contracts';
+import { isGradeResult, parseComparisonRequest, type ComparedTrial } from '@goblet/contracts';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { readConfigVersions } from '../configs/config-versions.js';
 import {
@@ -16,6 +10,7 @@ import {
 } from '../experiments/comparison-request.js';
 import { planSchema } from '../experiments/plan.js';
 import { trialCosts } from '../experiments/spend.js';
+import { readForms } from '../experiments/work-out-results.js';
 import { isId } from '../is-id.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { latestRevisions, officialScore, storedResults } from '../judge/score-versions.js';
@@ -133,8 +128,6 @@ export async function download(
       taskVersionId: true,
       configVersionId: true,
       modelEntryVersionId: true,
-      profileVersionId: true,
-      profileVersion: profileSelection,
       scores: {
         ...(original ? { where: { number: 1 } } : {}),
         orderBy: { number: 'asc' },
@@ -155,7 +148,7 @@ export async function download(
       id: { in: rows.flatMap((r) => [r.taskVersionId, ...r.scores.map((s) => s.taskVersionId)]) },
       task: { projectId },
     },
-    include: { task: { select: { agentId: true, name: true } } },
+    include: { task: { select: { name: true } } },
   });
   const tasks = versions.map((v) => {
     const content = readContent(v);
@@ -164,7 +157,6 @@ export async function download(
       taskId: v.taskId,
       number: v.number,
       name: v.task.name,
-      agentId: v.task.agentId,
       question: v.question,
       contentHash: v.contentHash,
       ...rules(content),
@@ -193,13 +185,12 @@ export async function download(
   const compared = new Map<string, ComparedTrial>();
   const effective = new Map<string, TrialResult>();
   await readTrials(db, id, scoreVersion, cutoff, undefined, { byId: compared, effective });
-  const trials = rows.map(({ scores, attempts, profileVersion, ...t }) => {
+  const trials = rows.map(({ scores, attempts, ...t }) => {
     const figures = compared.get(t.id);
     const excluded = !included.has(t.taskVersionId);
     const ending = attempts[0]?.ending ?? null;
     return {
       ...t,
-      profile: recordedProfile(profileVersion),
       ending,
       excluded,
       result: excluded ? null : (effective.get(t.id) ?? null),
@@ -226,20 +217,14 @@ export async function download(
     scoreVersion,
     awaitingDiagnosis: results.awaitingDiagnosis,
     revisedAt: revision?.cutoff?.toISOString() ?? null,
-    recorded: revision
-      ? {
-          countedAsFailures: parseComparisonResult(recorded.countedAsFailures),
-          leftOut: parseComparisonResult(recorded.leftOut),
-        }
-      : null,
+    recorded: revision ? readForms(recorded) : null,
     excluded: excludedSchema.parse(official?.excluded ?? []),
     changes: changesSchema.parse(official?.changes ?? []),
     request: {
       ...request,
       awaiting_diagnosis: leftOut ? ('leave_out' as const) : ('count_as_failures' as const),
     },
-    countedAsFailures: parseComparisonResult(results.countedAsFailures),
-    leftOut: parseComparisonResult(results.leftOut),
+    ...readForms(results),
   };
 }
 
@@ -271,9 +256,6 @@ export function csv(data: ExperimentExport) {
       config: config?.name,
       configVersion: config,
       modelEntryVersionId: t.modelEntryVersionId,
-      profileVersionId: t.profileVersionId,
-      profile: t.profile?.name ?? 'No profile',
-      profileVersionNumber: t.profile?.number,
       taskSetVersionId: data.plan.taskSetVersionId,
       taskSet: data.taskSet?.name,
       taskSetVersionNumber: data.taskSet?.number,

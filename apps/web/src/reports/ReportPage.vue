@@ -10,12 +10,13 @@ import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
+import EarlierExperiments from '../experiments/EarlierExperiments.vue';
 import ExperimentTabs from '../experiments/ExperimentTabs.vue';
 import OverridesCard from '../experiments/OverridesCard.vue';
 import { labelPlan } from '../experiments/plan-labels';
 import { showMoment } from '../experiments/show-moment';
 import ShareDialog from '../sharing/ShareDialog.vue';
-import { trialResults } from '../trials/trial-results';
+import ResultBadge from '../trials/ResultBadge.vue';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
@@ -358,9 +359,7 @@ const publish = () =>
                     >{{ labels.name(t.configVersionId) }}, trial {{ t.index }}</span
                   ></span
                 >
-                <StateBadge v-if="t.result" :tone="trialResults[t.result].tone">{{
-                  trialResults[t.result].label
-                }}</StateBadge>
+                <ResultBadge :result="t.result" />
               </li>
               <li>
                 <EvidenceLink>All {{ counted(report.n.trials, 'trial') }}</EvidenceLink>
@@ -390,7 +389,8 @@ const publish = () =>
           :base
           @saved="readAgain"
         />
-        <ReportLimitations :project-id :report />
+        <ReportLimitations :report />
+        <EarlierExperiments :project-id :earlier="report.earlierExperiments" />
         <OverridesCard :overrides="report.overrides" />
       </div>
     </div>
@@ -416,9 +416,6 @@ const publish = () =>
 
 .conditions {
   gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .version {

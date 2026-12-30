@@ -134,7 +134,6 @@ const narrowedTo = computed(() => {
         .map((id) => value?.name(id))
         .join(' and '),
     text('task') && (data.value?.[0]?.taskName ?? 'One task'),
-    text('agent') && 'One agent',
     text('main') && (text('main') === 'true' ? 'Main tasks' : 'Other tasks'),
     category.success && categoryNames[category.data],
     measure.success && `Tasks that measure ${measureNames[measure.data].toLowerCase()}`,

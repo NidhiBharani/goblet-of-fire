@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 import type { Prisma, Skill, SkillVersion } from '../generated/prisma/client.js';
 import { filesSchema, type SkillUpload, type SkillAnswer } from './profile.schema.js';
-import { describe, inProject, newest, versionFields } from './versions.js';
+import { describe, inProject, newest, versionFields, type DraftOrigin } from './versions.js';
 
 export function describeSkill(item: Skill, version: SkillVersion): SkillAnswer {
   return {
@@ -56,7 +56,7 @@ export async function saveSkill(
   savedById: string | null,
   { files, reason }: SkillUpload,
   id?: string,
-  origin?: import('./versions.js').DraftOrigin,
+  origin?: DraftOrigin,
 ) {
   const { name, ...content } = readFolder(files);
   if (!id) {

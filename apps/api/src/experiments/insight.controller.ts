@@ -7,6 +7,7 @@ import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { readRunOrder } from './experiment-trials.js';
 import { planSchema } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import { trialPairQuery, type LowSignalTasks, type TrialPair } from './insight.schema.js';
 
 @Controller('projects/:projectId')
@@ -66,7 +67,7 @@ export class InsightController {
         if (!always || always === 'not-scored' || scored.some((t) => t.countsAs !== always))
           continue;
         if (
-          [plan.baselineId, ...plan.compared.map((c) => c.configVersionId)].some((config) => {
+          plannedIds(plan).some((config) => {
             const inConfig = trials.filter((t) => t.configVersionId === config);
             return scored.filter((t) => t.configVersionId === config).length * 2 <= inConfig.length;
           })
@@ -97,7 +98,7 @@ export class InsightController {
     if (!e) throw new NotFoundException();
     const plan = planSchema.parse(e.plan);
     const referenceId = q.referenceId ?? plan.baselineId;
-    const ids = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+    const ids = new Set(plannedIds(plan));
     if (
       !referenceId ||
       referenceId === q.configVersionId ||

@@ -1,5 +1,3 @@
-import { z } from 'zod';
-import { sampleProject, scriptHarness } from './platform.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import {
   copyFileSync,
@@ -11,36 +9,36 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { seedMemoryDetailSchema, seedMemoryListSchema } from '../src/profiles/profile.schema.js';
 import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { join } from 'node:path';
 import { parseHarnessManifest } from '@goblet/contracts';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { configVersionListSchema, harnessBuildListSchema } from '../src/configs/config.schema.js';
-import { harnessesFolder, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { harnessBuildListSchema } from '../src/configs/config.schema.js';
+import {
+  harnessesFolder,
+  sampleProject,
+  savedPair,
+  scriptHarness,
+  Visitor,
+  type StartedApi,
+  startApi,
+} from './platform.js';
 
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  api = await startApi();
+  ({ admin } = api);
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function choices() {
-  const answer = await admin.call('GET', '/api/harness-builds');
-  expect(answer.status).toBe(200);
-  return harnessBuildListSchema.parse(answer.body);
+  const answer = await admin.ok(200, 'GET', '/api/harness-builds');
+  return harnessBuildListSchema.parse(answer);
 }
 
 test('setup registers every release once, and all the shipped builds can be chosen', async () => {
@@ -59,30 +57,20 @@ test('setup registers every release once, and all the shipped builds can be chos
     '1.1.0',
     '1.1.1',
   ]);
-  await platform.setUp();
+  await api.platform.setUp();
   expect(await choices()).toEqual(before);
 });
 
 test('the adapters section explains failed and missing checks and neither build can be chosen', async () => {
   const project = await sampleProject(admin);
   const root = '/api/projects/' + project;
-  const [base] = configVersionListSchema.parse(
-    (await admin.call('GET', root + '/config-versions')).body,
-  );
-  if (!base) throw new Error('Expected a sample version');
   const paired = await makeDraft(admin, project, { main: ['Order total'], compared: [] });
-  const { plan: proposed, name: draftName } = await readExperiment(admin, paired);
-  const comparison = await admin.call('POST', root + '/configs/' + base.configId + '/versions', {
-    configVersionId: base.versionId,
-    harnessBuildId: base.harnessBuildId,
-    modelEntryId: base.modelEntryId,
-    settings: { ...base.settings, stepBudget: 19 },
-    reason: 'Check the installed build at start',
+  const pair = await savedPair(admin, root);
+  await admin.ok(201, 'POST', paired + '/matrix', {
+    modelConfigVersionIds: [pair.modelConfigVersionId],
+    harnessConfigVersionIds: [pair.harnessConfigVersionId],
+    settings: { stepBudget: [30, 19] },
   });
-  expect(comparison.status).toBe(201);
-  const { versionId } = z.object({ versionId: z.guid() }).parse(comparison.body);
-  proposed.compared = [{ configVersionId: versionId, label: 'Other step budget' }];
-  expect((await admin.call('PUT', paired, { name: draftName, plan: proposed })).status).toBe(200);
   expect((await readExperiment(admin, paired)).review.ready).toBe(true);
   const folder = mkdtempSync(join(tmpdir(), 'build-kit-'));
   try {
@@ -103,10 +91,9 @@ test('the adapters section explains failed and missing checks and neither build 
         );
       }
     }
-    await platform.setUp({ env: { HARNESSES_FOLDER: folder } });
-    const answer = await admin.call('GET', '/api/adapters');
-    expect(answer.status).toBe(200);
-    const sections = adapterListSchema.parse(answer.body);
+    await api.platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    const answer = await admin.ok(200, 'GET', '/api/adapters');
+    const sections = adapterListSchema.parse(answer);
     for (const section of sections) {
       expect(section.settings.name).toBe(section.name);
       expect(section.settings.label).toBe(section.label);
@@ -126,51 +113,31 @@ test('the adapters section explains failed and missing checks and neither build 
       kit: { passed: 0, total: 0, failures: ['No test kit result.'] },
     });
     expect(await choices()).toEqual([]);
-    const usage = sections.flatMap(({ builds }) => builds.flatMap(({ usedBy }) => usedBy))[0];
-    if (!usage) throw new Error('Expected a sample config');
-    const { projectId } = usage;
-    const address = await makeDraft(admin, projectId, { main: ['Order total'], compared: [] });
-    const { plan } = await readExperiment(admin, address);
-    const [house] = configVersionListSchema.parse(
-      (await admin.call('GET', `/api/projects/${projectId}/config-versions`)).body,
-    );
-    if (!house) throw new Error('Expected a sample version');
     expect((await readExperiment(admin, paired)).review.ready).toBe(false);
     expect(
       (await readExperiment(admin, paired)).review.readiness.map((c) => c.text).join(),
     ).toContain('unavailable');
-    const refused = await admin.call('POST', paired + '/start');
-    expect(refused.status).toBe(409);
-    expect(JSON.stringify(refused.body)).toContain('unavailable');
+    const refused = await admin.ok(409, 'POST', paired + '/start');
+    expect(JSON.stringify(refused)).toContain('unavailable');
     expect((await readExperiment(admin, paired)).lock).toBeNull();
     for (const release of sections.flatMap(({ builds }) => builds)) {
-      const saved = await admin.call('PUT', address, {
+      const saved = await admin.ok(400, 'POST', root + '/harness-configs', {
         name: 'Try a build',
-        plan,
-        configChanges: [
-          {
-            configVersionId: house.versionId,
-            modelEntryId: house.modelEntryId,
-            settings: { ...house.settings, memoryMode: 'off' },
-            harnessBuildId: release.id,
-            reason: 'Check the build',
-          },
-        ],
+        harnessBuildId: release.id,
+        reason: 'Check the build',
       });
-      expect(saved.status).toBe(400);
-      expect(JSON.stringify(saved.body)).toContain(release.kit.failures[0]);
+      expect(JSON.stringify(saved)).toContain(release.kit.failures[0]);
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
-    await platform.setUp();
+    await api.platform.setUp();
   }
-  expect((await admin.call('POST', paired + '/start')).status).toBe(202);
+  await admin.ok(202, 'POST', paired + '/start');
 });
 
 async function builds() {
-  const answer = await admin.call('GET', '/api/adapters');
-  expect(answer.status).toBe(200);
-  return adapterListSchema.parse(answer.body).flatMap((section) => section.builds);
+  const answer = await admin.ok(200, 'GET', '/api/adapters');
+  return adapterListSchema.parse(answer).flatMap((section) => section.builds);
 }
 
 test('removing a build in use names every saved harness and leaves it installed', async () => {
@@ -182,14 +149,7 @@ test('removing a build in use names every saved harness and leaves it installed'
   expect(answer).toMatchObject({
     status: 409,
     body: {
-      configs: [
-        'Coding',
-        'File analysis',
-        'Focused business',
-        'House harness',
-        'Mixed use',
-        'House config',
-      ],
+      configs: ['Coding', 'File analysis', 'Focused business', 'House harness', 'Mixed use'],
     },
   });
   expect((await builds()).find(({ id }) => id === used.id)?.installed).toBe(true);
@@ -203,7 +163,7 @@ test('an unused release stays removed after setup and can be installed again', a
     status: 200,
     body: { installed: false },
   });
-  await platform.setUp();
+  await api.platform.setUp();
   expect((await builds()).find(({ id }) => id === build.id)?.installed).toBe(false);
   expect((await choices()).map(({ id }) => id)).not.toContain(build.id);
   expect(await admin.call('POST', `${address}/install`)).toEqual({
@@ -240,7 +200,7 @@ test('adding a release imports its map once and keeps earlier releases on their 
         harness_versions: [version, ...capabilities.harness_versions],
       }),
     );
-    const setup = () => platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    const setup = () => api.platform.setUp({ env: { HARNESSES_FOLDER: folder } });
     await setup();
     await setup();
     const versions = await admin.call(
@@ -255,24 +215,18 @@ test('adding a release imports its map once and keeps earlier releases on their 
         entry: { label: capabilities.label },
       },
     ]);
-    const profiles = '/api/projects/' + (await sampleProject(admin)) + '/profiles';
-    const [profile] = z
-      .array(z.object({ id: z.string() }))
-      .parse((await admin.call('GET', profiles)).body);
-    if (!profile) throw new Error('Missing sample profile');
-    const { harnessSupport } = z
-      .object({
-        harnessSupport: z.array(
-          z.object({ name: z.string(), version: z.string(), maxCharacters: z.number().nullable() }),
-        ),
-      })
-      .parse((await admin.call('GET', profiles + '/' + profile.id)).body);
+    const memories = '/api/projects/' + (await sampleProject(admin)) + '/seed-memories';
+    const [memory] = seedMemoryListSchema.parse(await admin.read('GET', memories));
+    if (!memory) throw new Error('Missing sample seed memory');
+    const { harnessSupport } = seedMemoryDetailSchema.parse(
+      await admin.read('GET', memories + '/' + memory.id),
+    );
     const limit = (release: string) =>
       harnessSupport.find((b) => b.name === manifest.name && b.version === release)?.maxCharacters;
     expect(limit(version)).toBe(5000);
     expect(limit(manifest.version)).toBe(2200);
   } finally {
     rmSync(folder, { recursive: true, force: true });
-    await platform.setUp();
+    await api.platform.setUp();
   }
 });

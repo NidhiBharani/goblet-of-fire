@@ -39,7 +39,6 @@ Reading and resolving require `config.view`. Creating reusable versions requires
 | `POST /{library}/{configId}/versions` | Replace `name` with the latest `baseVersionId`. Supply the pin, complete settings and reason. Use `model-configs` or `harness-configs` for `{library}`. |
 
 - **Stale edit.** HTTP 409 means the base has changed. Reload. If the edit intentionally starts from an older version of this config, also send its ID as `basedOnVersionId`.
-- **Legacy creation.** Fresh projects return HTTP 410 for otherwise valid `POST /configs` and `POST /profiles`.
 
 [Version schemas](../../apps/api/src/configs/config.schema.ts) · [Component routes](../../apps/api/src/configs/components.controller.ts)
 
@@ -108,7 +107,7 @@ Three supported, distinct budgets yield **three runs and three comparisons**. Tw
 ## Item management
 
 <details>
-<summary><strong>Copy and archive library versions</strong></summary>
+<summary><strong>Copy library versions and check their use</strong></summary>
 
 Library kinds are `model-configs`, `harness-configs`, `skills` and `seed-memories`.
 
@@ -116,7 +115,6 @@ Library kinds are `model-configs`, `harness-configs`, `skills` and `seed-memorie
 | --- | --- |
 | `GET /library/{kind}/{versionId}/usage` | Inspect dependencies. |
 | `POST /{kind}/{id}/copy` | Supply destination `projectId`, source `versionId` and an optional new config `name`. Cross-project harness copies include independent resources. Editing needs destination permissions. |
-| `POST /{kind}/{id}/archive` or `/restore` | Requires `item.archive`. Check deployment dependencies on HTTP 409. |
 | `GET /library/{kind}/archived` | List archived entries. |
 
 </details>

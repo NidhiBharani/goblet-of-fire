@@ -16,11 +16,13 @@
   },
   "invalid": {
     "a file outside the workspace": {
-      "change": { "removed_files": ["../draft.json"] },
+      "path": "/removed_files/0",
+      "value": "../draft.json",
       "fault": "removed_files"
     },
     "does not say whether there is an answer": {
-      "remove": "final_answer",
+      "path": "/final_answer",
+      "remove": true,
       "fault": "final_answer"
     }
   }

@@ -1,13 +1,20 @@
 import { recordActivity } from '../platform/activity.js';
 import { PlatformCalls } from './platform-calls.js';
 import { draftFromPages } from './web-draft.js';
-import { webDraftSchema, newModelSchema, type ModelDetail } from './models.schema.js';
+import {
+  webDraftSchema,
+  newModelSchema,
+  editModelSchema,
+  restoreSchema,
+  type ModelDetail,
+  type ModelAnswer,
+} from './models.schema.js';
 import { reported } from './proxy-link.js';
-import { initialContent, families } from './versions.js';
-import { BadRequestException, ConflictException } from '@nestjs/common';
 import { templateFor, syncModels } from './discovery.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import {
+  BadRequestException,
+  ConflictException,
   Query,
   Body,
   Controller,
@@ -23,8 +30,9 @@ import { Needs } from '../access/needs.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
-import { editModelSchema, restoreSchema, type ModelAnswer } from './models.schema.js';
 import {
+  initialContent,
+  families,
   addVersion,
   checkedContent,
   describeVersion,
@@ -112,7 +120,7 @@ export class ModelsController {
       where: { ...usageScope(caller, 'experiment.view'), configVersion: { modelEntryId: id } },
       select: { id: true, number: true, projectId: true, experimentId: true },
     });
-    return { ...entry, configs, runs, requiresRescore: false };
+    return { ...entry, configs, runs };
   }
 
   private async read(id: string) {
@@ -259,19 +267,13 @@ export class ModelsController {
   }
 }
 
-async function configsUsing(
+function configsUsing(
   tx: Prisma.TransactionClient,
   modelEntryId: string,
   scope: ReturnType<typeof usageScope>,
 ) {
-  const select = { name: true, id: true, projectId: true } as const;
-  const configs = await tx.modelConfig.findMany({
+  return tx.modelConfig.findMany({
     where: { ...scope, versions: { some: { modelEntryVersion: { modelEntryId } } } },
-    select,
+    select: { id: true, name: true, projectId: true },
   });
-  const legacy = await tx.config.findMany({
-    where: { ...scope, versions: { some: { modelEntryId, modelConfigVersionId: null } } },
-    select,
-  });
-  return [...configs, ...legacy];
 }

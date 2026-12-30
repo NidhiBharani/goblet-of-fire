@@ -1,5 +1,3 @@
-import { readdir, readFile, lstat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { crc32 } from 'node:zlib';
 import busboy from 'busboy';
@@ -85,34 +83,6 @@ export async function unpack(data: Buffer) {
   } finally {
     zip.close();
   }
-}
-export async function importFolder(root: string) {
-  const files: File[] = [];
-  let total = 0;
-  async function walk(prefix: string) {
-    for (const name of await readdir(join(root, prefix))) {
-      if (name === '.gitkeep') continue;
-      const path = prefix + name;
-      const full = join(root, path);
-      const stat = await lstat(full);
-      if (stat.isDirectory()) {
-        await walk(path + '/');
-        continue;
-      }
-      if (!stat.isFile() || stat.nlink > 1) invalid('Links are not allowed.', path);
-      total += stat.size;
-      if (files.length >= count || total > bytes) invalid('Folder too large.', path);
-      files.push({ path, data: await readFile(full) });
-    }
-  }
-  try {
-    await walk('');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error)
-      invalid('Cannot read the configured task import folder.');
-    throw error;
-  }
-  return files;
 }
 export function folders(files: File[], problems: Problem[]) {
   const groups = new Map<string, Map<string, string>>();

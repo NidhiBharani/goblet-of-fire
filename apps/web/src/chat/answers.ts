@@ -30,22 +30,21 @@ export const chatOptions = z.object({
     .array(),
   deployments: named
     .extend({
-      configVersionId: id.nullable(),
-      modelConfigVersionId: id.nullable(),
-      harnessConfigVersionId: id.nullable(),
-      configName: z.string().nullable(),
+      configVersionId: id,
+      modelConfigVersionId: id,
+      harnessConfigVersionId: id,
+      configName: z.string(),
       enabled: z.boolean(),
     })
     .array(),
 });
 export type Choices = z.infer<typeof chatOptions>;
 const config = z.object({
-  modelConfigVersionId: id.optional(),
-  harnessConfigVersionId: id.optional(),
+  modelConfigVersionId: id,
+  harnessConfigVersionId: id,
   overrides: configOverridesSchema.optional(),
   harnessSettings: harnessSettingsSchema.optional(),
   name: z.string(),
-  version: z.number().nullable(),
   harness: z.string(),
   model: z.string(),
   settings: configSettingsSchema,

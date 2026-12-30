@@ -17,7 +17,6 @@ def faults(request: ComparisonRequest) -> list[Fault]:
 
 
 def _in_the_plan(request: ComparisonRequest) -> Iterator[Fault]:
-    groups = [group for task in request.tasks for group in task.groups]
     pairs: set[frozenset[str]] = set()
     for index, planned in enumerate(request.comparisons):
         at = ("body", "comparisons", index)
@@ -26,17 +25,6 @@ def _in_the_plan(request: ComparisonRequest) -> Iterator[Fault]:
             msg = "A comparison needs two different configs in a pair used only once"
             yield Fault(loc=(*at, "config"), msg=msg, type="config_repeated")
         pairs.add(pair)
-        if request.exploratory and planned.planned_groups:
-            msg = "An exploratory request has no planned verdict"
-            yield Fault(loc=(*at, "planned_groups"), msg=msg, type="exploratory")
-        for place, group in enumerate(planned.planned_groups):
-            loc = (*at, "planned_groups", place)
-            if group not in groups:
-                yield Fault(loc=loc, msg="No task is in this group", type="group_unknown")
-            if group in planned.planned_groups[:place]:
-                # It would count twice in the correction.
-                msg = "This group is already in the list"
-                yield Fault(loc=loc, msg=msg, type="group_repeated")
 
 
 def _in_the_tasks(request: ComparisonRequest) -> Iterator[Fault]:

@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { parseSampleSizeResult, type SampleSizeRequest } from '@goblet/contracts';
-import { callInternal, PlatformFault } from '../orchestrator/internal-call.js';
+import { PlatformFault, postInternal } from '../orchestrator/internal-call.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import type { PlannedSize, SampleSize } from './sample-size.schema.js';
 
@@ -45,11 +45,7 @@ export class SampleSizePlanner {
   private async ask(request: SampleSizeRequest): Promise<Response> {
     const address = new URL('/sample-size', this.settings.gradingUrl).href;
     try {
-      const answer = await callInternal('The grading service', address, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-      });
+      const answer = await postInternal('The grading service', address, request);
       if (answer.ok) return answer;
       throw new Error(`The grading service refused a call, with status ${String(answer.status)}.`);
     } catch (error) {

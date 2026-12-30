@@ -121,7 +121,6 @@ const checkOutcome = z.enum([
 export type CheckOutcome = z.infer<typeof checkOutcome>;
 export const reviewDetailSchema = summarySchema.extend(recordSchema.shape).extend({
   review: labelSchema,
-  aiCalls: z.int(),
   answersHidden: z.boolean(),
   task: versionContent.optional(),
   previousId: z.string().nullable(),

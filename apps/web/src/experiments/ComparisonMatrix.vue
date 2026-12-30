@@ -135,10 +135,4 @@ function apply() {
 .matrix {
   width: min(1000px, calc(100vw - 32px));
 }
-fieldset {
-  border: 0;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-}
 </style>

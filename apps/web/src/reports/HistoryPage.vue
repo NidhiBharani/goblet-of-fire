@@ -182,14 +182,9 @@ const isFirst = (e: TrailEntry) =>
             <td>
               <details v-if="e.differences.length && isFirst(e)">
                 <summary>First version</summary>
-                <ChangeList :changes="e.differences" :project-id first />
+                <ChangeList :changes="e.differences" first />
               </details>
-              <ChangeList
-                v-else-if="e.differences.length"
-                compact
-                :changes="e.differences"
-                :project-id
-              />
+              <ChangeList v-else-if="e.differences.length" compact :changes="e.differences" />
               <p v-else>No recorded differences</p>
               <TableDetails
                 v-if="e.reason !== 'First version'"

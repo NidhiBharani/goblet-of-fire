@@ -19,6 +19,7 @@ import { trialTermsSchema } from '../trials/trial.schema.js';
 import { endedStates } from './comparison-request.js';
 import { readRunOrder } from './experiment-trials.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import {
   checkedSettingSchema,
   type CheckedSetting,
@@ -138,7 +139,6 @@ async function readSettings(
     ];
   });
   const scored = checked.filter((one) => one.scored);
-  const configIds = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
   return {
     scored: scored.length,
     matching: scored.filter(({ steps, differs }) => steps && !differs.length).length,
@@ -147,10 +147,10 @@ async function readSettings(
         !differs.length && values.model.some(({ matches }) => matches === null),
     ).length,
     withoutEvidence: scored.filter(({ steps }) => !steps).length,
-    configs: configIds.flatMap((configVersionId) => {
+    configs: plannedIds(plan).flatMap((configVersionId) => {
       const trials = checked.filter(({ trial }) => trial.configVersionId === configVersionId);
       const [first] = trials;
-      if (!configVersionId || !first) return [];
+      if (!first) return [];
       const requested = requestOf(first.wanted);
       return [
         {
@@ -279,7 +279,6 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
       terms: true,
       configVersionId: true,
       taskVersionId: true,
-      profileVersionId: true,
       modelEntryVersion: { select: { realModel: true } },
     },
   });
@@ -296,36 +295,30 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
     where: { trials: { some: { run: { experimentId } } } },
     select: { id: true, limits: true },
   });
-  const profiles = await db.behaviourProfileVersion.findMany({
-    where: { trials: { some: { run: { experimentId } } } },
-    select: { id: true, seedMemoryVersion: { select: { text: true } } },
-  });
   const configOf = new Map(
     configs.map(({ id, settings, harnessSettings, modelEntry }) => [
       id,
       {
         settings: configSettingsSchema.parse(settings),
         model: modelEntry.name,
-        inlineSeed: !!harnessSettingsSchema.nullable().parse(harnessSettings)?.seedMemoryVersionId,
+        seeded: !!harnessSettingsSchema.parse(harnessSettings).seedMemoryVersionId,
       },
     ]),
   );
   const taskSteps = new Map(tasks.map((task) => [task.id, limitsSchema.parse(task.limits).steps]));
-  const seeds = new Map(profiles.map((one) => [one.id, one.seedMemoryVersion?.text]));
   return new Map(
     trials.flatMap((trial) => {
       const config = configOf.get(trial.configVersionId);
       if (!config) return [];
-      const terms = trialTermsSchema.nullable().parse(trial.terms);
+      const terms = trialTermsSchema.parse(trial.terms);
       return [
         [
           trial.id,
           {
             ...config,
             realModel: trial.modelEntryVersion?.realModel ?? null,
-            seeded: config.inlineSeed || !!seeds.get(trial.profileVersionId ?? '')?.trim(),
             steps: Math.min(
-              terms?.stepBudget ?? config.settings.stepBudget,
+              terms.stepBudget ?? config.settings.stepBudget,
               taskSteps.get(trial.taskVersionId) ?? Infinity,
             ),
           },
@@ -378,6 +371,7 @@ async function readEvidence(db: Db, experimentId: string): Promise<Map<string, E
     }
   }
   // Matched as text: a tool's output can hold a NUL, which PostgreSQL cannot look past in JSON.
+  // An index has this very condition, so that no other event is opened.
   const events = await db.$queryRaw`
     WITH last AS (
       SELECT DISTINCT ON (a."trialId") a.id, a."trialId"

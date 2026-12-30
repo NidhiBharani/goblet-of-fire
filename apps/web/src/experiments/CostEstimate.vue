@@ -8,6 +8,7 @@ import AppCard from '../ui/AppCard.vue';
 import { counted } from '../ui/words';
 import CapUsage from './CapUsage.vue';
 import { sayDuration, sayTokens, sourceWords } from './estimate-words';
+import { labelPlan } from './plan-labels';
 
 /** What a plan would spend and how long it would take, with the sums that lead there. */
 const props = defineProps<{ plan: Plan; estimate: Estimate; budget?: Budget | undefined }>();
@@ -16,10 +17,6 @@ const share = computed(() => {
   const spend = cap.value?.unit === 'tokens' ? props.estimate.tokens : props.estimate.costUsd;
   return cap.value && cap.value.amount > 0 && spend !== null ? spend / cap.value.amount : null;
 });
-function nameOf(id: string): string {
-  if (id === props.plan.baselineId) return 'Baseline';
-  return props.plan.compared.find((one) => one.configVersionId === id)?.label || 'Compared config';
-}
 const rounded = (value: number, digits = 0) =>
   value.toLocaleString('en', { maximumFractionDigits: digits });
 
@@ -40,7 +37,7 @@ const sums = computed(() =>
         : `${sayTokens(inputTokens + outputTokens)} = ${sayTokens(one.tokens)}`;
     return {
       id: one.configVersionId,
-      name: nameOf(one.configVersionId),
+      name: labelPlan(props.plan).name(one.configVersionId),
       text: `${counted(one.trials, 'trial')} × ${use}`,
       source: sourceWords[one.source],
     };

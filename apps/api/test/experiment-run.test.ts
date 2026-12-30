@@ -2,10 +2,10 @@ import { readMail } from './inbox.js';
 import { adminEmail } from './platform.js';
 import { expect, test } from 'vitest';
 import { adapterListSchema } from '../src/adapters/adapter.schema.js';
-import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { madeExperimentSchema } from '../src/experiments/experiment.schema.js';
 import { taskResultsSchema } from '../src/experiments/results.schema.js';
-import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { makeDraft, readExperiment, withoutVersions } from './experiment-drafts.js';
+import { runConfigName } from './platform.js';
 import { fourAttempts, lastAttempt, oneAttempt, outcome } from './trial-answers.js';
 import {
   PLACES,
@@ -77,12 +77,24 @@ test('an experiment of two configs runs to Completed in its run order, within th
   const byName = (a: { of: string }, b: { of: string }) => a.of.localeCompare(b.of);
   expect(results.sort(byName)).toEqual(
     [
-      ...times(3, 'House config: Recall 01, second model only', 'failed_wrong_result'),
-      ...times(3, 'Second model: Recall 01, second model only', 'passed'),
-      ...times(3, 'House config: Recall 11, both models', 'passed'),
-      ...times(3, 'Second model: Recall 11, both models', 'passed'),
-      ...times(2, 'House config: Report 12, neither model', 'failed_wrong_result'),
-      ...times(2, 'Second model: Report 12, neither model', 'failed_wrong_result'),
+      ...times(
+        3,
+        runConfigName('House config') + ': Recall 01, second model only',
+        'failed_wrong_result',
+      ),
+      ...times(3, runConfigName('Second model') + ': Recall 01, second model only', 'passed'),
+      ...times(3, runConfigName('House config') + ': Recall 11, both models', 'passed'),
+      ...times(3, runConfigName('Second model') + ': Recall 11, both models', 'passed'),
+      ...times(
+        2,
+        runConfigName('House config') + ': Report 12, neither model',
+        'failed_wrong_result',
+      ),
+      ...times(
+        2,
+        runConfigName('Second model') + ': Report 12, neither model',
+        'failed_wrong_result',
+      ),
     ].sort(byName),
   );
 
@@ -108,12 +120,13 @@ test('the settings of a run are read back from what its trials recorded', async 
   expect(settings).toMatchObject({ scored: 4, matching: 4, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs.map(({ settings }) => settings)).toEqual(
     ['gpt-6-luna', 'mistral-5-nano'].map((model) => {
-      const all = (value: string | null) => [{ value, trials: 2, matches: true }];
+      const all = (value: string | number | null) => [{ value, trials: 2, matches: true }];
       return [
         { setting: 'memory', requested: 'on', applied: all('empty') },
         { setting: 'thinking_effort', requested: null, applied: all(null) },
         { setting: 'temperature', requested: null, applied: all(null) },
-        { setting: 'max_output_tokens', requested: null, applied: all(null) },
+        // A model config saved without a limit gets this one (docs/reference/configs.md).
+        { setting: 'max_output_tokens', requested: 65536, applied: all(65536) },
         // No trial reached it, so none was stopped.
         { setting: 'step_budget', requested: 30, applied: [] },
         { setting: 'model', requested: model, applied: all(model) },
@@ -142,7 +155,8 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
   const ats = events.map(({ at }) => at);
   expect(ats).toEqual([...ats].sort());
   const reason = 'The model could not be reached, for a reason that is not in the request.';
-  for (const configName of ['Script tools', 'Script comparison']) {
+  for (const config of ['Script tools', 'Script comparison'] as const) {
+    const configName = runConfigName(config);
     const ofConfig = events.filter(
       (event) => 'trial' in event && event.trial.configName === configName,
     );
@@ -191,7 +205,7 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     });
   }
   for (const { attempts } of trials) {
-    const starts = attempts.map(({ startedAt }) => Date.parse(startedAt ?? ''));
+    const starts = attempts.map(({ startedAt }) => Date.parse(startedAt));
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     expect(starts).not.toContain(NaN);
   }
@@ -200,28 +214,30 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
 test('a copy of a completed experiment is a draft with its plan, and none of its results', async () => {
   const address = await start({ main: ['Recall 11, both models'] });
   const completed = (await follow(address)).at(-1);
+  if (!completed) throw new Error('Missing completed experiment');
   expect(completed).toMatchObject({ state: 'completed', lock: { trials: { finished: 2 } } });
 
-  const { status, body } = await platform.admin.call('POST', `${address}/copies`);
-
-  expect(status).toBe(201);
+  const body = await platform.admin.ok(201, 'POST', `${address}/copies`);
   const { id } = madeExperimentSchema.parse(body);
   const copy = `/api/projects/${platform.project}/experiments/${id}`;
   const copied = await readExperiment(platform.admin, copy);
   expect(copied).toMatchObject({
     state: 'draft',
     lock: null,
-    copiedFrom: { id: completed?.id, name: completed?.name },
+    copiedFrom: { id: completed.id, name: completed.name },
   });
-  expect(completed?.plan.hypothesis).not.toBe('');
-  expect(copied.plan).toEqual({ ...completed?.plan, hypothesis: '' });
+  expect(completed.plan.hypothesis).not.toBe('');
+  expect(withoutVersions({ ...copied.plan, hypothesis: completed.plan.hypothesis })).toEqual(
+    withoutVersions(completed.plan),
+  );
+  expect(copied.plan.hypothesis).toBe('');
   expect((await platform.admin.call('GET', `${copy}/trials`)).body).toEqual([]);
   expect(await readExperiment(platform.admin, address)).toEqual(completed);
 });
 
 test('a comparison runs the same task in the exact releases selected by its configs', async () => {
   const { admin, project } = platform;
-  const sections = adapterListSchema.parse((await admin.call('GET', '/api/adapters')).body);
+  const sections = adapterListSchema.parse(await admin.read('GET', '/api/adapters'));
   const pair = sections.find(({ builds }) => builds.length > 1);
   const [latest, earlier] = pair?.builds ?? [];
   if (!latest || !earlier) throw new Error('Expected two shipped releases');
@@ -229,54 +245,33 @@ test('a comparison runs the same task in the exact releases selected by its conf
   const original = await platform.runTrial(task);
   expect(original.result).toBe('passed');
 
-  const baseline = 'Earlier release';
-  const compared = 'Latest release';
-  const source = configVersionListSchema
-    .parse((await admin.call('GET', '/api/projects/' + project + '/config-versions')).body)
-    .find((v) => v.name === 'House config');
-  if (!source) throw new Error('Missing house version');
-  for (const config of [baseline, compared]) {
-    expect(
-      (
-        await admin.call('POST', '/api/projects/' + project + '/configs', {
-          name: config,
-          modelEntryId: source.modelEntryId,
-          harnessBuildId: source.harnessBuildId,
-          settings: { ...source.settings, stepBudget: 28 },
-          reason: 'Independent release comparison',
-        })
-      ).status,
-    ).toBe(201);
+  for (const [name, build] of [
+    ['Earlier release', earlier],
+    ['Latest release', latest],
+  ] as const) {
+    await admin.ok(201, 'POST', '/api/projects/' + project + '/harness-configs', {
+      name,
+      harnessBuildId: build.id,
+      settings: { memoryMode: 'on', stepBudget: 28 },
+      reason: 'Independent release comparison',
+    });
   }
+  const baseline = ['House model', 'Earlier release'] as const;
+  const compared = ['House model', 'Latest release'] as const;
   const address = await makeDraft(
     admin,
     project,
     { baseline, compared: [compared], main: [task] },
     'Harness upgrade',
   );
-  const { plan, name } = await readExperiment(admin, address);
-  const versions = configVersionListSchema.parse(
-    (await admin.call('GET', `/api/projects/${project}/config-versions`)).body,
-  );
-  const house = versions.find((version) => version.versionId === original.config.versionId);
-  if (!house) throw new Error('Expected the original config');
-  const configChanges = [earlier, latest].map(({ id }, index) => ({
-    configVersionId: index ? plan.compared[0]?.configVersionId : plan.baselineId,
-    harnessBuildId: id,
-    modelEntryId: house.modelEntryId,
-    settings: house.settings,
-    reason: 'Compare releases',
-  }));
-  const saved = await admin.call('PUT', address, { name, plan, configChanges });
-  expect(saved.status).toBe(200);
-  expect((await admin.call('POST', `${address}/start`, {})).status).toBe(202);
+  await admin.ok(202, 'POST', `${address}/start`, {});
   await follow(address);
   const trials = await readTrials(address);
   expect(trials).toHaveLength(2);
   for (const trial of trials) {
     expect(trial.task.versionId).toBe(original.task.versionId);
     expect(trial.result).toBe('passed');
-    const release = trial.config.name === baseline ? earlier : latest;
+    const release = trial.config.name === runConfigName(baseline) ? earlier : latest;
     expect(trial.attempts[0]?.trace[0]).toMatchObject({
       type: 'session_started',
       harness_version: release.version,
@@ -284,7 +279,9 @@ test('a comparison runs the same task in the exact releases selected by its conf
     expect(trial.attempts[0]?.output?.finalAnswer).toBe('The total is 42.');
     expect(trial.totals.modelCalls).toBe(1);
   }
-  expect(new Set(trials.map(({ config }) => config.name))).toEqual(new Set([baseline, compared]));
+  expect(new Set(trials.map(({ config }) => config.name))).toEqual(
+    new Set([runConfigName(baseline), runConfigName(compared)]),
+  );
 });
 
 test("trials run under the experiment's terms, and one that breaks its container stops no other", async () => {

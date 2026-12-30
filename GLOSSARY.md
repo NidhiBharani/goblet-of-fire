@@ -118,7 +118,7 @@ _Avoid_: matchup, contrast
 Two **Configs** of an **Experiment** compared with each other after the **Plan** was locked. The pair was never planned. It has figures and an interval but can never have a **Verdict**.
 
 **Group**:
-The **Tasks** of an **Experiment** that share a characteristic such as a grader type or what they measure. A way to split the figures of a **Comparison**. It has a **Verdict** of its own only when that was planned, and the plan then counts one more **Comparison**.
+The **Tasks** of an **Experiment** that share a characteristic such as a grader type or what they measure. A way to split the figures of a **Comparison**. It has figures and never a **Verdict**.
 _Avoid_: slice, segment, bucket
 
 **Experiment limit**:

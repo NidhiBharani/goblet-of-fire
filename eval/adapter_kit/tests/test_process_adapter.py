@@ -3,13 +3,16 @@
 import json
 import threading
 from pathlib import Path
+from typing import Literal, get_args
 
 import pytest
+from jsonschema import validate
 
 from adapter_kit.trials import REPO
-from contracts import ExitCode, HarnessManifest, TrialOutput, TrialSpec
+from contracts import ExitCode, HarnessManifest, MessageEvent, TrialOutput, TrialSpec
 from runner import harnesses
 from runner.adapter import AdapterFactory, BudgetReached, Failed
+from runner.capabilities import SettingName, read_capabilities
 from runner.trial import Trial
 
 EXAMPLE = REPO / "docs" / "examples" / "stdio"
@@ -48,11 +51,19 @@ def script(folder: Path, run: str) -> AdapterFactory:
     return load(folder, str(file))[1]
 
 
+def test_the_example_folder_declares_what_every_harness_must() -> None:
+    entry = json.loads((EXAMPLE / "capabilities.json").read_text())
+    schema = REPO / "docs/reference/capability-map/capability.schema.json"
+    validate(entry, json.loads(schema.read_text()))
+    manifest = json.loads((EXAMPLE / "manifest.json").read_text())
+    assert (entry["name"], entry["harness_versions"]) == (manifest["name"], [manifest["version"]])
+    assert set(read_capabilities(EXAMPLE).settings) == set(get_args(SettingName.__value__))
+
+
 def test_non_python_executable_through_trial(
     folder: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     manifest, factory = load(folder, str(ECHO))
-    assert len(factory().capabilities()) == 7
     home, workspace = folder / "home", folder / "workspace"
     home.mkdir()
     workspace.mkdir()
@@ -69,6 +80,10 @@ def test_non_python_executable_through_trial(
     assert events[0]["harness_version"] == manifest.version
 
 
+MESSAGE = (
+    '{"type":"message","sender":"assistant","text":"started",'
+    '"time":"2026-01-01T00:00:00Z","reasoning":null}'
+)
 RESULT = (
     '{"type":"result","ending":"finished","answer":null,'
     '"usage":{"steps":1,"input_tokens":2,"output_tokens":3}}'
@@ -101,6 +116,50 @@ def test_invalid_reply_cannot_pass(folder: Path, run: str) -> None:
     adapter.clean_up()
 
 
+@pytest.mark.parametrize(
+    ("run", "says"),
+    [
+        ("exit 42", "The harness process ended with status 42."),
+        (f"echo '{MESSAGE}'; echo invalid", "Invalid harness event on line 2."),
+    ],
+)
+def test_a_failure_says_where_to_look(folder: Path, run: str, says: str) -> None:
+    adapter = script(folder, run)()
+    adapter.prepare(spec(), folder, folder)
+    list(adapter.run_session("question"))
+    assert adapter.report().ending == Failed("harness", "the harness process", says)
+    adapter.clean_up()
+
+
+@pytest.mark.parametrize(
+    ("fault", "where"), [("harness", "the harness process"), ("provider", "a model call")]
+)
+def test_a_reported_failure_names_its_place(
+    folder: Path, fault: Literal["harness", "provider"], where: str
+) -> None:
+    result = {**json.loads(RESULT), "ending": fault, "message": "It is not there."}
+    adapter = script(folder, f"echo '{json.dumps(result)}'")()
+    adapter.prepare(spec(), folder, folder)
+    assert list(adapter.run_session("question")) == []
+    assert adapter.report().ending == Failed(fault, where, "It is not there.")
+    adapter.clean_up()
+
+
+def test_passes_on_the_egress_proxy_and_no_other_setting(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://egress-proxy:3128")
+    monkeypatch.setenv("no_proxy", "gateway")
+    monkeypatch.setenv("SOME_SECRET", "unseen")
+    seen = MESSAGE.replace("started", "'$HTTPS_PROXY' '$no_proxy' '$SOME_SECRET'")
+    adapter = script(folder, f"echo '{seen}'; echo '{RESULT}'")()
+    adapter.prepare(spec(), folder, folder)
+    [event] = adapter.run_session("question")
+    assert isinstance(event, MessageEvent)
+    assert event.text == "http://egress-proxy:3128 gateway "
+    adapter.clean_up()
+
+
 @pytest.mark.parametrize("limit", ["steps", "tokens"])
 def test_budget_ending(folder: Path, limit: str) -> None:
     adapter = script(folder, f"echo '{RESULT.replace('finished', limit)}'")()
@@ -113,11 +172,7 @@ def test_budget_ending(folder: Path, limit: str) -> None:
 
 
 def test_cancel_during_stream(folder: Path) -> None:
-    event = (
-        '{"type":"message","sender":"assistant","text":"started",'
-        '"time":"2026-01-01T00:00:00Z","reasoning":null}'
-    )
-    adapter = script(folder, f"echo '{event}'; sleep 30")()
+    adapter = script(folder, f"echo '{MESSAGE}'; sleep 30")()
     adapter.prepare(spec(), folder, folder)
     stream = adapter.run_session("question")
     assert next(stream).type == "message"

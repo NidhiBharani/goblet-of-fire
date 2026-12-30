@@ -85,7 +85,6 @@ function observed(draft: TaskDraft) {
 
 type VersionAddress = { projectId: string; versionId: string };
 const include = {
-  agent: true,
   taskSet: { select: { name: true } },
   versions: { include: { state: true }, orderBy: { number: 'desc' } },
 } satisfies Prisma.TaskInclude;
@@ -124,7 +123,6 @@ function summary(
     ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
     name: t.name,
-    agent: t.agent,
     tags: t,
     reviewMode: t.reviewMode,
     review: versionLabel(v?.source ?? '', t.reviewMode, v?.state),
@@ -237,15 +235,15 @@ export class TasksController {
       })) ?? missing()
     );
   }
+  private async members(projectId: string, id: string) {
+    if (!isId(id)) missing();
+    const set = await this.db.taskSetVersion.findFirst({ where: { id, set: { projectId } } });
+    return set?.taskVersionIds ?? missing();
+  }
   @Get('task-versions')
   @Needs('task.view', projectInAddress)
   async all(@Param('projectId') projectId: string, @Query('taskSetVersionId') set?: string) {
-    const ids = set
-      ? ((isId(set)
-          ? (await this.db.taskSetVersion.findFirst({ where: { id: set, set: { projectId } } }))
-              ?.taskVersionIds
-          : undefined) ?? missing())
-      : undefined;
+    const ids = set ? await this.members(projectId, set) : undefined;
     const versions = await readTaskVersions(this.db, {
       task: ids ? { projectId } : availableTask(projectId),
       ...(ids ? { id: { in: ids } } : {}),
@@ -266,12 +264,7 @@ export class TasksController {
       ? ((await this.db.taskSet.findUnique({ where: { id: taskSetId, projectId } }))?.taskIds ??
         missing())
       : undefined;
-    const ids = set
-      ? ((isId(set)
-          ? (await this.db.taskSetVersion.findFirst({ where: { id: set, set: { projectId } } }))
-              ?.taskVersionIds
-          : undefined) ?? missing())
-      : undefined;
+    const ids = set ? await this.members(projectId, set) : undefined;
     const tasks = await this.db.task.findMany({
       where: {
         projectId,

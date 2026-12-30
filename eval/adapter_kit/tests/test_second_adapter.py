@@ -111,8 +111,10 @@ def run_kit(name: str) -> tuple[int, str]:
             kit.communicate()
 
 
-def images_of(repository: str) -> list[str]:
-    listed = docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}", repository)
+def images_of(name: str) -> list[str]:
+    """The image of every release, each named after this one."""
+    named = ["--filter", f"reference={name}-*"]
+    listed = docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}", *named)
     return listed.stdout.split()
 
 

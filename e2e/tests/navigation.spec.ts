@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
+import { withId } from '../answers.js';
+import { createProject } from '../project-setup.js';
 
 test('the sidebar offers each role its screens', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' });
@@ -46,34 +49,24 @@ test('a project switch leaves detail behind and keeps the project across Setup',
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   const name = 'Navigation project';
-  const created = await page.request.post('/api/projects', { data: { name } });
-  expect(created.ok()).toBe(true);
-  const project: unknown = await created.json();
-  if (
-    !project ||
-    typeof project !== 'object' ||
-    !('id' in project) ||
-    typeof project.id !== 'string'
-  )
-    throw new Error('Missing project id');
-  const path = '/projects/' + project.id;
+  const path = await createProject(page, name);
   try {
     await page.reload();
     await nav.getByRole('link', { name: 'Model Configs' }).click();
-    await page.getByRole('link', { name: 'House model' }).click();
+    await page.getByRole('link', { name: 'House model', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'House model' })).toBeVisible();
     const picker = page.getByRole('combobox', { name: 'Project', exact: true });
     await picker.selectOption({ label: name });
     await expect(page).toHaveURL(path + '/model-configs');
     await expect(page.getByRole('heading', { name: 'No model configs yet' })).toBeVisible();
     await nav.getByRole('link', { name: 'Setup' }).click();
-    await expect(picker).toHaveValue(project.id);
+    await expect(picker).toHaveValue(path.slice('/projects/'.length));
     await expect(nav.getByRole('link', { name: 'Task Sets' })).toHaveAttribute(
       'href',
       path + '/tasks',
     );
     await picker.selectOption({ label: 'Sample project' });
-    await expect(page.getByRole('link', { name: 'House model' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'House model', exact: true })).toBeVisible();
   } finally {
     expect((await page.request.post('/api' + path + '/archive')).ok()).toBe(true);
   }
@@ -166,7 +159,7 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await page.getByRole('button', { name: /^Model / }).click();
   const model = main
     .getByRole('row')
-    .filter({ hasText: 'House model' })
+    .filter({ has: page.getByRole('link', { name: 'House model', exact: true }) })
     .filter({ hasText: 'Model config, version 1' })
     .first();
   await model.getByText('First version').click();
@@ -196,16 +189,7 @@ test('first use offers a next step and any installed demo after a dashboard retr
 }) => {
   await signIn(page, 'admin');
   await page.getByRole('navigation', { name: 'Main' }).waitFor();
-  const created = await page.request.post('/api/projects', { data: { name: 'Dashboard project' } });
-  const project: unknown = await created.json();
-  if (
-    !project ||
-    typeof project !== 'object' ||
-    !('id' in project) ||
-    typeof project.id !== 'string'
-  )
-    throw new Error('Missing project');
-  const root = '/projects/' + project.id;
+  const root = await createProject(page, 'Dashboard project');
   try {
     await page.route(
       '**/api' + root + '/dashboard?*',
@@ -217,11 +201,10 @@ test('first use offers a next step and any installed demo after a dashboard retr
     );
     const list = page.waitForResponse('**/api/projects?archived=false');
     await page.goto(root + '/dashboard');
-    const projects: unknown = await (await list).json();
-    if (!Array.isArray(projects)) throw new Error('Missing project list');
-    const demo: unknown = projects.find(
-      (p: unknown) => p && typeof p === 'object' && 'demo' in p && p.demo === true,
-    );
+    const projects = z
+      .array(withId.extend({ demo: z.boolean().optional() }))
+      .parse(await (await list).json());
+    const demo = projects.find((project) => project.demo);
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByText('No budget set')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Plan an experiment' })).toBeVisible();
@@ -229,8 +212,6 @@ test('first use offers a next step and any installed demo after a dashboard retr
     if (!demo) {
       await expect(link).toHaveCount(0);
     } else {
-      if (typeof demo !== 'object' || !('id' in demo) || typeof demo.id !== 'string')
-        throw new Error('Missing demo id');
       await expect(link).toHaveAttribute('href', '/projects/' + demo.id + '/experiments');
       await link.click();
       await expect(page.getByRole('row').filter({ hasText: /canned model/i })).toContainText(
@@ -311,13 +292,11 @@ test('a phone keeps the open tab, the account and what a failed read is about in
 
   await page.route('**/api/session', async (route) => {
     const response = await route.fetch();
-    const session: unknown = await response.json();
-    if (session && typeof session === 'object' && 'projects' in session) {
-      const { projects } = session;
-      if (Array.isArray(projects))
-        for (const project of projects)
-          Object.assign(project, { name: 'Customer support quality and refunds, Northern region' });
-    }
+    const session = z
+      .looseObject({ projects: z.array(z.looseObject({})) })
+      .parse(await response.json());
+    for (const project of session.projects)
+      project['name'] = 'Customer support quality and refunds, Northern region';
     await route.fulfill({ response, json: session });
   });
   const experiment = '/experiments/00000000-0000-4000-8000-000000000000';

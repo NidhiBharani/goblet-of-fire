@@ -1,36 +1,31 @@
-import type { INestApplication } from '@nestjs/common';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   adminEmail,
   hoursLater,
   newPassword,
-  Platform,
-  usePasswordLink,
   Visitor,
   type Answer,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 
-const password = newPassword();
 const minutes = (count: number) => count / 60;
-let platform: Platform;
-let app: INestApplication;
-let origin: string;
+let api: StartedApi;
+let password: string;
 
 beforeEach(async () => {
-  platform = await Platform.start();
-  ({ app, origin } = await platform.startApi());
-  await usePasswordLink(new Visitor(origin), await platform.setUp(), password);
+  api = await startApi();
+  password = api.adminPassword;
 });
 
 afterEach(async () => {
   vi.useRealTimers();
-  await app.close();
-  await platform.stop();
+  await api.stop();
 });
 
 /** A visitor from an address of their own. */
 function from(lastPart: number): Visitor {
-  return new Visitor(origin, `192.0.2.${String(lastPart)}`);
+  return new Visitor(api.origin, `192.0.2.${String(lastPart)}`);
 }
 
 async function wrongTries(count: number, email: string, visitor: (n: number) => Visitor) {
@@ -99,7 +94,7 @@ test('signing in clears the count of the account', async () => {
 });
 
 test('the tries per account, the tries per address and the pause are settings', async () => {
-  const strict = await platform.startApi({
+  const strict = await api.platform.startApi({
     env: {
       SIGN_IN_TRIES_PER_ACCOUNT: '2',
       SIGN_IN_TRIES_PER_ADDRESS: '3',

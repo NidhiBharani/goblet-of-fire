@@ -80,7 +80,7 @@ const rates = computed(() => {
     <div class="columns even parts">
       <div class="stack">
         <h2>Config changes</h2>
-        <ChangeList v-if="pair.differences.length" :changes="pair.differences" :project-id />
+        <ChangeList v-if="pair.differences.length" :changes="pair.differences" />
         <p v-else class="muted">No changes</p>
       </div>
       <div class="stack">

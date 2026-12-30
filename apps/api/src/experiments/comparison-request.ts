@@ -1,23 +1,15 @@
 import { effectiveResult, resultFields } from '../trials/effective-result.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
-import type { ScoreVersion } from '../generated/prisma/client.js';
-import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
-import { ExperimentState, type Prisma } from '../generated/prisma/client.js';
+import type { ComparedTrial, ComparisonRequest } from '@goblet/contracts';
+import type { ExperimentState, Prisma, ScoreVersion } from '../generated/prisma/client.js';
 import { planSchema, plannedPairs } from './plan.js';
 import { attemptFigures } from './spend.js';
-import { agentGroup, taskGroups } from './task-groups.js';
+import { taskGroups } from './task-groups.js';
 import type { ExploratoryPair } from './results.schema.js';
 
-const cancelled = (state: string) => state === 'cancelled';
-
 /** Only these experiments have finished with their trials, including cancellation (#33). */
-export const endedStates: ExperimentState[] = Object.values(ExperimentState).filter(
-  (state) => state === 'completed' || cancelled(state),
-);
-
-/** So many attempts have their traces in memory at once. */
-const BATCH = 200;
+export const endedStates: ExperimentState[] = ['completed', 'cancelled'];
 
 /**
  * What the grading service has to know to compare the configs of an experiment: its locked plan and
@@ -72,16 +64,9 @@ export async function readComparisonRequest(
   return {
     baseline: baselineId,
     exploratory: pair !== undefined,
-    comparisons: comparisons.map(({ referenceId, configVersionId, verdictAgentIds = [] }) => ({
+    comparisons: comparisons.map(({ referenceId, configVersionId }) => ({
       reference: referenceId,
       config: configVersionId,
-      planned_groups: verdictAgentIds
-        .filter((id) =>
-          tasks.some((t) =>
-            groupFor(t.taskVersionId).some((g) => g.grouping === 'agent' && g.group === id),
-          ),
-        )
-        .map(agentGroup),
     })),
     tasks: tasks.map(({ taskVersionId, main }) => ({
       task: taskVersionId,
@@ -99,7 +84,7 @@ export async function readComparisonRequest(
       analysis.minimumDifference === null ? null : analysis.minimumDifference / 100,
     maximum_unscored: analysis.maximumUnscored / 100,
     shared_memory: shared.map(({ id }) => id),
-    cancelled: cancelled(state),
+    cancelled: state === 'cancelled',
     seed,
   };
 }
@@ -155,7 +140,7 @@ export async function readTrials(
 
   const byConfigAndTask = new Map<string, ComparedTrial[]>();
   for (const trial of trials) {
-    if (cancelled(trial.state)) continue;
+    if (trial.state === 'cancelled') continue;
     const last = lastOf.get(trial.id);
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
     // Use the original execution even if a later diagnosis changes the score.
@@ -232,29 +217,15 @@ async function readModelTime(
   );
 }
 
-/** How long the tools of each attempt took. Where the harness does not say, it is by their events. */
+/** How long the tools of each attempt took. */
 async function readToolTime(
   database: Prisma.TransactionClient,
   attemptIds: string[],
 ): Promise<Map<string, number>> {
-  const total = new Map<string, number>();
-  for (let from = 0; from < attemptIds.length; from += BATCH) {
-    const stored = await database.traceEvent.findMany({
-      where: { attemptId: { in: attemptIds.slice(from, from + BATCH) } },
-      orderBy: { position: 'asc' },
-    });
-    const calledAt = new Map<string, number>();
-    for (const { attemptId, event: json } of stored) {
-      const event = parseTraceEvent(json);
-      if (event.type === 'tool_call') {
-        calledAt.set(`${attemptId} ${event.call_id}`, Date.parse(event.time));
-      }
-      if (event.type !== 'tool_result') continue;
-      const endedAt = Date.parse(event.time);
-      const started = calledAt.get(`${attemptId} ${event.call_id}`) ?? endedAt;
-      const took = event.duration_ms ?? Math.max(endedAt - started, 0);
-      total.set(attemptId, (total.get(attemptId) ?? 0) + took);
-    }
-  }
-  return total;
+  const sums = await database.traceEvent.groupBy({
+    by: ['attemptId'],
+    where: { attemptId: { in: attemptIds }, toolMs: { not: null } },
+    _sum: { toolMs: true },
+  });
+  return new Map(sums.map(({ attemptId, _sum }) => [attemptId, _sum.toolMs ?? 0]));
 }

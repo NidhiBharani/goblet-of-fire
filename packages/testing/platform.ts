@@ -16,20 +16,61 @@ function stateFile(scope: string) {
   );
 }
 const secret = () => randomBytes(16).toString('hex');
-function create(): State {
+
+/** What every platform started for tests has, whatever starts it. No test calls a real model. */
+export const testEnvironment = {
+  // A developer's own .env must not change what is tested.
+  COMPOSE_DISABLE_ENV_FILE: '1',
+  ADMIN_EMAIL: 'mara@shop.example',
+  PUBLIC_URL: 'http://localhost:8080',
+  // Docker picks the ports, so platforms on one machine never meet.
+  WEB_PORT: '0',
+  INBOX_PORT: '0',
+  TEST_TASKS: '1',
+  CANNED_MODEL: '1',
+  OPENAI_API_KEY: '',
+  ALLOW_LIVE_MODEL_CALLS: '0',
+  PROXY_LINK_KEY: '',
+  PROXY_LINK_URL: '',
+};
+
+/**
+ * Where the stand-in sites of one test run are: 16 addresses in 198.18.0.0/15, which is kept for
+ * tests and is no part of the internet. Runs on one machine need networks that do not overlap. The
+ * last 256 are for addresses with nothing at them.
+ */
+export function pickStandInNetwork(): string {
   const offset = randomInt(2 ** 13 - 16) * 16;
+  return `198.${String(18 + (offset >> 16))}.${String((offset >> 8) & 255)}.${String(offset & 255)}/28`;
+}
+
+/** SQL for the ids that may have a gateway token or an egress rule: every attempt and every chat. */
+export const chatAndAttemptIds = 'SELECT "id" FROM "Attempt" UNION ALL SELECT "id" FROM "Chat"';
+
+const FIND_TOKENS_AND_RULES = `
+  const { GATEWAY_CONTROL_URL, EGRESS_CONTROL_URL } = process.env;
+  for (const id of process.argv.slice(1)) {
+    const token = await fetch(GATEWAY_CONTROL_URL + '/attempts/' + id);
+    if (token.status !== 404) console.log('token of ' + id);
+    const rule = await fetch(EGRESS_CONTROL_URL + '/rules/' + id + '/requests');
+    if (rule.status !== 404) console.log('rule of ' + id);
+  }`;
+
+/**
+ * The Docker Compose arguments that print each of these ids the model gateway or the egress proxy
+ * still knows. Only the orchestrator reaches both, so it runs there.
+ */
+export function tokenAndRuleProbe(ids: string[]): string[] {
+  const node = ['node', '--input-type=module', '--eval', FIND_TOKENS_AND_RULES, '--', ...ids];
+  return ['exec', '-T', 'orchestrator', ...node];
+}
+
+function create(): State {
   return {
     project: 'gof-suite-' + randomBytes(8).toString('hex'),
     database: secret(),
     accounts: secret(),
-    subnet:
-      '198.' +
-      String(18 + (offset >> 16)) +
-      '.' +
-      String((offset >> 8) & 255) +
-      '.' +
-      String(offset & 255) +
-      '/28',
+    subnet: pickStandInNetwork(),
     hashes: {},
   };
 }
@@ -146,23 +187,14 @@ export function reusablePlatform(
   const state = existsSync(path) ? read(path) : create();
   const env = {
     ...settings,
+    ...testEnvironment,
+    TEST_TASKS: settings['TEST_TASKS'] ?? testEnvironment.TEST_TASKS,
     COMPOSE_PROJECT_NAME: state.project,
     IMAGE_TAG: state.project,
-    COMPOSE_DISABLE_ENV_FILE: '1',
     COMPOSE_FILE: 'compose.yaml:apps/api/test/compose.yaml',
-    ADMIN_EMAIL: 'mara@shop.example',
-    PUBLIC_URL: 'http://localhost:8080',
     POSTGRES_PASSWORD: state.database,
     STAND_IN_NETWORK: state.subnet,
     TEST_ACCOUNTS_PASSWORD: state.accounts,
-    WEB_PORT: '0',
-    INBOX_PORT: '0',
-    TEST_TASKS: settings['TEST_TASKS'] ?? '1',
-    CANNED_MODEL: '1',
-    OPENAI_API_KEY: '',
-    ALLOW_LIVE_MODEL_CALLS: '0',
-    PROXY_LINK_KEY: '',
-    PROXY_LINK_URL: '',
   };
   function docker(...args: string[]) {
     return execFileSync('docker', args, {
@@ -198,6 +230,18 @@ export function reusablePlatform(
     const networks = docker('network', 'ls', ...filter)
       .split('\n')
       .filter(Boolean);
+    // An interrupted trial leaves the gateway in its network, which cannot be removed until it has left.
+    for (const network of networks) {
+      const members = docker(
+        'network',
+        'inspect',
+        '-f',
+        '{{range .Containers}}{{.Name}} {{end}}',
+        network,
+      );
+      for (const name of members.split(' ').filter(Boolean))
+        docker('network', 'disconnect', '--force', network, name);
+    }
     if (networks.length) docker('network', 'rm', ...networks);
   }
   if (action === 'down') {

@@ -5,8 +5,9 @@ repeated trials say more about a task and are never further tasks (ADR-0005).
 """
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 from math import sqrt
 from statistics import NormalDist, fmean
 from typing import Literal, NamedTuple
@@ -28,7 +29,6 @@ from contracts import (
     FailedTrials,
     FlipsIfMissingFailed,
     GroupFigures,
-    GroupNotPlanned,
     GroupOutcome,
     GroupPassRate,
     GroupVariation,
@@ -38,6 +38,7 @@ from contracts import (
     MainTasksResult,
     MissingFigure,
     MissingPassRate,
+    NotPlanned,
     OtherTasksResult,
     PassRateInterval,
     PlannedComparison,
@@ -61,6 +62,7 @@ from grading.permutation import MOST_TASKS_FOR_EVERY_ARRANGEMENT, RANDOM_ARRANGE
 
 RESAMPLES = 10_000
 
+# With fewer main tasks there is no verdict (docs/prd/rules.md, Verdict method, step 9).
 FEWEST_MAIN_TASKS = 10
 
 type Verdict = Literal["better", "worse", "inconclusive", "same"]
@@ -70,7 +72,7 @@ type StoppingRule = (
     | TooManyUnscored
     | FlipsIfMissingFailed
     | ExperimentCancelled
-    | GroupNotPlanned
+    | NotPlanned
     | SharedMemory
 )
 
@@ -121,12 +123,10 @@ class _Task:
 
 @dataclass(frozen=True)
 class _Comparison:
-    """One config on the tasks that one set of figures is about: all of them, or one group."""
+    """One config against its reference on every task."""
 
     reference: str
     config: str
-    group: TaskGroup | None
-    planned: bool
     tasks: list[_Task]
 
     @property
@@ -173,7 +173,7 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
         method=ComparisonMethod(
             test="paired_permutation",
             correction="holm",
-            comparisons=sum(comparison.planned for comparison in _all_comparisons(request)),
+            comparisons=0 if request.exploratory else len(request.comparisons),
             resamples=RESAMPLES,
             seed=request.seed,
         ),
@@ -183,7 +183,7 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
 def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
     """The verdicts and what they rest on, without the figures beside them, which take far longer
     to work out and never change a verdict."""
-    comparisons = _all_comparisons(request)
+    comparisons = [_comparison(request, planned) for planned in request.comparisons]
     as_scored = _read(comparisons, request)
     missing = [count for comparison in comparisons for count in comparison.counts if count.missing]
     # One config's missing trials can move the correction of every comparison.
@@ -201,44 +201,52 @@ def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
         if not stopped_by and if_failed.verdict != reading.verdict:
             stopped_by = _flip(reading.verdict, if_failed.verdict, _score_missing(missing))
         verdict = "no_verdict" if stopped_by or reading.verdict is None else reading.verdict
-        others = [task for task in reading.differences if not task.main]
-        other_tasks = _other_tasks(others) if others else None
-        if comparison.group:
-            # A comparison comes before its groups.
-            outcomes[-1].groups.append(
-                GroupOutcome(
-                    grouping=comparison.group.grouping,
-                    group=comparison.group.group,
-                    verdict=verdict,
-                    stopped_by=stopped_by,
-                    main_tasks=reading.main_tasks,
-                    other_tasks=other_tasks,
-                )
+        outcomes.append(
+            ComparisonOutcome(
+                reference=comparison.reference,
+                config=comparison.config,
+                verdict=verdict,
+                stopped_by=stopped_by,
+                main_tasks=reading.main_tasks,
+                other_tasks=_other_tasks(reading.differences),
+                # Changes that are equal on paper can differ in their last digits.
+                tasks=sorted(reading.differences, key=lambda task: round(task.difference, 9)),
+                left_out=[
+                    TaskLeftOut(
+                        task=task.task,
+                        main=task.main,
+                        baseline=_scored(task.baseline),
+                        config=_scored(task.config),
+                    )
+                    for task in comparison.tasks
+                    if not task.is_compared
+                ],
+                groups=_group_outcomes(comparison, request),
             )
-        else:
-            outcomes.append(
-                ComparisonOutcome(
-                    reference=comparison.reference,
-                    config=comparison.config,
-                    verdict=verdict,
-                    stopped_by=stopped_by,
-                    main_tasks=reading.main_tasks,
-                    other_tasks=other_tasks,
-                    # Changes that are equal on paper can differ in their last digits.
-                    tasks=sorted(reading.differences, key=lambda task: round(task.difference, 9)),
-                    left_out=[
-                        TaskLeftOut(
-                            task=task.task,
-                            main=task.main,
-                            baseline=_scored(task.baseline),
-                            config=_scored(task.config),
-                        )
-                        for task in comparison.tasks
-                        if not task.is_compared
-                    ],
-                    groups=[],
-                )
+        )
+    return outcomes
+
+
+def _group_outcomes(comparison: _Comparison, request: ComparisonRequest) -> list[GroupOutcome]:
+    """The comparison on each group of its tasks. No correction counts a group, so it has figures at
+    the level asked for and no verdict."""
+    outcomes: list[GroupOutcome] = []
+    for group in _groups(request):
+        differences = [
+            _difference(counted)
+            for counted, task in zip(comparison.tasks, request.tasks, strict=True)
+            if group in task.groups and counted.is_compared
+        ]
+        main = [task for task in differences if task.main]
+        _, main_tasks = _main_tasks(main, _p_value(main, request.seed), None, request)
+        outcomes.append(
+            GroupOutcome(
+                grouping=group.grouping,
+                group=group.group,
+                main_tasks=main_tasks,
+                other_tasks=_other_tasks(differences),
             )
+        )
     return outcomes
 
 
@@ -250,43 +258,21 @@ def _groups(request: ComparisonRequest) -> list[TaskGroup]:
     return groups
 
 
-def _all_comparisons(request: ComparisonRequest) -> list[_Comparison]:
-    return [
-        comparison
-        for planned in request.comparisons
-        for comparison in _comparisons(request, planned)
-    ]
-
-
-def _comparisons(request: ComparisonRequest, planned: PlannedComparison) -> list[_Comparison]:
-    """The config on all the tasks, then on each group of them."""
+def _comparison(request: ComparisonRequest, planned: PlannedComparison) -> _Comparison:
     reference = planned.reference or request.baseline
 
     def count(task: ComparedTask, config: str) -> _Count:
         trials = task.baseline if config == request.baseline else _trials(task, config)
         return _count(trials, request)
 
-    tasks = [
-        _Task(task.task, task.main, count(task, reference), count(task, planned.config))
-        for task in request.tasks
-    ]
-    return [
-        _Comparison(reference, planned.config, None, planned=not request.exploratory, tasks=tasks),
-        *(
-            _Comparison(
-                reference,
-                planned.config,
-                group,
-                planned=group in planned.planned_groups,
-                tasks=[
-                    counted
-                    for counted, task in zip(tasks, request.tasks, strict=True)
-                    if group in task.groups
-                ],
-            )
-            for group in _groups(request)
-        ),
-    ]
+    return _Comparison(
+        reference,
+        planned.config,
+        [
+            _Task(task.task, task.main, count(task, reference), count(task, planned.config))
+            for task in request.tasks
+        ],
+    )
 
 
 def _trials(task: ComparedTask, config: str) -> list[ComparedTrial]:
@@ -379,23 +365,38 @@ def _own_figures(
     sides: Sequence[Sequence[ComparedTrial]], chosen: Sequence[bool], request: ComparisonRequest
 ) -> _OwnFigures:
     """One config's figures over the chosen tasks, from its trials on every task."""
-    missing = {"not_scored"}
-    if request.awaiting_diagnosis == "leave_out":
-        missing.add("awaiting_diagnosis")
     tasks = [
         (task.main, trials)
         for task, trials, is_chosen in zip(request.tasks, sides, chosen, strict=True)
         if is_chosen
     ]
-    scored = [[trial for trial in trials if trial.result not in missing] for _, trials in tasks]
     return _OwnFigures(
         pass_rate=_mean_pass_rate([trials for _, trials in tasks], request),
         main_pass_rate=_mean_pass_rate([trials for main, trials in tasks if main], request),
         other_pass_rate=_mean_pass_rate([trials for main, trials in tasks if not main], request),
-        figures=secondary_figures.work_out(
-            scored, request.level, RESAMPLES, _random(request.seed).for_figures
-        ),
+        figures=_figures([trials for _, trials in tasks], request),
     )
+
+
+type _Draws = Callable[[tuple[int, ...]], Iterable[NDArray[np.int64]]]
+
+
+def _draws(seed: int) -> _Draws:
+    """The resamples of the secondary figures. Only the number of trials of each task counts."""
+    return lambda sizes: secondary_figures.draw(sizes, RESAMPLES, _random(seed).for_figures)
+
+
+def _figures(
+    tasks: Sequence[Sequence[ComparedTrial]],
+    request: ComparisonRequest | RunFiguresRequest,
+    draws: _Draws | None = None,
+) -> SecondaryFigures:
+    """What the trials that count on these tasks cost and took."""
+    missing = {"not_scored"}
+    if request.awaiting_diagnosis == "leave_out":
+        missing.add("awaiting_diagnosis")
+    scored = [[trial for trial in trials if trial.result not in missing] for trials in tasks]
+    return secondary_figures.work_out(scored, request.level, draws or _draws(request.seed))
 
 
 def _change(
@@ -477,12 +478,11 @@ def _read(comparisons: Sequence[_Comparison], request: ComparisonRequest) -> lis
     ]
     main = [[task for task in tasks if task.main] for tasks in differences]
     p_values = [_p_value(tasks, request.seed) for tasks in main]
-    planned = [index for index, comparison in enumerate(comparisons) if comparison.planned]
-    corrected = _holm([p_values[index] for index in planned], request.level)
-    steps = dict(zip(planned, corrected, strict=True))
+    # A comparison that was not planned has no step in the correction.
+    steps = [None] * len(main) if request.exploratory else _holm(p_values, request.level)
     return [
-        _Reading(tasks, *_main_tasks(main[index], p_values[index], steps.get(index), request))
-        for index, tasks in enumerate(differences)
+        _Reading(tasks, *_main_tasks(main_tasks, p_value, step, request))
+        for tasks, main_tasks, p_value, step in zip(differences, main, p_values, steps, strict=True)
     ]
 
 
@@ -536,10 +536,9 @@ def _stopping_rules(
                     + _score_missing(counts),
                 )
             )
-    if not comparison.planned:
-        what = "a verdict for this group" if comparison.group else "this comparison"
-        fix = f"Plan {what} in a new experiment, before it runs."
-        rules.append(GroupNotPlanned(rule="not_planned", fix=fix))
+    if request.exploratory:
+        fix = "Plan this comparison in a new experiment, before it runs."
+        rules.append(NotPlanned(rule="not_planned", fix=fix))
     return rules
 
 
@@ -635,7 +634,10 @@ def _verdict(
     return "inconclusive"
 
 
-def _other_tasks(tasks: Sequence[TaskDifference]) -> OtherTasksResult:
+def _other_tasks(differences: Sequence[TaskDifference]) -> OtherTasksResult | None:
+    tasks = [task for task in differences if not task.main]
+    if not tasks:
+        return None
     return OtherTasksResult(
         tasks=len(tasks),
         baseline_pass_rate=fmean(task.baseline.pass_rate for task in tasks),
@@ -741,26 +743,21 @@ def _reliability(clean_tasks: list[bool], level: float) -> RunReliability | None
 
 
 def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
-    missing = {"not_scored"}
-    if request.awaiting_diagnosis == "leave_out":
-        missing.add("awaiting_diagnosis")
+    # Tasks with as many trials have the same resamples, as each starts from the same seed.
+    @cache
+    def draws(sizes: tuple[int, ...]) -> list[NDArray[np.int64]]:
+        return list(_draws(request.seed)(sizes))
 
-    def measures(name: str, tasks: list[RunTask]) -> RunMeasures:
-        scored = [[t for t in task.trials if t.result not in missing] for task in tasks]
+    def measures(name: str, tasks: list[RunTask], draws: _Draws | None = None) -> RunMeasures:
+        trials = [task.trials for task in tasks]
         return RunMeasures(
             id=name,
-            pass_rate=_mean_pass_rate([t.trials for t in tasks], request),
-            figures=secondary_figures.work_out(
-                scored, request.level, RESAMPLES, _random(request.seed).for_figures
-            ),
+            pass_rate=_mean_pass_rate(trials, request),
+            figures=_figures(trials, request, draws),
         )
 
-    agents: dict[str, list[RunTask]] = {}
-    for task in request.tasks:
-        agents.setdefault(task.agent, []).append(task)
     return RunFiguresResult(
         reliability=_reliability(request.clean_tasks, request.level),
         overall=measures("overall", request.tasks),
-        by_agent=[measures(agent, tasks) for agent, tasks in agents.items()],
-        by_task=[measures(t.task, [t]) for t in request.tasks],
+        by_task=[measures(t.task, [t], draws) for t in request.tasks] if request.by_task else [],
     )

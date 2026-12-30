@@ -1,52 +1,25 @@
 import { chooseMatrix } from '../choose-matrix.js';
-import { text, named } from '../response-fields.js';
+import { answer, named, withId } from '../answers.js';
+import { assignJudge } from '../project-setup.js';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
-async function assignJudge(page: Page) {
-  const models: unknown = await (await page.request.get('/api/judges')).json();
-  if (!Array.isArray(models)) throw new Error('Expected models');
-  const model: unknown = models.find((j: { name: string }) => j.name === 'mistral-5-nano');
-  if (
-    !model ||
-    typeof model !== 'object' ||
-    !('modelEntryId' in model) ||
-    typeof model.modelEntryId !== 'string'
-  )
-    throw new Error('Missing test judge');
-  expect(
-    (
-      await page.request.put('/api/model-assignments/judge', {
-        data: { modelEntryId: model.modelEntryId, reason: 'Calibrate the canned judge' },
-      })
-    ).ok(),
-  ).toBe(true);
-  return { modelEntryId: model.modelEntryId };
-}
+import { createDraft } from '../experiment-screen.js';
+const judgeEntries = z.array(z.looseObject({ name: z.string() }));
 
 // Labels are final. A focused run can supply the same marks over HTTP.
 async function eligibleJudge(page: Page) {
-  const model = await assignJudge(page);
-  const path = '/api/judges/' + model.modelEntryId;
-  const eligible = async () => {
-    const result: unknown = await (await page.request.get(path)).json();
-    return (
-      !!result && typeof result === 'object' && 'eligible' in result && result.eligible === true
-    );
-  };
+  const modelEntryId = await assignJudge(page);
+  const path = '/api/judges/' + modelEntryId;
+  const eligible = async () =>
+    (await answer(await page.request.get(path), z.object({ eligible: z.boolean() }))).eligible;
   if (!(await eligible())) {
-    const replies: unknown = await (await page.request.get('/api/calibration-replies')).json();
-    if (!Array.isArray(replies)) throw Error('Missing replies');
-    for (const value of replies) {
-      const row: unknown = value;
-      if (
-        !row ||
-        typeof row !== 'object' ||
-        !('number' in row) ||
-        typeof row.number !== 'number' ||
-        !('labels' in row)
-      )
-        throw Error('Missing calibration reply');
+    const replies = await answer(
+      await page.request.get('/api/calibration-replies'),
+      z.array(z.object({ number: z.number(), labels: z.unknown() })),
+    );
+    for (const row of replies) {
       if (row.labels) continue;
       const data = Array.from({ length: 5 }, (_, i) => ({
         id: String(i + 1),
@@ -61,16 +34,17 @@ async function eligibleJudge(page: Page) {
         ).ok(),
       ).toBe(true);
     }
-    const session: unknown = await (await page.request.get('/api/session')).json();
-    if (!session || typeof session !== 'object' || !('projects' in session))
-      throw Error('Missing projects');
-    const projectId = text(named(session.projects, 'Sample project'), 'id');
+    const { projects } = await answer(
+      await page.request.get('/api/session'),
+      z.object({ projects: z.array(withId.extend({ name: z.string() })) }),
+    );
+    const projectId = named(projects, 'Sample project').id;
     expect((await page.request.post(path + '/calibrations', { data: { projectId } })).ok()).toBe(
       true,
     );
     await expect.poll(eligible, { timeout: 120000 }).toBe(true);
   }
-  return model;
+  return modelEntryId;
 }
 test('An admin labels 30 replies and calibrates the canned judge', async ({ page }) => {
   test.setTimeout(300000);
@@ -126,13 +100,10 @@ test('Judge settings warn of model overlap and keep the pass mark', async ({ pag
   test.setTimeout(300000);
   await signIn(page, 'admin');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const field = (name: string) => page.getByLabel(name, { exact: true });
   const nav = page.getByRole('navigation', { name: 'Main' });
-  const model = await eligibleJudge(page);
+  const modelEntryId = await eligibleJudge(page);
   await nav.getByRole('link', { name: 'Experiments' }).click();
-  await button('New experiment').click();
-  await field('Name').fill('Judge overlap');
-  await button('Create draft').click();
+  await createDraft(page, 'Judge overlap');
   await chooseMatrix(page, ['Second model v1'], ['House harness v1']);
   await page.getByRole('navigation', { name: 'Experiment' }).getByText('Settings').click();
   // The name is on the setting's group as well as on its control.
@@ -147,7 +118,7 @@ test('Judge settings warn of model overlap and keep the pass mark', async ({ pag
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
   await page.reload();
   await expect(passMark).toHaveValue('85');
-  await expect(judge).toHaveValue(model.modelEntryId);
+  await expect(judge).toHaveValue(modelEntryId);
 });
 test('An admin tries a rubric, runs a scored trial and adds human marks', async ({ page }) => {
   test.setTimeout(300000);
@@ -236,12 +207,11 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await expect(page.getByText(/Gives 42 Weight 5/)).toBeVisible();
   await page.route('**/api/judges', async (route) => {
     const response = await route.fetch();
-    const entries: unknown = await response.json();
-    if (!Array.isArray(entries)) throw new Error('Expected judge list');
+    const entries = judgeEntries.parse(await response.json());
     await route.fulfill({
       response,
-      json: entries.map((entry: unknown) =>
-        entry && typeof entry === 'object' && 'name' in entry && entry.name === 'mistral-5-nano'
+      json: entries.map((entry) =>
+        entry.name === 'mistral-5-nano'
           ? { ...entry, eligible: false, realModel: 'changed-model' }
           : entry,
       ),

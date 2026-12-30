@@ -21,7 +21,7 @@ import CheckField from '../ui/CheckField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import { madeOfVersion } from '../ui/words';
-import { type Edit, channelName, deploymentTitles, selection } from './deployments';
+import { type Edit, channelName, deploymentTitles } from './deployments';
 
 const props = defineProps<{
   projectId: string;
@@ -53,13 +53,12 @@ const {
 );
 const name = ref('');
 const enabled = ref(false);
-const target =
-  edit.kind === 'Restore versions' ? edit.change.version : row ? selection(row)?.version : null;
+const target = edit.kind === 'Restore versions' ? edit.change.version : row;
 const pair = ref(
   target
     ? {
-        modelConfigVersionId: target.modelConfigVersionId ?? '',
-        harnessConfigVersionId: target.harnessConfigVersionId ?? '',
+        modelConfigVersionId: target.modelConfigVersionId,
+        harnessConfigVersionId: target.harnessConfigVersionId,
       }
     : preselected(route.query),
 );

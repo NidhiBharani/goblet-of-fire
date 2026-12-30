@@ -29,23 +29,9 @@
     }
   },
   "invalid": {
-    "no output": {
-      "remove": "output",
-      "fault": "output"
-    },
-    "does not say whether it failed": {
-      "remove": "failed",
-      "fault": "failed"
-    },
-    "failure sent as text": {
-      "change": {
-        "failed": "yes"
-      },
-      "fault": "failed"
-    },
-    "no tool": {
-      "remove": "tool",
-      "fault": "tool"
-    }
+    "no output": { "path": "/output", "remove": true, "fault": "output" },
+    "does not say whether it failed": { "path": "/failed", "remove": true, "fault": "failed" },
+    "failure sent as text": { "path": "/failed", "value": "yes", "fault": "failed" },
+    "no tool": { "path": "/tool", "remove": true, "fault": "tool" }
   }
 }

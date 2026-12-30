@@ -8,13 +8,13 @@ import { conversationProblem, snapshot } from '../chat/config.js';
 import { redact } from '../chat/chats.js';
 import { replayStop } from '../chat/deployments.js';
 import { Database } from '../database/database.js';
-import { Prisma, type Chat, type ChatReply } from '../generated/prisma/client.js';
+import type { Chat, ChatReply } from '../generated/prisma/client.js';
 import { harnessInput } from './harness-input.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { limitsUnder } from './attempt-limits.js';
 import { describeCall, inOrder, readEvent } from './attempt-trace.js';
-import { PlatformFault } from './internal-call.js';
 import { ModelGateway } from './model-gateway.js';
+import { safeReason } from './safe-reason.js';
 import { GATEWAY_ADDRESS, TrialContainers } from './trial-containers.js';
 
 type Config = z.infer<typeof snapshot>;
@@ -65,16 +65,7 @@ export class ChatWorker implements OnApplicationBootstrap {
       .finally(() => this.active.delete(chat.id));
   }
   private report(id: string, action: string, error: unknown) {
-    // Error messages and stacks can include request bodies and credentials.
-    const cause =
-      error instanceof Prisma.PrismaClientKnownRequestError && /^P[0-9]{4}$/.test(error.code)
-        ? error.code
-        : error instanceof PlatformFault
-          ? 'platform fault'
-          : error instanceof z.ZodError
-            ? 'invalid data'
-            : 'unexpected error';
-    this.logger.error(`Chat ${id} failed while ${action} (${cause}).`);
+    this.logger.error(`Chat ${id} failed while ${action} (${safeReason(error)}).`);
   }
   private pending(id: string) {
     return this.db.chatReply.findFirst({
@@ -131,17 +122,10 @@ export class ChatWorker implements OnApplicationBootstrap {
         const reply = await this.pending(id);
         if (!reply) throw new Error('Missing reply');
         // A replay is admitted once, for its first reply. Each later one is a new spend.
-        if (await exhausted(this.db, chat.projectId)) {
-          await this.db.chat.updateMany({
-            where: { id, state: 'replying' },
-            data: { state: 'ended', reason: budgetMessage },
-          });
-          break;
-        }
-        let reason = null;
+        let reason = (await exhausted(this.db, chat.projectId)) ? budgetMessage : null;
         if (replaying) {
           if (chat.deploymentId)
-            reason = await replayStop(this.db, chat.deploymentId, chat.configVersionId);
+            reason ??= await replayStop(this.db, chat.deploymentId, chat.configVersionId);
           reason ??= await conversationProblem(this.db, chat.projectId, config);
         }
         if (reason) {
@@ -192,7 +176,7 @@ export class ChatWorker implements OnApplicationBootstrap {
     await this.cleanup(id);
   }
   private async prepare(config: Config) {
-    const { profileVersionId, settings } = config;
+    const { settings } = config;
     const family = await this.db.modelEntryVersion.findUniqueOrThrow({
       where: { id: config.familyId },
     });
@@ -213,7 +197,7 @@ export class ChatWorker implements OnApplicationBootstrap {
       },
       step_budget: settings.stepBudget,
       token_budget: settings.tokenBudget,
-      ...(await harnessInput(this.db, settings, config.harnessSettings, profileVersionId)),
+      ...(await harnessInput(this.db, settings, config.harnessSettings)),
     };
   }
   private async reply(chat: Chat, config: Config, network: string, reply: ChatReply, skip: number) {
@@ -314,7 +298,7 @@ export class ChatWorker implements OnApplicationBootstrap {
         );
     const answer = output?.final_answer;
     const replyId = reply.id;
-    const purpose = chat.keyId ? 'api' : chat.deploymentId || chat.agentId ? 'chat' : 'playground';
+    const purpose = chat.keyId ? 'api' : chat.deploymentId ? 'chat' : 'playground';
     return this.db.$transaction(async (tx) => {
       // Serialize completion with End and key revocation. A late answer still has spend.
       const open = await tx.chat.updateMany({

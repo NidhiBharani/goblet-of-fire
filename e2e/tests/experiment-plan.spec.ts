@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { withRole } from '../project-setup.js';
 import { chooseMatrix, matrixChoices } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const region = (page: Page, name: string) => page.getByRole('region', { name });
@@ -13,9 +15,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(heading(page, 'Experiments')).toBeVisible();
 
   const choices = await matrixChoices(page, 'Plan');
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Step budget plan');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Step budget plan');
 
   await expect(heading(page, 'Step budget plan')).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
@@ -25,7 +25,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.keyboard.press('ArrowRight');
   await expect(tabs.getByRole('link', { name: 'Plan' })).toBeFocused();
   await expect(region(page, 'Overrides')).toContainText('Every setting has its default');
-  await expect(tabs.locator('[aria-disabled]')).toHaveText([
+  await expect(tabs.locator('[aria-disabled=true]')).toHaveText([
     'Run',
     'Results',
     'Failures',
@@ -83,9 +83,9 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(estimate).toContainText('9 trials ×');
   await estimate.getByLabel('Cap unit').selectOption('usd');
   await estimate.getByLabel('Spending cap in dollars').fill('15');
-  await estimate.getByLabel('Input').fill('2');
+  await estimate.getByLabel('Input, $ per million', { exact: true }).fill('2');
   await expect(region(page, 'Readiness checks')).toContainText('or accept a cap in tokens');
-  await estimate.getByLabel('Output').fill('5');
+  await estimate.getByLabel('Output, $ per million', { exact: true }).fill('5');
   await expect(estimate).not.toContainText('Cost unknown');
   await expect(estimate).toContainText('of $15.00 cap');
   await expect(estimate).toContainText('× $5.00) per million =');
@@ -119,8 +119,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(configs.getByRole('row').nth(1)).toContainText('Plan model v1 / Plan harness v1');
   await expect(configs.getByRole('row').last()).toContainText(choices.fewer);
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
-  await expect(estimate.getByLabel('Input')).toHaveValue('2');
-  await expect(estimate.getByLabel('Output')).toHaveValue('5');
+  await expect(estimate.getByLabel('Input, $ per million', { exact: true })).toHaveValue('2');
+  await expect(estimate.getByLabel('Output, $ per million', { exact: true })).toHaveValue('5');
   await expect(page.getByLabel('Expected outcome')).toHaveValue('Twenty steps are enough.');
   await expect(publication).toHaveValue(selected);
   await expect(used('Order total')).toBeChecked();
@@ -168,9 +168,7 @@ test("an engineer reads another person's draft and cannot change it", async ({ p
   await signIn(page, 'admin');
   await expect(heading(page, 'Setup')).toBeVisible();
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Of the admin');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Of the admin');
   await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(heading(page, 'Sign in')).toBeVisible();
@@ -197,39 +195,20 @@ test('an experiment runner without library editing or catalogue access can plan 
   await expect(heading(admin, 'Experiments')).toBeVisible();
   const choices = await matrixChoices(admin, 'Runner');
   const project = /\/projects\/[^/]+/.exec(admin.url())?.[0];
-  const accounts: unknown = await (await admin.request.get('/api/accounts')).json();
-  if (!project || !Array.isArray(accounts)) throw new Error('Missing project or accounts');
-  const runner: unknown = accounts.find(
-    (a: { email: string }) => a.email === 'second-engineer@test.example',
-  );
-  if (!runner || typeof runner !== 'object' || !('id' in runner) || typeof runner.id !== 'string')
-    throw new Error('Missing runner');
-  const role: unknown = await (
-    await admin.request.post('/api/roles', {
-      data: {
-        name: 'Matrix runner',
-        grants: {
-          'experiment.run': 'yes',
-          'experiment.view': 'yes',
-          'config.view': 'yes',
-          'task.view': 'yes',
-        },
-      },
-    })
-  ).json();
-  if (!role || typeof role !== 'object' || !('id' in role) || typeof role.id !== 'string')
-    throw new Error('Missing role');
-  const membership = '/api' + project + '/people/' + runner.id;
-  const assign = async (id: string) => {
-    expect((await admin.request.put(membership, { data: { roles: [id] } })).ok()).toBe(true);
-  };
-  try {
-    await assign(role.id);
+  if (!project) throw new Error('Missing project');
+  const role = {
+    name: 'Matrix runner',
+    grants: {
+      'experiment.run': 'yes',
+      'experiment.view': 'yes',
+      'config.view': 'yes',
+      'task.view': 'yes',
+    },
+  } as const;
+  await withRole(admin, project, role, async () => {
     await signIn(page, 'second engineer');
     await page.goto(project + '/experiments');
-    await page.getByRole('button', { name: 'New experiment' }).click();
-    await page.getByLabel('Name', { exact: true }).fill('Limited runner');
-    await page.getByRole('button', { name: 'Create draft' }).click();
+    await createDraft(page, 'Limited runner');
     await chooseMatrix(page, [choices.model], [choices.harness, choices.fewer]);
     await page.getByLabel('Expected outcome').fill('Fewer steps have no effect.');
     await page.getByRole('checkbox', { name: 'Main Order total', exact: true }).check();
@@ -247,9 +226,6 @@ test('an experiment runner without library editing or catalogue access can plan 
     await page.getByRole('button', { name: 'Open duplicate' }).click();
     await expect(heading(page, 'Copy of Limited runner')).toBeVisible();
     await expect(region(page, 'Configs')).toContainText('2 distinct runs');
-  } finally {
-    await assign('engineer');
-    expect((await admin.request.delete('/api/roles/' + role.id)).ok()).toBe(true);
-    await admin.close();
-  }
+  });
+  await admin.close();
 });

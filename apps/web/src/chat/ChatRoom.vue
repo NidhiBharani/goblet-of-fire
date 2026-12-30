@@ -68,8 +68,8 @@ const sent = ref('');
 const pair = computed(() =>
   props.deployment
     ? {
-        modelConfigVersionId: props.deployment.modelConfigVersionId ?? '',
-        harnessConfigVersionId: props.deployment.harnessConfigVersionId ?? '',
+        modelConfigVersionId: props.deployment.modelConfigVersionId,
+        harnessConfigVersionId: props.deployment.harnessConfigVersionId,
       }
     : setup.value,
 );
@@ -132,11 +132,7 @@ function open(event: Event) {
   if (!record) return;
   if (!props.deployment) {
     const { modelConfigVersionId, harnessConfigVersionId, overrides } = record.config;
-    setup.value = {
-      modelConfigVersionId: modelConfigVersionId ?? '',
-      harnessConfigVersionId: harnessConfigVersionId ?? '',
-      overrides,
-    };
+    setup.value = { modelConfigVersionId, harnessConfigVersionId, overrides };
   }
   sent.value = signature.value;
   text.value = '';

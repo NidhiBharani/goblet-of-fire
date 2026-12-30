@@ -1,6 +1,7 @@
 import { channels } from '../channel-pair.js';
 import { scriptAdapter } from '../adapter-fixtures.js';
 import { test, expect, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
 
 // A key is shown once. Keep it out of browser traces and request logs.
@@ -42,9 +43,7 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
   );
   await page.route('**/api/projects/*/people', async (route) => {
     const response = await route.fetch();
-    const data: unknown = await response.json();
-    if (!Array.isArray(data)) throw new Error('Missing members');
-    const members: unknown[] = data;
+    const members = z.array(z.unknown()).parse(await response.json());
     await route.fulfill({
       response,
       json: [

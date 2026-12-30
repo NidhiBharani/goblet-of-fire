@@ -1,4 +1,3 @@
-import { modelSchema } from '../src/models/models.schema.js';
 import { scriptHarness } from './platform.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import { harnessesFolder } from './platform.js';
@@ -14,6 +13,7 @@ import { channelPair } from './channel-pair.js';
 import { WholePlatform } from './whole-platform.js';
 import { type Visitor } from './platform.js';
 import { readMail } from './inbox.js';
+import { editModel } from './edit-model.js';
 
 const numberValue: unknown = expect.any(Number),
   arrayValue: unknown = expect.any(Array),
@@ -77,21 +77,18 @@ beforeAll(async () => {
   api =
     'http://' + (await platform.address('api', 3000)) + '/api/v1/deployments/' + apiDeploymentId;
 });
-afterAll(async () => {
-  await platform.stop();
-});
+afterAll(() => platform.stopClean());
 
 async function chatSpend() {
-  const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const budget = projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
   return budget.byPurpose.find((p) => p.purpose === 'chat')?.spentUsd ?? 0;
 }
 async function chatLimits(callsPerMinute: number, dailySpendUsd: number) {
-  const result = await admin.call('PUT', root + '/deployments/' + chatDeploymentId + '/limits', {
+  await admin.ok(200, 'PUT', root + '/deployments/' + chatDeploymentId + '/limits', {
     callsPerMinute,
     dailySpendUsd,
     confirmed: true,
   });
-  expect(result.status).toBe(200);
 }
 async function start(input: object = {}, who = admin) {
   const result = await who.call('POST', root + '/chats', {
@@ -105,20 +102,18 @@ async function start(input: object = {}, who = admin) {
   return root + '/chats/' + id.parse(result.body).id;
 }
 async function playground(input: object, who = admin) {
-  const result = await who.call('POST', root + '/chats', input);
-  expect(result.status).toBe(201);
-  expect(result.body).toMatchObject({ deploymentId: null });
-  return root + '/chats/' + id.parse(result.body).id;
+  const result = await who.ok(201, 'POST', root + '/chats', input);
+  expect(result).toMatchObject({ deploymentId: null });
+  return root + '/chats/' + id.parse(result).id;
 }
 async function ready(path: string, who = admin) {
-  const read = async () => conversation.parse((await who.call('GET', path)).body);
+  const read = async () => conversation.parse(await who.read('GET', path));
   await expect.poll(async () => (await read()).state, { timeout: 60000 }).toBe('ready');
   return read();
 }
 async function message(path: string, text: string, who = admin) {
-  const result = await who.call('POST', path + '/messages', { text });
-  expect(result.status).toBe(202);
-  const { replyId } = z.object({ replyId: z.string() }).parse(result.body);
+  const result = await who.ok(202, 'POST', path + '/messages', { text });
+  const { replyId } = z.object({ replyId: z.string() }).parse(result);
   await ready(path, who);
   return path + '/replies/' + replyId + '/details';
 }
@@ -136,8 +131,7 @@ async function send(key: string, input: object = {}, url = api) {
   return { status: response.status, body, retry: response.headers.get('Retry-After') };
 }
 async function updateApi(input: object, tail = '') {
-  const update = await admin.call('PUT', apiControls + tail, { ...input, confirmed: true });
-  expect(update.status).toBe(200);
+  await admin.ok(200, 'PUT', apiControls + tail, { ...input, confirmed: true });
 }
 const close = (path: string) => admin.call('POST', path + '/end');
 
@@ -157,7 +151,7 @@ test('the config API returns its error format even when JSON parsing fails', asy
 });
 
 test('chat prices stay pinned and priced calls alone reach the daily spend limit', async () => {
-  const model = '/api/model-entries/' + savedEntry;
+  const { change, restore } = await editModel(admin, savedEntry);
   const first = (await admin.call('GET', root + '/deployments')).body;
   const release = z
     .array(id.extend({ changes: z.array(z.object({ id: z.int() })) }))
@@ -165,40 +159,17 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
     .find((d) => d.id === chatDeploymentId);
   const restoreChangeId = release?.changes[0]?.id;
   const switchTo = async (body: object) => {
-    expect(
-      (
-        await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
-          ...body,
-          confirmed: true,
-        })
-      ).status,
-    ).toBe(200);
+    await admin.ok(200, 'PUT', root + '/deployments/' + chatDeploymentId, {
+      ...body,
+      confirmed: true,
+    });
   };
   const pinPrice = async (name: string) => {
     const { model } = await channelPair(admin, root, name);
     await switchTo({ ...saved, modelConfigVersionId: model.versionId });
   };
-  const version = async () =>
-    modelSchema.parse((await admin.call('GET', model)).body).currentVersion;
-  const original = await version();
-  const set = async (content: typeof original.content) => {
-    expect(
-      (
-        await admin.call('POST', model + '/versions', {
-          baseVersionId: (await version()).id,
-          content,
-          reason: 'Chat prices',
-        })
-      ).status,
-    ).toBe(201);
-  };
   const prices = (inputPricePerMillion: number, outputPricePerMillion: number) =>
-    set({
-      ...original.content,
-      inputPricePerMillion,
-      outputPricePerMillion,
-      priceDate: '2026-12-01',
-    });
+    change({ inputPricePerMillion, outputPricePerMillion, priceDate: '2026-12-01' });
   const limit = (dailySpendUsd: number) => chatLimits(20, dailySpendUsd);
   const plant = '[canned-model: ' + scriptHarness().manifest.name + '-plant]';
   const ask = () => admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId });
@@ -226,7 +197,7 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
     expect((await admin.call('GET', freeDetails)).body).toMatchObject({ cost: 0, tokens: 2140 });
     expect((await admin.call('GET', details)).body).toMatchObject({ cost: 0.22 });
     expect(await chatSpend()).toBeCloseTo(0.22);
-    const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+    const budget = projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
     expect(budget.byPurpose).toContainEqual({
       purpose: 'chat',
       spentUsd: 0.22,
@@ -234,14 +205,13 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
     });
   } finally {
     await limit(2);
-    await set(original.content);
+    await restore();
     await switchTo({ restoreChangeId });
   }
 });
 
 test('saved and unsaved Playground conversations have isolated workspaces, private replies and replayable sessions', async () => {
-  const budget = async () =>
-    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const budget = async () => projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
   const cost = async () =>
     (await budget()).byPurpose.find((p) => p.purpose === 'playground')?.spentUsd ?? 0;
   const before = await cost();
@@ -260,8 +230,8 @@ test('saved and unsaved Playground conversations have isolated workspaces, priva
   await message(b, 'Continue');
   expect((await ready(b)).sessions[0]?.replies[1]?.reply).toBe('Second reply.');
   expect(JSON.stringify((await admin.call('GET', b)).body)).not.toContain('planted.txt');
-  expect((await platform.engineer.call('GET', a)).status).toBe(404);
-  expect((await platform.engineer.call('GET', details)).status).toBe(404);
+  await platform.engineer.ok(404, 'GET', a);
+  await platform.engineer.ok(404, 'GET', details);
   await admin.call('POST', a + '/sessions');
   await message(a, 'Start fresh');
   expect((await ready(a)).sessions[1]?.replies).toMatchObject([
@@ -289,14 +259,14 @@ test('a reviewer can chat without seeing details or credentials on any route', a
   const code = 'function f(token: string) { return token == null; } // The bearer of news';
   const details = await message(path, code + ' ' + secret, who);
   expect(JSON.stringify((await who.call('GET', path)).body)).toContain(code + ' [removed]');
-  expect((await who.call('GET', details)).status).toBe(403);
+  await who.ok(403, 'GET', details);
   for (const url of [path, root + '/chats', root + '/chat-options']) {
     const body = JSON.stringify((await who.call('GET', url)).body);
     expect(body).not.toContain(secret);
     expect(body).not.toMatch(/"(steps|usage|cost|tokens|seconds|events|calls|memory_files)":/);
   }
-  expect((await who.call('GET', path + '/progress')).status).toBe(200);
-  expect((await who.call('POST', path + '/sessions')).status).toBe(201);
+  await who.ok(200, 'GET', path + '/progress');
+  await who.ok(201, 'POST', path + '/sessions');
   await who.call('POST', path + '/end');
 });
 
@@ -305,7 +275,7 @@ test('API version changes and restores keep Chat and open application sessions s
   const second = await issue(false);
   const selected = z
     .array(id.extend({ changes: z.array(z.object({ id: z.int() })) }))
-    .parse((await admin.call('GET', root + '/deployments')).body)
+    .parse(await admin.read('GET', root + '/deployments'))
     .find((d) => d.id === apiDeploymentId);
   const restoreChangeId = selected?.changes[0]?.id;
   expect(await platform.keyHashes(apiDeploymentId)).toContainEqual({
@@ -370,7 +340,7 @@ test('a details key gets steps, usage and private files while API limits leave C
   const other = await issue(false);
   const apiUsage = async () =>
     dashboardSchema
-      .parse((await admin.call('GET', root + '/dashboard')).body)
+      .parse(await admin.read('GET', root + '/dashboard'))
       .deployments.find((d) => d.id === apiDeploymentId);
   const before = await apiUsage();
   const result = await send(app.key, {
@@ -414,6 +384,9 @@ test('a details key gets steps, usage and private files while API limits leave C
   await close(chat);
   expect((await platform.waitForEnd(trial)).result).toBe('passed');
   await updateApi({ callsPerMinute: 20, dailySpendUsd: 20 }, '/limits');
+  await updateApi({ enabled: false });
+  expect((await readFile(app.key)).status).toBe(200);
+  await updateApi({ enabled: true });
   await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
   expect((await readFile(app.key)).status).toBe(401);
 });
@@ -455,8 +428,7 @@ test('the project budget covers chat and keyed calls including new replies', asy
   const key = await issue(false);
   const chat = await start();
   await ready(chat);
-  const read = async () =>
-    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const read = async () => projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
   const before = await read();
   await message(chat, '[canned-model: chat-turns]');
   expect((await send(key.key)).status).toBe(200);
@@ -474,10 +446,8 @@ test('the project budget covers chat and keyed calls including new replies', asy
       body: { code: 'project_budget' },
     });
     expect((await send(key.key)).body).toMatchObject({ error: { code: 'project_budget' } });
-    expect((await admin.call('POST', chat + '/messages', { text: 'Hello' })).status).toBe(409);
-    expect(
-      (await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId })).status,
-    ).toBe(409);
+    await admin.ok(409, 'POST', chat + '/messages', { text: 'Hello' });
+    await admin.ok(409, 'POST', root + '/chats', { deploymentId: chatDeploymentId });
   } finally {
     await set(null);
     await close(chat);
@@ -516,7 +486,7 @@ test('Playground settings cannot serve as a deployment version', async () => {
 
 const slow = '[canned-model: chat-in-progress]';
 async function apiSpend() {
-  const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const budget = projectBudgetSchema.parse(await admin.read('GET', root + '/budget'));
   return budget.byPurpose.find((p) => p.purpose === 'api_call')?.spentUsd ?? 0;
 }
 
@@ -582,11 +552,10 @@ test('a paused deployment finishes an accepted reply and the reviewer retains pr
   const who = await platform.reviewer();
   const path = await start({}, who);
   const enable = async (enabled: boolean) => {
-    const result = await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+    await admin.ok(200, 'PUT', root + '/deployments/' + chatDeploymentId, {
       enabled,
       confirmed: true,
     });
-    expect(result.status).toBe(200);
   };
   const send = (text: string) => who.call('POST', path + '/messages', { text });
   try {
@@ -594,10 +563,8 @@ test('a paused deployment finishes an accepted reply and the reviewer retains pr
     await enable(false);
     const first = (await ready(path, who)).sessions[0]?.replies[0];
     expect(first?.reply).toBe('First reply.');
-    expect(
-      (await who.call('GET', path + '/replies/' + String(first?.id) + '/details')).status,
-    ).toBe(403);
-    expect((await admin.call('GET', path)).status).toBe(404);
+    await who.ok(403, 'GET', path + '/replies/' + String(first?.id) + '/details');
+    await admin.ok(404, 'GET', path);
     expect(await send('Continue')).toMatchObject({
       status: 409,
       body: { code: 'deployment_disabled' },
@@ -708,37 +675,40 @@ test('deployment evidence follows the exact settings that ran, including private
     harnessConfigVersionId: z.object({ versionId: z.guid() }).parse(match.body).versionId,
   };
   expect(await preview(exact)).toMatchObject({ evaluated: false, warnings: ['Not evaluated'] });
-  expect((await admin.call('POST', address + '/start', { seed: 1 })).status).toBe(202);
+  await admin.ok(202, 'POST', address + '/start', { seed: 1 });
   await expect
     .poll(() => preview(exact), { timeout: 60000 })
     .toMatchObject({ evaluated: true, warnings: [] });
   expect(await preview(saved)).toMatchObject({ evaluated: false, warnings: ['Not evaluated'] });
   for (const { configVersionId } of cells) {
-    expect((await admin.call('POST', root + '/chats', { configVersionId })).status).toBe(400);
-    expect(
-      (await admin.call('PUT', apiControls, { configVersionId, confirmed: true })).status,
-    ).toBe(400);
+    await admin.ok(400, 'POST', root + '/chats', { configVersionId });
+    await admin.ok(400, 'PUT', apiControls, { configVersionId, confirmed: true });
   }
   await platform.waitUntilClean();
 });
 
 test('a locked option and a refused deployment switch give the same reason', async () => {
-  await admin.call('POST', '/api/model-entries/' + savedEntry + '/disable', {});
-  const preview = await admin.call('POST', root + '/chat-options', saved);
-  const reason = z.object({ message: z.string() }).parse(preview.body).message;
-  expect(reason).toContain('disabled');
-  expect(
-    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
-  ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
-  expect(
-    await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
-      ...house,
-      confirmed: true,
-    }),
-  ).toMatchObject({
-    status: 409,
-    body: { code: 'config_cannot_run', message: reason },
-  });
+  const model = '/api/model-entries/' + savedEntry;
+  await admin.call('POST', model + '/disable', {});
+  try {
+    const preview = await admin.call('POST', root + '/chat-options', saved);
+    const reason = z.object({ message: z.string() }).parse(preview.body).message;
+    expect(reason).toContain('disabled');
+    expect(
+      await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
+    ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
+    expect(
+      await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+        ...house,
+        confirmed: true,
+      }),
+    ).toMatchObject({
+      status: 409,
+      body: { code: 'config_cannot_run', message: reason },
+    });
+  } finally {
+    await admin.call('POST', model + '/approve', {});
+  }
 });
 
 test('Playground replay stops before the next turn when its selected harness is archived', async () => {
@@ -761,10 +731,10 @@ test('Playground replay stops before the next turn when its selected harness is 
     replayOf: id.parse(before).id,
     overrides: { stepBudget: 12 },
   });
-  const path = root + '/harness-configs/' + harness.configId;
+  const path = root + '/items/harness_config/' + harness.configId;
   try {
     // Admission reserves the first reply only. The next one must check the same pair again.
-    expect((await admin.call('POST', path + '/archive')).status).toBe(201);
+    await admin.ok(201, 'POST', path + '/archive');
     const read = async () => (await admin.call('GET', replay)).body;
     const reason: unknown = expect.stringMatching(/choose an available harness config version/i);
     await expect.poll(read, { timeout: 60000 }).toMatchObject({

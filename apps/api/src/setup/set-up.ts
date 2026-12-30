@@ -1,14 +1,16 @@
 import { installDemo } from '../platform/demo.js';
 import { prepareModels } from '../models/versions.js';
 import { importCapabilities } from '../capabilities/entries.js';
-import { writePasswordLink } from '../accounts/password-links.js';
+import { savePasswordLink } from '../accounts/password-links.js';
+import { linkFor } from '../accounts/secret-token.js';
+import { activeAdmin } from '../platform/roles.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Settings } from '../settings.js';
 import { registerBuilds } from './harness-folder.js';
 import { prepareSampleProject } from './sample-project.js';
 import { prepareTestAccounts } from './test-accounts.js';
-import { prepareTestConfigs, prepareTestProfiles } from './test-configs.js';
+import { prepareTestConfigs } from './test-configs.js';
 import { prepareTestExperiments } from './test-experiments.js';
 import { prepareTestTasks } from './test-tasks.js';
 
@@ -22,6 +24,8 @@ interface SetupOptions {
 
 /** Any fixed number: setup holds this PostgreSQL lock, so two starts at once take turns. */
 const SETUP_LOCK = 4_160;
+/** Enough for a first start on a slow machine, and for a start that waits for another to finish. */
+const SETUP_LIMITS = { timeout: 120_000 };
 
 /** Prepares the platform's data. It runs on every start and changes nothing that is already there. */
 export async function setUp(
@@ -38,7 +42,6 @@ export async function setUp(
       await importCapabilities(transaction, harnessesFolder);
       const fixture = singleTaskFixture || settings.testTasks;
       const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder, fixture);
-      if (singleTaskFixture) await prepareTestProfiles(transaction, sample.id);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
         await prepareTestConfigs(transaction, sample.id, admin.id);
@@ -55,7 +58,7 @@ export async function setUp(
         harnessesFolder,
       });
       return [...admin.lines, ...lines];
-    });
+    }, SETUP_LIMITS);
     // Only after the change is saved, so the log never holds a link that does not exist.
     for (const line of lines) write(line);
   } finally {
@@ -71,7 +74,7 @@ async function prepareFirstAdmin(
 ): Promise<{ id: string; lines: string[] }> {
   const email = settings.adminEmail;
   const existing = await database.account.findFirst({
-    where: { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } },
+    where: activeAdmin,
     orderBy: { createdAt: 'asc' },
     include: { passwordLink: true },
   });
@@ -92,10 +95,12 @@ async function prepareFirstAdmin(
   const admin =
     existing ??
     (await database.account.create({ data: { email, name: nameFrom(email), admin: true } }));
+  const { link, ...stored } = linkFor('start', settings.firstAdminLinkHours, settings.publicUrl);
+  await savePasswordLink(database, admin.id, stored);
   const lines = [
     existing ? `New link for ${admin.email}` : `Admin account made for ${admin.email}`,
     'Set its password here. This link works once:',
-    await writePasswordLink(database, settings, admin.id),
+    link,
   ];
   return { id: admin.id, lines };
 }

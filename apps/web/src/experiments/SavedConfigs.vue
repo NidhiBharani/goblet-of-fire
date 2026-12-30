@@ -5,7 +5,7 @@ import { computed } from 'vue';
 import { memoryModes, skillModes } from '../configs/library';
 import { useMatrixResources } from './matrix';
 import AppCard from '../ui/AppCard.vue';
-import { configVersionName, harnessBuild, inWords } from '../ui/words';
+import { configVersionName, effortName, harnessBuild, inWords } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import ConfigGrid from './ConfigGrid.vue';
 
@@ -34,19 +34,18 @@ const fields = [
 function shown(field: (typeof fields)[number], settings: ConfigVersionAnswer['settings']) {
   if (field === 'timeoutSeconds')
     return settings.timeoutSeconds?.toLocaleString('en') ?? 'Proxy default';
+  if (field === 'thinkingEffort') return effortName(settings.thinkingEffort);
   if (field === 'skills') return skillModes[settings.skills];
   if (field === 'memoryMode') return memoryModes[settings.memoryMode];
   const value = settings[field];
   if (value === null) return field === 'tools' ? 'Harness defaults without web' : 'Model default';
   if (Array.isArray(value)) return value.map(inWords).join(', ') || 'None';
-  if (typeof value === 'number') return value.toLocaleString('en', { maximumFractionDigits: 10 });
-  return value === 'xhigh' ? 'Extra high' : inWords(value);
+  return value.toLocaleString('en', { maximumFractionDigits: 10 });
 }
 const { skills, seeds } = useMatrixResources(props.projectId, () =>
   props.configs.some(
     ({ version }) =>
-      version.harnessSettings?.skillVersionIds.length ||
-      version.harnessSettings?.seedMemoryVersionId,
+      version.harnessSettings.skillVersionIds.length || version.harnessSettings.seedMemoryVersionId,
   ),
 );
 const names = computed(
@@ -65,18 +64,18 @@ const extra = [
   {
     key: 'instructions',
     name: 'Instructions',
-    value: (v: ConfigVersionAnswer) => v.harnessSettings?.instructions || 'None',
+    value: (v: ConfigVersionAnswer) => v.harnessSettings.instructions || 'None',
   },
   {
     key: 'skillVersionIds',
     name: 'Skill versions',
     value: (v: ConfigVersionAnswer) =>
-      v.harnessSettings?.skillVersionIds.map(pin).join(', ') || 'None',
+      v.harnessSettings.skillVersionIds.map(pin).join(', ') || 'None',
   },
   {
     key: 'seedMemoryVersionId',
     name: 'Seed memory',
-    value: (v: ConfigVersionAnswer) => pin(v.harnessSettings?.seedMemoryVersionId),
+    value: (v: ConfigVersionAnswer) => pin(v.harnessSettings.seedMemoryVersionId),
   },
 ] as const;
 const differs = (

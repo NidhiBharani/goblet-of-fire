@@ -11,8 +11,7 @@ import type { Request } from 'express';
 import { of } from 'rxjs';
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
-import { Database } from '../database/database.js';
-import type { Tx } from '../accounts/people.js';
+import { Database, type Tx } from '../database/database.js';
 import { experimentListSchema, experimentTrialsSchema } from '../experiments/experiment.schema.js';
 import { resultsSchema } from '../experiments/results.schema.js';
 import { trialSchema } from '../trials/trial.schema.js';
@@ -44,7 +43,7 @@ export const recording = z.record(z.string(), page.nullable()).superRefine((page
 });
 
 // Pages are insert-only. A new recording has its own ids, so install it as a unit.
-const edition = '4/';
+const edition = '6/';
 
 // Store the public, answer-redacted snapshots separately. They never create work,
 // change a project's totals or require the original model entries to exist.
@@ -70,20 +69,7 @@ function mark(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(mark);
   if (value && typeof value === 'object') {
     const runs = 'runs' in value && Array.isArray(value.runs) ? { runs: value.runs.map(mark) } : {};
-    // The recorded task versions predate ownership and came from Project tasks.
-    const task = 'taskId' in value && 'versionId' in value ? { taskSetId: demoId } : {};
-    // The original dashboard recorded empty agent placeholders, not deployments.
-    const dashboard =
-      'liveConfigs' in value && 'liveUsage' in value
-        ? {
-            deployments: [],
-            liveUsage: {
-              ...z.record(z.string(), z.unknown()).parse(value.liveUsage),
-              deployments: 0,
-            },
-          }
-        : {};
-    return { ...task, ...value, ...runs, ...dashboard, demo: true, demoSource: demoLabel };
+    return { ...value, ...runs, demo: true, demoSource: demoLabel };
   }
   return value;
 }

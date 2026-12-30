@@ -1,15 +1,14 @@
 import { createHarnessConfig, createModelConfig } from '../configs/components.js';
 import { prepareModels, lockedModel } from '../models/versions.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
-import { createConfig } from '../configs/create-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { COMPARISON_MODEL, modelEntryNamed } from './sample-project.js';
+import { houseHarness } from './test-configs.js';
 import { createMissingTasks, totalStated, type TestTask } from './test-tasks.js';
 
 /**
- * What tests of experiments run: a config for each pair of two models and two harness builds, and
- * two groups of 12 tasks. The canned model answers by the model asked for, so the results of
- * every trial are known before it runs. The seeded config is on the first model.
+ * What tests of experiments run: a second model config, a second harness build, and two groups of
+ * 12 tasks. The canned model answers by the model asked for, so the results of
+ * every trial are known before it runs. House model is the first model.
  *
  * | Tasks             | Measures          | First model | Second model |
  * | ----------------- | ----------------- | ----------- | ------------ |
@@ -69,58 +68,33 @@ function report(number: number, passesOn: string, script: string): TestTask {
   };
 }
 
-/** Each differs from the seeded config only in what its name says. */
+/** Each differs from House model or House harness only in what its name says. */
 async function createMissingConfigs(
   database: Prisma.TransactionClient,
   projectId: string,
   adminId: string,
 ): Promise<void> {
-  const {
-    harnessBuild: firstBuild,
-    modelEntry: firstModel,
-    settings,
-  } = await database.configVersion.findFirstOrThrow({
-    where: { config: { projectId } },
-    include: { harnessBuild: true, modelEntry: true },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-  });
+  const name = 'Second model';
+  if (await database.modelConfig.findFirst({ where: { projectId, name } })) return;
+  const { harnessBuild } = await houseHarness(database, projectId);
   const secondModel = await modelEntryNamed(database, COMPARISON_MODEL);
   // Use a real installed release with its own image, kit result and capability map.
   const secondBuild = await database.harnessBuild.findFirstOrThrow({
-    where: { name: firstBuild.name, id: { not: firstBuild.id }, status: { installed: true } },
+    where: { name: harnessBuild.name, id: { not: harnessBuild.id }, status: { installed: true } },
     orderBy: { version: 'asc' },
   });
-
-  const configs = [
-    { name: 'Second model', harnessBuild: firstBuild, modelEntry: secondModel },
-    { name: 'Second build', harnessBuild: secondBuild, modelEntry: firstModel },
-    { name: 'Second model and build', harnessBuild: secondBuild, modelEntry: secondModel },
-  ];
-  const stored = await database.config.findMany({ where: { projectId }, select: { name: true } });
-  const names = new Set(stored.map(({ name }) => name));
-  if (!names.has('Second model')) {
-    await prepareModels(database);
-    const { currentVersion } = await lockedModel(database, secondModel.id);
-    const reason = 'Made by setup for tests';
-    await createModelConfig(database, projectId, adminId, {
-      name: 'Second model',
-      reason,
-      modelEntryVersionId: currentVersion.id,
-    });
-    await createHarnessConfig(database, projectId, adminId, {
-      name: 'Second build',
-      reason,
-      harnessBuildId: secondBuild.id,
-      settings: { memoryMode: 'on' },
-    });
-  }
-  for (const config of configs.filter(({ name }) => !names.has(name))) {
-    await createConfig(database, {
-      ...config,
-      projectId,
-      createdById: adminId,
-      note: 'Made by setup for tests',
-      settings: configSettingsSchema.parse(settings),
-    });
-  }
+  await prepareModels(database);
+  const { currentVersion } = await lockedModel(database, secondModel.id);
+  const reason = 'Made by setup for tests';
+  await createModelConfig(database, projectId, adminId, {
+    name,
+    reason,
+    modelEntryVersionId: currentVersion.id,
+  });
+  await createHarnessConfig(database, projectId, adminId, {
+    name: 'Second build',
+    reason,
+    harnessBuildId: secondBuild.id,
+    settings: { memoryMode: 'on' },
+  });
 }

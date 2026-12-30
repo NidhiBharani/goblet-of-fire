@@ -34,11 +34,12 @@ const mayOpen = computed(() => holds(session.value, 'task.view', props.projectId
       against regressions.
     </p>
     <!-- The library shows it in a narrow column, so there a result and its evidence share a cell. -->
-    <DataTable v-if="!experimentId" class="library" :max-rows="6">
+    <DataTable :class="{ library: !experimentId }" :max-rows="experimentId ? 8 : 6">
       <thead>
         <tr>
           <th scope="col">Task</th>
           <th scope="col">Result</th>
+          <th v-if="experimentId" scope="col" class="number">Scored trials</th>
         </tr>
       </thead>
       <tbody>
@@ -52,7 +53,7 @@ const mayOpen = computed(() => holds(session.value, 'task.view', props.projectId
           </th>
           <td>
             Always {{ t.always }}
-            <div>
+            <div v-if="!experimentId">
               <RouterLink
                 class="link"
                 :to="{
@@ -63,28 +64,7 @@ const mayOpen = computed(() => holds(session.value, 'task.view', props.projectId
               >
             </div>
           </td>
-        </tr>
-      </tbody>
-    </DataTable>
-    <DataTable v-else :max-rows="8">
-      <thead>
-        <tr>
-          <th scope="col">Task</th>
-          <th scope="col">Result</th>
-          <th scope="col" class="number">Scored trials</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="t in data" :key="t.taskVersionId">
-          <th scope="row">
-            <RouterLink
-              v-if="mayOpen"
-              class="name"
-              :to="{ name: 'task', params: { projectId, versionId: t.taskVersionId } }"
-              >{{ t.name }}</RouterLink><template v-else>{{ t.name }}</template>
-          </th>
-          <td>Always {{ t.always }}</td>
-          <td class="number">{{ t.scoredTrials }}</td>
+          <td v-if="experimentId" class="number">{{ t.scoredTrials }}</td>
         </tr>
       </tbody>
     </DataTable>

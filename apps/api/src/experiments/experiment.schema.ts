@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { configChangeSchema, configSummarySchema } from '../configs/config.schema.js';
+import { configSummarySchema } from '../configs/config.schema.js';
 import { categorySchema, labelSchema } from '../trials/failures.schema.js';
 import { trialResultSchema, trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
@@ -41,7 +41,7 @@ export const newExperimentSchema = z.strictObject({
 export type NewExperiment = z.infer<typeof newExperimentSchema>;
 
 /** What making an experiment, from nothing or as a copy, answers. */
-export const notMatchedSchema = z.array(
+const notMatchedSchema = z.array(
   z.object({ part: z.string(), name: z.string(), reason: z.string() }),
 );
 export const madeExperimentSchema = z.object({
@@ -61,13 +61,11 @@ const experimentSummarySchema = z.object({
   owner: z.object({ id: z.string(), name: z.string() }),
   createdBy: z.object({ id: z.string(), name: z.string() }),
 });
-export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
 export const experimentFiltersSchema = z.strictObject({
   search: typedText.optional(),
   status: experimentStateSchema.optional(),
   ownerId: z.guid().toLowerCase().optional(),
-  'awaiting-diagnosis': z.enum(['counted-as-failures', 'left-out']).optional(),
   awaitingDiagnosis: z.enum(['countedAsFailures', 'leftOut']).optional(),
 });
 export type ExperimentFilters = z.infer<typeof experimentFiltersSchema>;
@@ -100,9 +98,7 @@ export type ExperimentList = z.infer<typeof experimentListSchema>;
 /** What `PUT /api/projects/:projectId/experiments/:experimentId` takes: the whole draft. */
 export const draftSchema = z.strictObject({
   name: nameSchema,
-  plan: planSchema.omit({ sourceProfiles: true }),
-  /** To configs the plan names. Each becomes a version, which the saved plan names instead. */
-  configChanges: z.array(configChangeSchema).default([]),
+  plan: planSchema,
 });
 export type Draft = z.infer<typeof draftSchema>;
 
@@ -212,11 +208,8 @@ export const experimentSchema = experimentSummarySchema.extend({
     .nullable(),
   plan: planSchema,
   review: planReviewSchema,
-  /**
-   * The readiness items of a saved draft that only the API can work out. `review` has them too.
-   * Absent in a page recorded before they were kept.
-   */
-  savedChecks: z.array(readinessSchema).default([]),
+  /** The readiness items of a saved draft that only the API can work out. `review` has them too. */
+  savedChecks: z.array(readinessSchema),
   defaultJudgeId: z.string().nullable().optional(),
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,
@@ -286,7 +279,6 @@ const experimentTrialSchema = z.object({
   taskName: z.string().optional(),
   configName: z.string().optional(),
   suggestion: labelSchema.nullable().optional(),
-  agentId: z.string().optional(),
   taskId: z.string().optional(),
   main: z.boolean().optional(),
   result: trialResultSchema.nullable().optional(),
@@ -299,7 +291,6 @@ const experimentTrialSchema = z.object({
   round: z.number(),
   runNumber: z.number(),
   configVersionId: z.string(),
-  profileVersionId: z.string().nullable(),
   taskVersionId: z.string(),
   /** Counts the trials of its run on its task version, from 1. */
   index: z.number(),

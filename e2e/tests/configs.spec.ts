@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
+import { answer, withId } from '../answers.js';
+import { createProject, withRole } from '../project-setup.js';
 // Compare the saved snapshot, independent of unsaved edits in the same screen.
 function valueOf(page: Page, label: string) {
   return page
@@ -11,16 +14,7 @@ function valueOf(page: Page, label: string) {
 
 async function freshProject(page: Page, name: string) {
   await signIn(page, 'admin');
-  const result = await page.request.post('/api/projects', { data: { name } });
-  const project: unknown = await result.json();
-  if (
-    !project ||
-    typeof project !== 'object' ||
-    !('id' in project) ||
-    typeof project.id !== 'string'
-  )
-    throw new Error('Missing project');
-  return '/projects/' + project.id;
+  return createProject(page, name);
 }
 
 function editor(page: Page) {
@@ -70,6 +64,8 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await field('Model entry').selectOption({ label: 'gpt-6-luna' });
     await expect(field('Model entry version').locator('option:checked')).toHaveText(/Version \d+/);
     await expect(field('Max output tokens')).toHaveValue('65536');
+    await field('Thinking effort').selectOption({ label: 'Extra high' });
+    await expect(field('Thinking effort')).toHaveValue('xhigh');
     await field('Thinking effort').selectOption({ label: 'No thinking' });
     await expect(field('Thinking effort')).toHaveValue('none');
     await field('Thinking effort').selectOption({ label: 'Model default' });
@@ -298,24 +294,13 @@ test('a proxy change is visible and upgrading the catalog pin is explicit', asyn
   const response = await page.request.post('/api/model-entries', {
     data: { name: 'zz-catalog-test', reason: 'Check a proxy alias' },
   });
-  const added: unknown = await response.json();
-  if (!added || typeof added !== 'object' || !('id' in added) || typeof added.id !== 'string')
-    throw new Error('Missing test model');
+  const added = await answer(response, withId);
   const path = '/api/model-entries/' + added.id;
   async function pointAt(realModel: string) {
-    const entry: unknown = await (await page.request.get(path)).json();
-    if (!entry || typeof entry !== 'object' || !('currentVersion' in entry))
-      throw new Error('Missing catalog version');
-    const v = entry.currentVersion;
-    if (
-      !v ||
-      typeof v !== 'object' ||
-      !('id' in v) ||
-      !('content' in v) ||
-      !v.content ||
-      typeof v.content !== 'object'
-    )
-      throw new Error('Missing catalog content');
+    const { currentVersion: v } = await answer(
+      await page.request.get(path),
+      z.object({ currentVersion: withId.extend({ content: z.looseObject({}) }) }),
+    );
     const saved = await page.request.post(path + '/versions', {
       data: {
         baseVersionId: v.id,
@@ -441,39 +426,16 @@ test('a harness editor can see the token ceiling and save without permission to 
   await admin.getByRole('navigation', { name: 'Main' }).getByText('Harness Configs').click();
   await expect(admin).toHaveURL(/\/projects\/[^/]+\/harness-configs$/);
   const project = new URL(admin.url()).pathname.replace(/\/harness-configs$/, '');
-  const accounts: unknown = await (await admin.request.get('/api/accounts')).json();
-  if (!Array.isArray(accounts)) throw new Error('Missing accounts');
-  const account: unknown = accounts.find(
-    (a: { email: string }) => a.email === 'second-engineer@test.example',
-  );
-  if (
-    !account ||
-    typeof account !== 'object' ||
-    !('id' in account) ||
-    typeof account.id !== 'string'
-  )
-    throw new Error('Missing editor');
-  const role: unknown = await (
-    await admin.request.post('/api/roles', {
-      data: {
-        name: 'Harness editor',
-        grants: {
-          'project.view': 'yes',
-          'config.view': 'yes',
-          'config.edit': 'yes',
-          'adapter.view': 'yes',
-        },
-      },
-    })
-  ).json();
-  if (!role || typeof role !== 'object' || !('id' in role) || typeof role.id !== 'string')
-    throw new Error('Missing role');
-  const membership = '/api' + project + '/people/' + account.id;
-  const assign = async (id: string) => {
-    expect((await admin.request.put(membership, { data: { roles: [id] } })).ok()).toBe(true);
-  };
-  try {
-    await assign(role.id);
+  const role = {
+    name: 'Harness editor',
+    grants: {
+      'project.view': 'yes',
+      'config.view': 'yes',
+      'config.edit': 'yes',
+      'adapter.view': 'yes',
+    },
+  } as const;
+  await withRole(admin, project, role, async () => {
     await signIn(page, 'second engineer');
     expect((await page.request.get('/api/experiment-limits')).status()).toBe(403);
     await page.goto(project + '/harness-configs/new');
@@ -485,9 +447,6 @@ test('a harness editor can see the token ceiling and save without permission to 
     await field('Token budget').fill('500000');
     await save('No run permission required');
     await expect(valueOf(page, 'Change note')).toHaveText('No run permission required');
-  } finally {
-    await assign('engineer');
-    expect((await admin.request.delete('/api/roles/' + role.id)).ok()).toBe(true);
-    await admin.close();
-  }
+  });
+  await admin.close();
 });

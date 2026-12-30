@@ -25,7 +25,7 @@ const address = z.object({ projectId: z.guid(), versionId: z.guid() });
 type Address = z.infer<typeof address>;
 const count = 3;
 
-export type MemoryPilotEstimate = {
+type MemoryPilotEstimate = {
   estimateId: string;
   count: number;
   memoryMode: 'off';
@@ -34,7 +34,7 @@ export type MemoryPilotEstimate = {
   outputTokens: number;
   costUsd: number | null;
 };
-export type MemoryPilots = { trialIds: string[] };
+type MemoryPilots = { trialIds: string[] };
 
 @Controller('projects/:projectId/task-versions/:versionId/validation/memory-required')
 export class MemoryPilotsController {
@@ -111,16 +111,12 @@ export class MemoryPilotsController {
     const estimate = await this.estimate(p, pair);
     if (estimate.estimateId !== estimateId)
       throw new ConflictException('Review the current pilot cost first.');
-    const trialIds: string[] = [];
-    for (let i = 0; i < count; i++) {
-      const trial = await this.trials.start(
-        p.projectId,
-        { ...pair, taskVersionId: p.versionId, memoryPilot: true },
-        caller.id,
-        true,
-      );
-      trialIds.push(trial.id);
-    }
+    const trialIds = await this.trials.startPilots(
+      p.projectId,
+      { ...pair, taskVersionId: p.versionId, memoryPilot: true },
+      caller.id,
+      count,
+    );
     return { trialIds };
   }
 }

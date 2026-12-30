@@ -20,4 +20,4 @@ RUN set -eu; case "$HARNESS_VERSION" in \
 
 FROM runner
 COPY --from=install /opt/hermes /opt/hermes
-COPY manifest.json *.py /app/harnesses/hermes/
+COPY manifest.json capabilities.json *.py /app/harnesses/hermes/

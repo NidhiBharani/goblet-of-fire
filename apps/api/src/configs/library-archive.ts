@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { checkTarget } from '../access/access.guard.js';
 import type { Caller } from '../access/caller.js';
-import type { Tx } from '../accounts/people.js';
 import { recordActivity } from '../platform/activity.js';
 import { checkResources } from './component-support.js';
 import { harnessSettingsSchema } from './config.schema.js';
 import { library } from './library.js';
 import { resourcePin } from './version-usage.js';
+import type { Tx } from '../database/database.js';
 
 export type Address = { projectId: string; kind: string; id: string };
 

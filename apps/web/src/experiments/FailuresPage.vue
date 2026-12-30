@@ -171,7 +171,7 @@ function refresh() {
         <p v-else-if="!experiment.plan.inspection.suggestFailureCauses" class="muted">
           AI failure suggestions are off in Settings.
         </p>
-        <div v-if="toClassify.length" class="rows">
+        <div v-if="toClassify.length" class="rows flush">
           <article v-for="trial in listed" :key="trial.id">
             <FailureCategory
               :project-id="projectId"
@@ -231,14 +231,6 @@ function refresh() {
 .trial {
   position: relative;
   min-width: 0;
-}
-
-article:first-child {
-  padding-top: 0;
-}
-
-article:last-child {
-  padding-bottom: 0;
 }
 
 @media (max-width: 860px) {

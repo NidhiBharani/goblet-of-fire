@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseHarnessManifest, type HarnessManifest } from '@goblet/contracts';
+import { chatAndAttemptIds, tokenAndRuleProbe } from '@goblet/testing/platform';
+import { z } from 'zod';
 
 /** Where the platform's Compose file is: this repo, or the copy of it a test run started. */
 const root = () => process.env['PLATFORM_FOLDER'] ?? resolve(import.meta.dirname, '..');
@@ -51,12 +53,20 @@ export function manifests(): [HarnessManifest, ...HarnessManifest[]] {
   return [first, ...others];
 }
 
-/** What people call a harness: the label its adapter gives itself. */
-export function harnessLabel(name: string): string {
-  const file = resolve(root(), 'eval/harnesses', name, 'capabilities.json');
-  const adapter: unknown = JSON.parse(readFileSync(file, 'utf8'));
-  if (adapter && typeof adapter === 'object' && 'label' in adapter) return String(adapter.label);
-  throw new Error(`No label in ${file}`);
+/** The folder of a harness, by its name. */
+export function harnessFolder(name: string): string {
+  return resolve(root(), 'eval/harnesses', name);
+}
+
+const adapterEntry = z.object({
+  label: z.string(),
+  settings: z.object({ memory_mode: z.object({ reason: z.string().optional() }) }),
+});
+
+/** What the adapter of a harness says of itself, as far as it is read here. */
+export function capabilities(name: string): z.infer<typeof adapterEntry> {
+  const file = resolve(harnessFolder(name), 'capabilities.json');
+  return adapterEntry.parse(JSON.parse(readFileSync(file, 'utf8')));
 }
 
 /** The runner images the start built, which carry the tag this test run gave them. */
@@ -76,25 +86,14 @@ function trialParts(project: string): { containers: string[]; networks: string[]
 }
 
 /**
- * Prints each attempt the model gateway or the egress proxy still knows, by its token or its rule.
- * Only the orchestrator reaches both, so this runs there.
+ * What there still is of any trial or chat: containers, networks, gateway tokens and egress proxy
+ * rules.
  */
-const FIND_TOKENS_AND_RULES = `
-  const { GATEWAY_CONTROL_URL, EGRESS_CONTROL_URL } = process.env;
-  for (const id of process.argv.slice(1)) {
-    const token = await fetch(GATEWAY_CONTROL_URL + '/attempts/' + id);
-    if (token.status !== 404) console.log('token of ' + id);
-    const rule = await fetch(EGRESS_CONTROL_URL + '/rules/' + id + '/requests');
-    if (rule.status !== 404) console.log('rule of ' + id);
-  }`;
-
-/** What there still is of any trial: containers, networks, gateway tokens and egress proxy rules. */
 export function leftBehind(): string[] {
   const { containers, networks } = trialParts(process.env['COMPOSE_PROJECT_NAME'] ?? '');
-  const attempts = query('SELECT "id" FROM "Attempt"');
-  if (attempts.length === 0) throw new Error('No trial has run');
-  const node = ['node', '--input-type=module', '--eval', FIND_TOKENS_AND_RULES, '--', ...attempts];
-  const args = ['compose', 'exec', '-T', 'orchestrator', ...node];
+  const ids = query(chatAndAttemptIds);
+  if (ids.length === 0) throw new Error('No trial or chat has run');
+  const args = ['compose', ...tokenAndRuleProbe(ids)];
   return [
     ...containers.map((id) => `container ${id}`),
     ...networks.map((id) => `network ${id}`),

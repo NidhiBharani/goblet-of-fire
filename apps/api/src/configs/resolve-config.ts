@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import { requireBuild } from '../adapters/builds.js';
-import { lockedModel } from '../models/versions.js';
 import { checkHarness, checkResources } from './component-support.js';
 import { inspectConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { contentHash } from '../content-hash.js';
@@ -65,7 +64,7 @@ export async function resolveConfig(
     contentHash: contentHash({
       modelEntryVersionId,
       harnessBuildId,
-      // Explicit inheritance and an older config with no timeout are the same execution.
+      // An explicit null inherits the proxy link, as leaving the timeout out does.
       modelSettings: {
         ...modelSettings,
         timeoutSeconds: modelSettings.timeoutSeconds ?? undefined,
@@ -132,8 +131,6 @@ export async function resolveSnapshot(
   config: ConfigVersion,
 ) {
   const { modelConfigVersionId, harnessConfigVersionId } = config;
-  if (!modelConfigVersionId || !harnessConfigVersionId)
-    throw new BadRequestException('Select a model config version and a harness config version.');
   const resolved = await resolveConfig(tx, projectId, {
     modelConfigVersionId,
     harnessConfigVersionId,
@@ -164,19 +161,14 @@ export async function unavailableForTrial(
 ) {
   const { modelConfigVersionId, harnessConfigVersionId, harnessBuildId } = config;
   try {
-    if (modelConfigVersionId && harnessConfigVersionId) {
-      const { model, modelState } = await selectedVersions(
-        tx,
-        projectId,
-        modelConfigVersionId,
-        harnessConfigVersionId,
-      );
-      if (modelState !== 'approved') return model.model + ' is ' + modelState + '.';
-      await checkResources(tx, projectId, harnessSettingsSchema.parse(config.harnessSettings));
-    } else {
-      const model = await lockedModel(tx, config.modelEntryId);
-      if (model.state !== 'approved') return model.name + ' is ' + model.state + '.';
-    }
+    const { model, modelState } = await selectedVersions(
+      tx,
+      projectId,
+      modelConfigVersionId,
+      harnessConfigVersionId,
+    );
+    if (modelState !== 'approved') return model.model + ' is ' + modelState + '.';
+    await checkResources(tx, projectId, harnessSettingsSchema.parse(config.harnessSettings));
     await requireBuild(tx, harnessBuildId);
     return null;
   } catch (error) {
@@ -190,13 +182,5 @@ export async function trialVersions(database: Prisma.TransactionClient, configVe
     where: { id: configVersionId },
     include: { config: { select: { projectId: true } } },
   });
-  if (config.modelConfigVersionId)
-    return (await resolveSnapshot(database, config.config.projectId, config)).versions;
-  await requireBuild(database, config.harnessBuildId);
-  const checked = await inspectConfig(database, {
-    ...config,
-    settings: configSettingsSchema.parse(config.settings),
-  });
-  refuseInvalid(checked.reasons);
-  return checked.versions;
+  return (await resolveSnapshot(database, config.config.projectId, config)).versions;
 }

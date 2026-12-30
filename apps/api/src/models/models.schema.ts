@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { familySchema, reason, versionFields } from '../capabilities/capabilities.schema.js';
+import {
+  familySchema,
+  reason,
+  versionFields,
+  settingSchema,
+} from '../capabilities/capabilities.schema.js';
 import { typedText } from '../typed-text.js';
 
 export const limit = z.int().positive().max(2147483647).nullable();
@@ -134,11 +139,9 @@ export const modelDetailSchema = modelSchema.extend({
       experimentId: z.string(),
     }),
   ),
-  requiresRescore: z.boolean(),
 });
 export type ModelDetail = z.infer<typeof modelDetailSchema>;
 
-import { settingSchema } from '../capabilities/capabilities.schema.js';
 export const capabilityEstimateSchema = z.object({
   calls: z.number(),
   costUsd: z.number().nullable(),

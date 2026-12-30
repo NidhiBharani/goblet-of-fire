@@ -134,8 +134,16 @@ const addressChoices = computed(() =>
   [...new Set([...props.limits.limits.addresses, ...plan.value.execution.addresses])].sort(),
 );
 
-function reset(...settings: SettingName[]): void {
-  plan.value = resetSettings(plan.value, props.basis, settings);
+/** What every row of a setting is given. */
+function row(setting: SettingName) {
+  return {
+    setting,
+    review: props.review,
+    bare: props.defaults,
+    onReset: () => {
+      plan.value = resetSettings(plan.value, props.basis, [setting]);
+    },
+  };
 }
 </script>
 
@@ -144,24 +152,13 @@ function reset(...settings: SettingName[]): void {
     <div :class="{ column: !defaults }">
       <AppCard v-if="!defaults" title="Trials and tasks">
         <div>
-          <SettingRow
-            setting="tasksUsed"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('tasksUsed')"
-          >
+          <SettingRow v-bind="row('tasksUsed')">
             <span v-if="!plan.taskSetVersionId" class="muted"
               >Choose a task set version on Plan.</span
             >
             <ChoiceButtons v-else :choices="taskChoices" :chosen="chosenTasks" @choose="useTasks" />
           </SettingRow>
-          <SettingRow
-            v-slot="{ labelledBy }"
-            setting="trialsPerMainTask"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('trialsPerMainTask')"
-          >
+          <SettingRow v-slot="{ labelledBy }" v-bind="row('trialsPerMainTask')">
             <input
               v-model.number="plan.trialsPerTask.main"
               type="number"
@@ -171,13 +168,7 @@ function reset(...settings: SettingName[]): void {
               :aria-labelledby="labelledBy"
             />
           </SettingRow>
-          <SettingRow
-            v-slot="{ labelledBy }"
-            setting="trialsPerOtherTask"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('trialsPerOtherTask')"
-          >
+          <SettingRow v-slot="{ labelledBy }" v-bind="row('trialsPerOtherTask')">
             <input
               v-model.number="plan.trialsPerTask.other"
               type="number"
@@ -196,12 +187,7 @@ function reset(...settings: SettingName[]): void {
             :configs
             :project-defaults="defaults ? undefined : basis.projectDefaults?.analysis"
           />
-          <SettingRow
-            setting="confidenceLevel"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('confidenceLevel')"
-          >
+          <SettingRow v-bind="row('confidenceLevel')">
             <ChoiceButtons
               :choices="levels"
               :chosen="plan.analysis.confidenceLevel"
@@ -210,12 +196,9 @@ function reset(...settings: SettingName[]): void {
           </SettingRow>
           <SettingRow
             v-slot="{ labelledBy }"
-            setting="minimumDifference"
+            v-bind="row('minimumDifference')"
             unit="points"
             hint="0 counts every difference"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('minimumDifference')"
           >
             <input
               v-model.number="minimumDifference"
@@ -229,12 +212,9 @@ function reset(...settings: SettingName[]): void {
           </SettingRow>
           <SettingRow
             v-slot="{ labelledBy }"
-            setting="maximumUnscored"
+            v-bind="row('maximumUnscored')"
             unit="%"
             hint="Above it a config gets no verdict"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('maximumUnscored')"
           >
             <input
               v-model.number="plan.analysis.maximumUnscored"
@@ -246,7 +226,7 @@ function reset(...settings: SettingName[]): void {
               :aria-labelledby="labelledBy"
             />
           </SettingRow>
-          <SettingRow setting="groupBy" :review="review" :bare="defaults" @reset="reset('groupBy')">
+          <SettingRow v-bind="row('groupBy')">
             <ChoiceButtons
               :choices="groupings"
               :chosen="plan.analysis.groupBy"
@@ -263,12 +243,9 @@ function reset(...settings: SettingName[]): void {
             v-for="{ setting, unit, limit, min, max, step } in amounts"
             :key="setting"
             v-slot="{ labelledBy }"
-            :setting="setting"
+            v-bind="row(setting)"
             :unit="unit"
             :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
-            :review="review"
-            :bare="defaults"
-            @reset="reset(setting)"
           >
             <input
               v-model.number="plan.execution[setting]"
@@ -280,21 +257,12 @@ function reset(...settings: SettingName[]): void {
               :aria-labelledby="labelledBy"
             />
           </SettingRow>
-          <SettingRow
-            setting="spendingCap"
-            :hint="capHint"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('spendingCap')"
-          >
+          <SettingRow v-bind="row('spendingCap')" :hint="capHint">
             <SpendingCapField v-model="plan.execution.spendingCap" />
           </SettingRow>
           <SettingRow
-            setting="addresses"
+            v-bind="row('addresses')"
             :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('addresses')"
           >
             <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
             <div v-else class="addresses">
@@ -308,37 +276,21 @@ function reset(...settings: SettingName[]): void {
       </SettingGroup>
       <AppCard v-if="!defaults" title="Inspection">
         <div>
-          <SettingRow
-            setting="traceDetail"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('traceDetail')"
-          >
+          <SettingRow v-bind="row('traceDetail')">
             <ChoiceButtons
               :choices="traceDetails"
               :chosen="plan.inspection.traceDetail"
               @choose="plan.inspection.traceDetail = $event"
             />
           </SettingRow>
-          <SettingRow
-            setting="retainedFiles"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('retainedFiles')"
-          >
+          <SettingRow v-bind="row('retainedFiles')">
             <ChoiceButtons
               :choices="retainedFiles"
               :chosen="plan.inspection.retainedFiles"
               @choose="plan.inspection.retainedFiles = $event"
             />
           </SettingRow>
-          <SettingRow
-            setting="suggestFailureCauses"
-            hint="A person assigns the cause"
-            :review="review"
-            :bare="defaults"
-            @reset="reset('suggestFailureCauses')"
-          >
+          <SettingRow v-bind="row('suggestFailureCauses')" hint="A person assigns the cause">
             <ChoiceButtons
               :choices="onOrOff"
               :chosen="plan.inspection.suggestFailureCauses ? 'on' : 'off'"

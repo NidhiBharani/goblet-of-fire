@@ -2,6 +2,7 @@ import {
   parseJudgeAgreementResult,
   isRubricResult,
   type JudgeAgreementRequest,
+  type RubricResult,
 } from '@goblet/contracts';
 import { z } from 'zod';
 import type { Database } from '../database/database.js';
@@ -53,7 +54,7 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
     .array(
       z.object({
         number: z.number(),
-        rubric: z.custom<import('@goblet/contracts').RubricResult>(isRubricResult),
+        rubric: z.custom<RubricResult>(isRubricResult),
       }),
     )
     .parse(job.marks);

@@ -4,12 +4,11 @@ import type { TaskResults } from '@goblet/api/results';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { holds, useSession } from '../access/session';
-import { trialResults } from '../trials/trial-results';
+import ResultBadge from '../trials/ResultBadge.vue';
 import { showCount, showDuration } from '../trials/trace-figures';
 import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import StateBadge from '../ui/StateBadge.vue';
 import { counted } from '../ui/words';
 import EvaluatedSettings from './EvaluatedSettings.vue';
 import MatrixPivot from './MatrixPivot.vue';
@@ -51,7 +50,7 @@ const figures = computed(
         const f = props.leavesOut ? side.leftOut : side.countedAsFailures;
         return [
           id,
-          f && {
+          {
             ...f,
             id,
             name: props.labels.name(id),
@@ -143,9 +142,7 @@ function summary(cells: MatrixCell[]) {
             }"
             >Trial {{ trial.index }} and trace</RouterLink
           >
-          <StateBadge :tone="trialResults[trial.result].tone">{{
-            trialResults[trial.result].label
-          }}</StateBadge>
+          <ResultBadge :result="trial.result" />
           <span v-if="leavesOut && trial.result === 'failed_awaiting_diagnosis'">Left out</span>
         </li>
       </ul>

@@ -1,6 +1,4 @@
-import { startExperiment } from '../start-experiment.js';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { recallTasks, startExperiment } from '../start-experiment.js';
 import { parseComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
@@ -10,6 +8,7 @@ import { resultOf } from '../trial-page.js';
 test.setTimeout(300_000);
 
 import { filter, openExperiments, region, waitForVerdict } from '../results-page.js';
+import { validExamples } from '../contract-examples.js';
 /** The value beside a name on the verdict card. */
 const figure = (page: Page, name: string) =>
   region(page, 'Verdict')
@@ -20,13 +19,7 @@ function comparisonPlan(page: Page, name: string) {
   return startExperiment(page, name, {
     baselinePrice: { inputUsdPerMillion: 1, outputUsdPerMillion: 2 },
     // The second model passes the ten, and Slow check awaits a diagnosis on both.
-    main: [
-      ...Array.from(
-        { length: 10 },
-        (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
-      ),
-      'Slow check',
-    ],
+    main: [...recallTasks(10), 'Slow check'],
     trialsPerTask: { main: 1, other: 5 },
     analysis: { confidenceLevel: 90, maximumUnscored: 10 },
   });
@@ -136,7 +129,7 @@ test('the recorded verdict shows its figures, analysis conditions and spending',
   await expect(spend).toContainText('Incomplete');
   const grid = region(page, 'Results by what a task measures');
   await expect(grid).toContainText('Control');
-  await expect(grid).toContainText('No verdict');
+  await expect(grid).toContainText('Groups carry no verdict');
   await expect(grid).toContainText('90.9%');
   await expect(spend.getByRole('row').filter({ hasText: 'Retries' })).toContainText(
     'Not estimated',
@@ -255,19 +248,9 @@ test('making a rescore official keeps recorded and revised evidence separate', a
   await expect(page.getByRole('link', { name: 'Task used for scoring' })).toBeVisible();
 });
 
-/** What the contract's examples of a comparison result hold, as far as it is read here. */
-function isExamples(content: unknown): content is { valid: Record<string, unknown> } {
-  return typeof content === 'object' && content !== null && 'valid' in content;
-}
-
 /** An example of the contract, with these ids in place of its own. */
 function readExample(name: string, ids: Record<string, string>): ComparisonResult {
-  const folder = resolve(import.meta.dirname, '../../packages/contracts/examples');
-  const content: unknown = JSON.parse(
-    readFileSync(resolve(folder, 'ComparisonResult.json'), 'utf8'),
-  );
-  if (!isExamples(content)) throw new Error('The contract has no examples');
-  let text = JSON.stringify(content.valid[name]);
+  let text = JSON.stringify(validExamples('ComparisonResult.json')[name]);
   for (const [theirs, own] of Object.entries(ids)) text = text.replaceAll(theirs, own);
   return parseComparisonResult(JSON.parse(text));
 }

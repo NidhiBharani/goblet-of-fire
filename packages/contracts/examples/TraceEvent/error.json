@@ -23,23 +23,9 @@
     }
   },
   "invalid": {
-    "no message": {
-      "remove": "message",
-      "fault": "message"
-    },
-    "does not say where": {
-      "remove": "where",
-      "fault": "where"
-    },
-    "does not say whose fault": {
-      "remove": "fault",
-      "fault": "fault"
-    },
-    "a fault that does not exist": {
-      "change": {
-        "fault": "judge"
-      },
-      "fault": "fault"
-    }
+    "no message": { "path": "/message", "remove": true, "fault": "message" },
+    "does not say where": { "path": "/where", "remove": true, "fault": "where" },
+    "does not say whose fault": { "path": "/fault", "remove": true, "fault": "fault" },
+    "a fault that does not exist": { "path": "/fault", "value": "judge", "fault": "fault" }
   }
 }

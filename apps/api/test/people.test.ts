@@ -6,17 +6,16 @@ import {
   adminEmail,
   hoursLater,
   newPassword,
-  Platform,
-  usePasswordLink,
   versionsToRun,
   Visitor,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 import { readMail, tokenIn } from './inbox.js';
 import { startInbox } from './services.js';
 
 let inbox: Awaited<ReturnType<typeof startInbox>>;
-let platform: Platform;
-let api: Awaited<ReturnType<Platform['startApi']>>;
+let api: StartedApi;
 let admin: Visitor;
 let projectId: string;
 const password = newPassword();
@@ -25,7 +24,7 @@ const idSchema = z.object({ id: z.string() });
 const accounts = async () =>
   z
     .array(idSchema.extend({ email: z.string(), state: z.string(), lastAdmin: z.boolean() }))
-    .parse((await admin.call('GET', '/api/accounts')).body);
+    .parse(await admin.read('GET', '/api/accounts'));
 async function accountId(email: string) {
   const person = (await accounts()).find((p) => p.email === email);
   if (!person) throw new Error('Missing account');
@@ -33,39 +32,31 @@ async function accountId(email: string) {
 }
 beforeAll(async () => {
   inbox = await startInbox();
-  platform = await Platform.start({
+  api = await startApi({
     INBOX_HOST: inbox.host,
     INBOX_SMTP_PORT: String(inbox.port),
     TEST_ACCOUNTS_PASSWORD: password,
   });
-  api = await platform.startApi();
-  admin = visitor();
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  projectId =
-    z.object({ projects: z.array(idSchema) }).parse((await admin.call('GET', '/api/session')).body)
-      .projects[0]?.id ?? '';
+  ({ admin, projectId } = api);
 });
 afterEach(() => {
   vi.useRealTimers();
 });
 afterAll(async () => {
-  await api.app.close();
-  await platform.stop();
+  await api.stop();
   await inbox.stop();
 });
 
 const invite = async (email: string) =>
   idSchema
     .extend({ link: z.string() })
-    .parse(
-      (await admin.call('POST', '/api/invitations', { email, projectId, role: 'author' })).body,
-    );
+    .parse(await admin.read('POST', '/api/invitations', { email, projectId, role: 'author' }));
 const read = (link: string) =>
   visitor().call('POST', '/api/invitation/read', { token: tokenIn(link, 'invitation') });
 const status = async (id: string) =>
   z
     .array(idSchema.extend({ state: z.string() }))
-    .parse((await admin.call('GET', '/api/invitations')).body)
+    .parse(await admin.read('GET', '/api/invitations'))
     .find((row) => row.id === id)?.state;
 
 async function expectGone(link: string, reason: RegExp) {
@@ -88,7 +79,7 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
   });
   const fresh = z
     .object({ link: z.string() })
-    .parse((await admin.call('POST', `/api/invitations/${id}/send-again`)).body);
+    .parse(await admin.read('POST', `/api/invitations/${id}/send-again`));
   await expectGone(link, /Mara/);
   const person = visitor();
   const accept = () =>
@@ -102,7 +93,7 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
   expect(await status(id)).toBe('accepted');
   const profile = z
     .object({ state: z.string(), confirmedAt: z.iso.datetime() })
-    .parse((await person.call('GET', '/api/account')).body);
+    .parse(await person.read('GET', '/api/account'));
   expect(profile.state).toBe('active');
   expect((await person.call('GET', '/api/session')).body).toMatchObject({ roles: ['author'] });
   expect(
@@ -121,7 +112,7 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
     'Sample project: Reviewer',
   );
   await admin.call('PUT', path, { roles: [] });
-  expect((await person.call('GET', '/api/session')).status).toBe(403);
+  await person.ok(403, 'GET', '/api/session');
   expect(await readMail(inbox.url, email, 'Account access', 3)).toContain('none');
 });
 
@@ -148,10 +139,8 @@ test('last admin is protected and a pending request can be declined', async () =
   const email = 'no-role@test.example';
   const person = visitor();
   await person.signIn(email, password);
-  expect(
-    (await admin.call('POST', '/api/accounts/' + (await accountId(email)) + '/decline')).status,
-  ).toBe(204);
-  expect((await person.call('GET', '/api/account')).status).toBe(401);
+  await admin.ok(204, 'POST', '/api/accounts/' + (await accountId(email)) + '/decline');
+  await person.ok(401, 'GET', '/api/account');
   expect(await readMail(inbox.url, email, 'Account access')).toContain('unable to approve');
 });
 
@@ -163,9 +152,7 @@ test('hand-over moves Own, deactivation ends sessions and keeps the creator', as
   await next.signIn('second-engineer@test.example', password);
   const path = '/api/accounts/' + (await accountId(email));
   const experiments = `/api/projects/${projectId}/experiments`;
-  const { id } = idSchema.parse(
-    (await owner.call('POST', experiments, { name: 'Hand over' })).body,
-  );
+  const { id } = idSchema.parse(await owner.read('POST', experiments, { name: 'Hand over' }));
   const control = (v: Visitor) => v.call('POST', experiments + '/' + id + '/start', {});
   expect((await control(next)).status).toBe(403);
   expect((await admin.call('GET', path + '/owned')).body).toMatchObject({
@@ -182,19 +169,19 @@ test('hand-over moves Own, deactivation ends sessions and keeps the creator', as
   expect((await transfer(path)).status).toBe(204);
   expect((await control(owner)).status).toBe(403);
   expect((await control(next)).status).toBe(409);
-  expect((await admin.call('POST', path + '/deactivate')).status).toBe(204);
-  expect((await owner.call('GET', '/api/account')).status).toBe(401);
+  await admin.ok(204, 'POST', path + '/deactivate');
+  await owner.ok(401, 'GET', '/api/account');
   expect((await visitor().signIn(email, password)).status).toBe(401);
   expect((await next.call('GET', experiments + '/' + id)).body).toMatchObject({
     owner: { id: toAccountId },
     createdBy: { name: 'Engineer' },
   });
   await admin.call('POST', path + '/activate');
-  expect((await owner.call('GET', '/api/account')).status).toBe(401);
+  await owner.ok(401, 'GET', '/api/account');
   expect((await owner.signIn(email, password)).status).toBe(204);
 });
 
-test('hand-over lists both saved libraries, excluding profiles and combined configs', async () => {
+test('hand-over lists both saved libraries, without the private configs of experiments', async () => {
   const owned = await admin.call(
     'GET',
     '/api/accounts/' + (await accountId(adminEmail)) + '/owned',
@@ -203,18 +190,13 @@ test('hand-over lists both saved libraries, excluding profiles and combined conf
     .object({ items: z.array(z.object({ kind: z.string() })) })
     .parse(owned.body)
     .items.map((item) => item.kind);
-  expect(kinds).not.toContain('agent');
-  expect(kinds).not.toContain('profile');
   expect(kinds).not.toContain('config');
   expect(kinds).toEqual(expect.arrayContaining(['model_config', 'harness_config', 'task']));
   const account = '/api/accounts/' + (await accountId(adminEmail));
-  for (const kind of ['config', 'profile']) {
-    const refused = await admin.call('POST', account + '/hand-over', {
-      toAccountId: await accountId('engineer@test.example'),
-      items: [{ kind, id: projectId }],
-    });
-    expect(refused.status).toBe(400);
-  }
+  await admin.ok(400, 'POST', account + '/hand-over', {
+    toAccountId: await accountId('engineer@test.example'),
+    items: [{ kind: 'config', id: projectId }],
+  });
 });
 
 test('sharing checks both parties and sends only a message and a sign-in protected page link', async () => {
@@ -222,9 +204,9 @@ test('sharing checks both parties and sends only a message and a sign-in protect
   await reviewer.signIn('reviewer@test.example', password);
   const root = '/api/projects/' + projectId;
   const versions = await versionsToRun(admin, projectId);
-  const trial = idSchema.parse((await admin.call('POST', root + '/trials', versions)).body);
+  const trial = idSchema.parse(await admin.read('POST', root + '/trials', versions));
   const experiment = idSchema.parse(
-    (await admin.call('POST', root + '/experiments', { name: 'Private result' })).body,
+    await admin.read('POST', root + '/experiments', { name: 'Private result' }),
   );
   const to = 'author@test.example';
   const toAccountId = await accountId(to);
@@ -255,13 +237,13 @@ test('sharing checks both parties and sends only a message and a sign-in protect
     const list = root + '/share-recipients?type=' + type + '&id=' + id;
     const choices = z
       .array(idSchema)
-      .parse((await admin.call('GET', list)).body)
+      .parse(await admin.read('GET', list))
       .map((p) => p.id);
     expect(choices).toContain(toAccountId);
     if (type === 'task') {
       const engineers = z
         .array(idSchema)
-        .parse((await admin.call('GET', list + '&role=engineer')).body)
+        .parse(await admin.read('GET', list + '&role=engineer'))
         .map((p) => p.id);
       expect(engineers).toContain(await accountId('engineer@test.example'));
       expect(engineers).not.toContain(toAccountId);
@@ -269,28 +251,20 @@ test('sharing checks both parties and sends only a message and a sign-in protect
     const input = { type, id, message, toAccountId };
     if (type === 'trial' || type === 'report') {
       expect(choices).not.toContain(reviewerId);
-      expect(
-        (await admin.call('POST', root + '/shares', { ...input, toAccountId: reviewerId })).status,
-      ).toBe(422);
-      expect((await reviewer.call('GET', list)).status).toBe(403);
-      expect((await reviewer.call('POST', root + '/shares', input)).status).toBe(403);
+      await admin.ok(422, 'POST', root + '/shares', { ...input, toAccountId: reviewerId });
+      await reviewer.ok(403, 'GET', list);
+      await reviewer.ok(403, 'POST', root + '/shares', input);
     }
-    expect(
-      (await admin.call('POST', root + '/shares', { ...input, message: 'x'.repeat(501) })).status,
-    ).toBe(400);
+    await admin.ok(400, 'POST', root + '/shares', { ...input, message: 'x'.repeat(501) });
     if (type === 'trial') {
       const recipient = visitor();
       await recipient.signIn(to, password);
       for (const on of [false, true]) {
-        expect(
-          (await recipient.call('PUT', '/api/account/emails', [{ kind: 'shared_page', on }]))
-            .status,
-        ).toBe(200);
-        if (!on) expect((await admin.call('POST', root + '/shares', input)).status).toBe(422);
+        await recipient.ok(200, 'PUT', '/api/account/emails', [{ kind: 'shared_page', on }]);
+        if (!on) await admin.ok(422, 'POST', root + '/shares', input);
       }
     }
-    const sent = await admin.call('POST', root + '/shares', input);
-    expect(sent.status).toBe(202);
+    const sent = await admin.ok(202, 'POST', root + '/shares', input);
     const text = await readMail(inbox.url, to, 'Page shared with you', skip++);
     const link = root.replace('/api', '') + '/' + (path || 'reviews/' + id);
     expect(text.replaceAll('\r', '').trim()).toBe(
@@ -301,17 +275,17 @@ test('sharing checks both parties and sends only a message and a sign-in protect
         '\nhttp://localhost:8080' +
         link,
     );
-    const status = root + '/shares/' + idSchema.parse(sent.body).id;
+    const status = root + '/shares/' + idSchema.parse(sent).id;
     await expect
       .poll(async () => (await admin.call('GET', status)).body)
       .toMatchObject({ state: 'sent' });
-    expect((await reviewer.call('GET', status)).status).toBe(404);
+    await reviewer.ok(404, 'GET', status);
   }
   const account = '/api/accounts/' + reviewerId;
   expect((await admin.call('GET', account + '/owned')).body).toMatchObject({
     openReviews: [{ id: review.id, projectId }],
   });
-  expect((await admin.call('POST', account + '/deactivate')).status).toBe(204);
+  await admin.ok(204, 'POST', account + '/deactivate');
   const reviewPath = root + '/reviews/' + review.id;
   expect((await admin.call('GET', reviewPath)).body).toMatchObject({
     state: 'declined',
@@ -321,7 +295,7 @@ test('sharing checks both parties and sends only a message and a sign-in protect
   expect((await admin.call('GET', account + '/owned')).body).toMatchObject({ openReviews: [] });
   const assign = () => admin.call('PUT', reviewPath + '/reviewer', { reviewerId });
   expect((await assign()).status).toBe(409);
-  expect((await admin.call('POST', account + '/activate')).status).toBe(204);
+  await admin.ok(204, 'POST', account + '/activate');
   expect(await assign()).toMatchObject({ status: 200, body: { state: 'open', reviewerId } });
   await admin.call('POST', account + '/deactivate');
   await admin.call('POST', account + '/activate');
@@ -335,44 +309,40 @@ test('sharing checks both parties and sends only a message and a sign-in protect
     state: 'declined',
     reviewerId: null,
   });
-  expect((await admin.call('POST', account + '/activate')).status).toBe(204);
+  await admin.ok(204, 'POST', account + '/activate');
   await reviewer.signIn('reviewer@test.example', password);
-  expect((await visitor().call('GET', root + '/trials/' + trial.id)).status).toBe(401);
-  expect((await reviewer.call('GET', root + '/trials/' + trial.id)).status).toBe(403);
+  await visitor().ok(401, 'GET', root + '/trials/' + trial.id);
+  await reviewer.ok(403, 'GET', root + '/trials/' + trial.id);
 });
 
 test('a copy of Engineer can be invited and changes take effect on the same session', async () => {
   const list = z.array(z.object({ id: z.string(), grants: z.record(z.string(), z.string()) }));
   const engineer = list
-    .parse((await admin.call('GET', '/api/roles')).body)
+    .parse(await admin.read('GET', '/api/roles'))
     .find((r) => r.id === 'engineer');
   if (!engineer) throw new Error('Missing built-in role');
   const name = 'Project operator';
   const { id: role } = idSchema.parse(
-    (await admin.call('POST', '/api/roles', { name, grants: engineer.grants })).body,
+    await admin.read('POST', '/api/roles', { name, grants: engineer.grants }),
   );
   const email = 'operator@shop.example';
   const { link } = z
     .object({ link: z.string() })
-    .parse((await admin.call('POST', '/api/invitations', { email, projectId, role })).body);
+    .parse(await admin.read('POST', '/api/invitations', { email, projectId, role }));
   expect((await read(link)).body).toMatchObject({ roleName: name });
   expect((await admin.call('GET', '/api/activity?action=invited')).body).toMatchObject({
     entries: containsRow({ targetName: email, detail: name }),
   });
-  expect((await admin.call('DELETE', '/api/roles/' + role)).status).toBe(409);
+  await admin.ok(409, 'DELETE', '/api/roles/' + role);
   const person = visitor();
-  expect(
-    (
-      await person.call('POST', '/api/invitation/use', {
-        name: 'Operator',
-        token: tokenIn(link, 'invitation'),
-        password,
-      })
-    ).status,
-  ).toBe(204);
+  await person.ok(204, 'POST', '/api/invitation/use', {
+    name: 'Operator',
+    token: tokenIn(link, 'invitation'),
+    password,
+  });
   const path = '/api/projects/' + projectId + '/experiments';
-  expect((await person.call('GET', path)).status).toBe(200);
-  expect((await admin.call('PUT', '/api/roles/' + role, { name, grants: {} })).status).toBe(200);
-  expect((await person.call('GET', path)).status).toBe(403);
-  expect((await person.call('GET', '/api/projects/' + projectId)).status).toBe(200);
+  await person.ok(200, 'GET', path);
+  await admin.ok(200, 'PUT', '/api/roles/' + role, { name, grants: {} });
+  await person.ok(403, 'GET', path);
+  await person.ok(200, 'GET', '/api/projects/' + projectId);
 });

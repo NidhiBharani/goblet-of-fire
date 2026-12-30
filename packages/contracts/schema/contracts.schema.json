@@ -1210,10 +1210,10 @@
       }
     },
     "PlannedComparison": {
-      "description": "One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.",
+      "description": "One config compared with its reference.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["config", "planned_groups"],
+      "required": ["config"],
       "properties": {
         "reference": {
           "description": "The reference config's id. Null or omitted uses the overall baseline.",
@@ -1225,13 +1225,6 @@
           "description": "The config's id, given back with its figures.",
           "type": "string",
           "minLength": 1
-        },
-        "planned_groups": {
-          "description": "The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/TaskGroup"
-          }
         }
       }
     },
@@ -1242,12 +1235,12 @@
       "required": ["grouping", "group"],
       "properties": {
         "grouping": {
-          "description": "What the tasks are grouped by, such as agent, grader type or what a task measures.",
+          "description": "What the tasks are grouped by, such as grader type or what a task measures.",
           "type": "string",
           "minLength": 1
         },
         "group": {
-          "description": "The group's id, such as one agent's.",
+          "description": "The group's id.",
           "type": "string",
           "minLength": 1
         }
@@ -1449,7 +1442,7 @@
           }
         },
         "groups": {
-          "description": "The same figures for each group of tasks, in the order the request first names them.",
+          "description": "The figures for each group of tasks, in the order the request first names them. No group has a verdict, and the correction counts none.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/GroupOutcome"
@@ -1461,7 +1454,7 @@
       "description": "What one config shows against the baseline on one group of tasks.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["grouping", "group", "verdict", "stopped_by", "main_tasks", "other_tasks"],
+      "required": ["grouping", "group", "main_tasks", "other_tasks"],
       "properties": {
         "grouping": {
           "description": "What the tasks are grouped by.",
@@ -1472,18 +1465,6 @@
           "description": "The group's id.",
           "type": "string",
           "minLength": 1
-        },
-        "verdict": {
-          "description": "Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.",
-          "type": "string",
-          "enum": ["better", "worse", "inconclusive", "same", "no_verdict"]
-        },
-        "stopped_by": {
-          "description": "Every rule that stopped the verdict. Empty when there is one.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/StoppingRule"
-          }
         },
         "main_tasks": {
           "description": "Null when every main task was left out, or there was none.",
@@ -1530,7 +1511,7 @@
           "$ref": "#/$defs/ExperimentCancelled"
         },
         {
-          "$ref": "#/$defs/GroupNotPlanned"
+          "$ref": "#/$defs/NotPlanned"
         },
         {
           "$ref": "#/$defs/SharedMemory"
@@ -1652,8 +1633,8 @@
         }
       }
     },
-    "GroupNotPlanned": {
-      "description": "No verdict was planned for this group, or for the whole comparison, before the run.",
+    "NotPlanned": {
+      "description": "The comparison was not planned before the run.",
       "type": "object",
       "additionalProperties": false,
       "required": ["rule", "fix"],
@@ -1730,7 +1711,7 @@
           "maximum": 1
         },
         "corrected_p_value": {
-          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.",
+          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group and for a comparison that was not planned.",
           "type": ["number", "null"],
           "exclusiveMinimum": 0,
           "maximum": 1
@@ -1796,7 +1777,7 @@
       "required": ["level", "low", "high"],
       "properties": {
         "level": {
-          "description": "The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.",
+          "description": "The confidence level: that of the comparison's Holm step, or the one asked for in a group and in a comparison that was not planned.",
           "type": "number",
           "exclusiveMinimum": 0,
           "exclusiveMaximum": 1
@@ -2344,7 +2325,7 @@
           "const": "holm"
         },
         "comparisons": {
-          "description": "How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.",
+          "description": "How many planned comparisons the correction counts. Zero for an exploratory request.",
           "type": "integer",
           "minimum": 0
         },
@@ -3574,13 +3555,9 @@
     "RunTask": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["task", "agent", "trials"],
+      "required": ["task", "trials"],
       "properties": {
         "task": {
-          "type": "string",
-          "minLength": 1
-        },
-        "agent": {
           "type": "string",
           "minLength": 1
         },
@@ -3608,6 +3585,11 @@
           "items": {
             "$ref": "#/$defs/RunTask"
           }
+        },
+        "by_task": {
+          "default": true,
+          "description": "Whether to work out the figures of each task as well. They take longer than those of the run.",
+          "type": "boolean"
         },
         "level": {
           "description": "The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.",
@@ -3659,7 +3641,7 @@
     "RunFiguresResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["overall", "by_agent", "by_task"],
+      "required": ["overall", "by_task"],
       "properties": {
         "reliability": {
           "default": null,
@@ -3667,12 +3649,6 @@
         },
         "overall": {
           "$ref": "#/$defs/RunMeasures"
-        },
-        "by_agent": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RunMeasures"
-          }
         },
         "by_task": {
           "type": "array",

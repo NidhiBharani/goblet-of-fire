@@ -16,10 +16,7 @@ export async function deploymentUsage(db: Db, projectId: string | null) {
         where: { projectId, archivedAt: null },
         orderBy: [{ name: 'asc' }, { channel: 'asc' }],
         include: {
-          sharedAllowance: { include: { deployments: { select: { id: true } } } },
-          configVersion: {
-            select: { number: true, config: { select: { projectId: true, name: true } } },
-          },
+          configVersion: { select: { config: { select: { name: true } } } },
           _count: { select: { chats: { where: { createdAt: { gt: since, lte: now } } } } },
         },
       })
@@ -68,28 +65,19 @@ export async function deploymentUsage(db: Db, projectId: string | null) {
       dailySpendUsd,
       configVersionId,
       configVersion,
-      sharedAllowance,
     } = d;
-    const shared = sharedAllowance?.deployments.map((item) => item.id) ?? [];
     return {
       id,
       name,
       channel,
       enabled,
       configVersionId,
-      version:
-        configVersion?.config.projectId === projectId
-          ? { name: configVersion.config.name, number: configVersion.number }
-          : null,
+      configName: configVersion.config.name,
       chats: channel === 'chat' ? d._count.chats : 0,
       callsPerMinute,
       dailySpendUsd: dailySpendUsd.toNumber(),
       ...counts.get(id),
-      ...charges([id]),
-      sharedAllowance: sharedAllowance && {
-        dailySpendUsd: sharedAllowance.dailySpendUsd.toNumber(),
-        ...charges(shared),
-      },
+      ...(charges.get(id) ?? { spentTodayUsd: 0, unknownReplies: 0 }),
     };
   });
   return {

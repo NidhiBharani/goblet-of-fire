@@ -1,31 +1,26 @@
-import type { INestApplication } from '@nestjs/common';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   adminEmail,
   hoursLater,
   newPassword,
-  Platform,
   usePasswordLink,
   Visitor,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 
-const password = newPassword();
-let platform: Platform;
-let app: INestApplication;
-let origin: string;
+let api: StartedApi;
+let password: string;
 let visitor: Visitor;
 
 beforeEach(async () => {
-  platform = await Platform.start();
-  ({ app, origin } = await platform.startApi());
-  visitor = new Visitor(origin);
-  await usePasswordLink(visitor, await platform.setUp(), password);
+  api = await startApi();
+  ({ admin: visitor, adminPassword: password } = api);
 });
 
 afterEach(async () => {
   vi.useRealTimers();
-  await app.close();
-  await platform.stop();
+  await api.stop();
 });
 
 async function isSignedIn(who: Visitor): Promise<boolean> {
@@ -41,7 +36,7 @@ test('no script can read the session cookie, and no other site can send it', () 
 });
 
 test('the cookie travels only over HTTPS when the platform is served over HTTPS', async () => {
-  const secure = await platform.startApi({ env: { PUBLIC_URL: 'https://evals.shop.example' } });
+  const secure = await api.platform.startApi({ env: { PUBLIC_URL: 'https://evals.shop.example' } });
   const elsewhere = new Visitor(secure.origin);
 
   await elsewhere.signIn(adminEmail, password);
@@ -51,11 +46,11 @@ test('the cookie travels only over HTTPS when the platform is served over HTTPS'
 });
 
 test('signing out ends that session and no other', async () => {
-  const elsewhere = new Visitor(origin);
+  const elsewhere = new Visitor(api.origin);
   await elsewhere.signIn(adminEmail, password);
   const { cookie } = visitor;
 
-  expect((await visitor.call('DELETE', '/api/session')).status).toBe(204);
+  await visitor.ok(204, 'DELETE', '/api/session');
   expect(visitor.cookie).toBe('goblet_session=');
 
   visitor.cookie = cookie;
@@ -64,7 +59,7 @@ test('signing out ends that session and no other', async () => {
 });
 
 test('a session survives an API restart and lasts 7 days', async () => {
-  const restarted = await platform.startApi();
+  const restarted = await api.platform.startApi();
   const later = new Visitor(restarted.origin);
   later.cookie = visitor.cookie;
 
@@ -77,10 +72,10 @@ test('a session survives an API restart and lasts 7 days', async () => {
 
 test('changing the password ends every session at once', async () => {
   const changed = newPassword();
-  const link = await platform.setUp({ newLink: true });
+  const link = await api.platform.setUp({ newLink: true });
   expect(await isSignedIn(visitor)).toBe(true);
 
-  const elsewhere = new Visitor(origin);
+  const elsewhere = new Visitor(api.origin);
   await usePasswordLink(elsewhere, link, changed);
 
   expect(await isSignedIn(visitor)).toBe(false);

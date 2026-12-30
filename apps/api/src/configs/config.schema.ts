@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { typedText } from '../typed-text.js';
+import { reasonText, typedText } from '../typed-text.js';
 
 /** What each setting is called, on the page and in a refusal. */
 export const settingNames = {
@@ -12,7 +12,6 @@ export const settingNames = {
   memoryMode: 'Memory',
   skills: 'Skills',
   tools: 'Tools',
-  profiles: 'Agent profile',
 } as const;
 
 const countOf = (setting: keyof typeof settingNames) =>
@@ -21,16 +20,6 @@ const countOf = (setting: keyof typeof settingNames) =>
     .positive(`${settingNames[setting]} must be above zero`);
 
 const id = z.guid().toLowerCase();
-export const profilesSchema = z.discriminatedUnion('mode', [
-  z.strictObject({ mode: z.literal('none') }),
-  // Older versions retain their original mappings for evidence and comparisons.
-  z.strictObject({
-    mode: z.literal('each_agents_own'),
-    versions: z.array(z.strictObject({ agentId: id, profileVersionId: id })).default([]),
-  }),
-  z.strictObject({ mode: z.literal('named'), profileVersionId: id }),
-]);
-
 /** What a config version sets, besides its harness and its model. Null is the model's own default. */
 export const configSettingsSchema = z.strictObject({
   temperature: z
@@ -45,14 +34,9 @@ export const configSettingsSchema = z.strictObject({
   stepBudget: countOf('stepBudget'),
   /** The most tokens one trial may use. */
   tokenBudget: countOf('tokenBudget'),
-  // Reading a version from before these settings never changes its content hash.
-  memoryMode: z.enum(['on', 'on_from_seed', 'shared', 'off']).default('off'),
-  skills: z.enum(['own_and_profile', 'profile_only', 'off']).default('own_and_profile'),
-  tools: z
-    .array(z.enum(['files', 'terminal', 'web_search', 'code_execution']))
-    .nullable()
-    .default(null),
-  profiles: profilesSchema.default({ mode: 'none' }),
+  memoryMode: z.enum(['on', 'on_from_seed', 'shared', 'off']),
+  skills: z.enum(['own_and_profile', 'profile_only', 'off']),
+  tools: z.array(z.enum(['files', 'terminal', 'web_search', 'code_execution'])).nullable(),
 });
 export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 
@@ -68,9 +52,9 @@ export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 export const harnessSettingsSchema = z.strictObject({
   stepBudget: fields.stepBudget,
   tokenBudget: fields.tokenBudget,
-  memoryMode: fields.memoryMode.unwrap(),
-  tools: fields.tools.unwrap(),
-  skills: fields.skills.unwrap(),
+  memoryMode: fields.memoryMode,
+  tools: fields.tools,
+  skills: fields.skills,
   instructions: typedText,
   skillVersionIds: id.array(),
   seedMemoryVersionId: id.nullable(),
@@ -80,7 +64,7 @@ export type HarnessSettings = z.infer<typeof harnessSettingsSchema>;
 /** Equivalences declared by the adapter for a particular release. */
 export const normalizationSchema = z.strictObject({
   toolsAsSet: z.boolean().optional(),
-  defaultTools: fields.tools.unwrap().unwrap().optional(),
+  defaultTools: fields.tools.unwrap().optional(),
   emptyProfileDisablesSkills: z.boolean().optional(),
 });
 
@@ -194,8 +178,7 @@ export type ResolvedConfig = z.infer<typeof resolvedConfigSchema>;
 export const thinkingEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 export const configSummarySchema = z.object({
-  ownerId: z.guid().optional(),
-  archivedAt: z.iso.datetime().optional(),
+  ownerId: z.guid(),
   configId: z.string(),
   versionId: z.string(),
   name: z.string(),
@@ -205,20 +188,16 @@ export const configSummarySchema = z.object({
 });
 export type ConfigSummary = z.infer<typeof configSummarySchema>;
 
-/** What `GET /api/projects/:projectId/configs` answers: each config at its newest version. */
-export const configListSchema = z.array(configSummarySchema);
-
-/** What `GET /api/projects/:projectId/config-versions/:versionId` answers. */
+/** A saved pair of a model and a harness config version, with the settings a trial runs with. */
 export const configVersionSchema = configSummarySchema.extend({
-  modelConfigVersionId: id.nullish(),
-  harnessConfigVersionId: id.nullish(),
-  modelEntryVersionId: id.nullish(),
-  modelEntryNumber: z.int().optional(),
-  harnessSettings: harnessSettingsSchema.nullish(),
+  modelConfigVersionId: id,
+  harnessConfigVersionId: id,
+  modelEntryVersionId: id,
+  modelEntryNumber: z.int(),
+  harnessSettings: harnessSettingsSchema,
   /** Why the version was made. */
   note: z.string(),
   warning: z.string().nullable(),
-  startedFromId: id.nullable(),
   savedById: id.nullable(),
   createdAt: z.iso.datetime(),
   contentHash: z.string(),
@@ -228,26 +207,8 @@ export const configVersionSchema = configSummarySchema.extend({
 });
 export type ConfigVersionAnswer = z.infer<typeof configVersionSchema>;
 
-/** What `GET /api/projects/:projectId/config-versions` answers: every version, newest first. */
+/** What `GET /api/projects/:projectId/experiments/:experimentId/config-versions` answers. */
 export const configVersionListSchema = z.array(configVersionSchema);
-
-/** A change to a config, as all that its next version will hold. */
-export const configChangeSchema = z.strictObject({
-  /** The version it starts from, which stays as it is. */
-  configVersionId: id,
-  harnessBuildId: id,
-  modelEntryId: id,
-  // Omitting this field on edit would silently clear a pinned profile or an old mapping.
-  settings: configSettingsSchema.extend({ profiles: profilesSchema }),
-  reason: typedText.pipe(
-    z
-      .string()
-      .min(1, 'Give a reason for each config change')
-      .max(500)
-      .regex(/^[^\r\n]+$/),
-  ),
-});
-export type ConfigChange = z.infer<typeof configChangeSchema>;
 
 /** What `GET /api/harness-builds` answers: every installed build, by name and then the oldest release first. */
 export const harnessBuildListSchema = z.array(
@@ -261,67 +222,9 @@ export const modelEntryListSchema = z.array(
 );
 export type ModelEntrySummary = z.infer<typeof modelEntryListSchema>[number];
 
-export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }).extend({
-  name: typedText.pipe(z.string().min(1)),
-  settings: configChangeSchema.shape.settings
-    .extend({
-      profiles: configSettingsSchema.shape.profiles,
-      temperature: configSettingsSchema.shape.temperature.default(null),
-      memoryMode: configSettingsSchema.shape.memoryMode.unwrap().optional(),
-      thinkingEffort: configChangeSchema.shape.settings.shape.thinkingEffort.default(null),
-      maxOutputTokens: configSettingsSchema.shape.maxOutputTokens.default(null),
-      stepBudget: countOf('stepBudget').default(30),
-      tokenBudget: countOf('tokenBudget').default(200_000),
-    })
-    .prefault({}),
-});
-export type NewConfig = z.infer<typeof newConfigSchema>;
-
-const differenceValue = z.union([
-  z.string(),
-  id.array(),
-  z.number(),
-  configSettingsSchema.shape.tools.unwrap(),
-  profilesSchema,
-]);
-export const coverageSchema = z.object({
-  awaitingDiagnosis: z.number(),
-  profiles: z.array(
-    z.object({
-      id: z.string(),
-      profileId: z.string(),
-      name: z.string(),
-      number: z.number(),
-      seeded: z.boolean(),
-      // Older recorded demo pages predate harness scope.
-      harnessName: z.string().nullable().default(null),
-      incompatibleBuilds: z.record(z.string(), z.string()).default({}),
-    }),
-  ),
-  versions: z.array(
-    configVersionSchema.extend({
-      differences: z.array(
-        z.object({
-          part: z.string(),
-          name: z.string(),
-          from: differenceValue,
-          to: differenceValue,
-        }),
-      ),
-      scoreVersion: z.number().nullable(),
-      author: z.string().nullable(),
-      modelState: z.string(),
-      tested: z.boolean().nullable(),
-      verdict: z.enum(['better', 'worse', 'inconclusive', 'same', 'no_verdict']).nullable(),
-      experiment: z.string().nullable(),
-    }),
-  ),
-});
-export type CoverageVersion = z.infer<typeof coverageSchema>['versions'][number];
-
 const component = z.strictObject({
-  name: newConfigSchema.shape.name,
-  reason: configChangeSchema.shape.reason,
+  name: typedText.pipe(z.string().min(1)),
+  reason: reasonText('Give a reason for each config change'),
 });
 export const newModelConfigSchema = component.extend({
   modelEntryVersionId: id,

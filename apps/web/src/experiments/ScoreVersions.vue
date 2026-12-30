@@ -248,13 +248,6 @@ const mayRescore = computed(
   position: relative;
 }
 
-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 /* An experiment can have many tasks, and few of them change. */
 .tasks {
   max-height: 340px;

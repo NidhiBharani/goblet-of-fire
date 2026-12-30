@@ -50,7 +50,6 @@ export async function checkWrite(db: Database, request: Request<Record<string, s
   >`SELECT 1 FROM platform_item i WHERE "projectId"=${projectId}::uuid AND "archivedAt" IS NOT NULL AND (
  id=ANY(${ids}::uuid[]) OR
  id IN (SELECT "taskId" FROM "TaskVersion" WHERE id=ANY(${ids}::uuid[])) OR
- id IN (SELECT "configId" FROM "ConfigVersion" WHERE id=ANY(${ids}::uuid[])) OR
  id IN (SELECT r."experimentId" FROM "Trial" t JOIN "Run" r ON t."runId"=r.id WHERE t.id=ANY(${ids}::uuid[])) OR
  id IN (SELECT "taskId" FROM "TaskReview" WHERE id=ANY(${ids}::uuid[]))
  ) LIMIT 1`;

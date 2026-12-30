@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import type { Account } from '../generated/prisma/client.js';
 import { hashPassword, passwordMatches } from './passwords.js';
-import { sha256 } from './secret-token.js';
+import { sha256 } from '../content-hash.js';
 
 @Injectable()
 export class Accounts {

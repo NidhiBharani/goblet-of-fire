@@ -50,6 +50,23 @@ export function cost(e: Omit<z.infer<typeof estimateSchema>, 'modelEntryId'>) {
   ].join(', ');
 }
 
+/** A person's mark of one criterion, while it can still be without a decision. */
+export interface Mark {
+  id: string;
+  met: boolean | null;
+  note: string;
+}
+/** One mark for each criterion: what was saved for it, or an empty one. */
+export function marksFor(
+  criteria: { id: string }[] | undefined,
+  saved: Mark[] | null | undefined,
+): Mark[] {
+  return (criteria ?? []).map(({ id }) => {
+    const mark = saved?.find((m) => m.id === id);
+    return { id, met: mark?.met ?? null, note: mark?.note ?? '' };
+  });
+}
+
 const replies = z.array(
   z.object({
     number: z.number(),

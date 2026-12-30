@@ -68,7 +68,7 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
         task,
         {
           trialId,
-          terms: trialTermsSchema.parse(trial.terms ?? settings.defaultTrialTerms),
+          terms: trialTermsSchema.parse(trial.terms),
           projectId: trial.projectId,
           filesOmitted: filesOmitted(trial.leftOut),
           scoring: version,

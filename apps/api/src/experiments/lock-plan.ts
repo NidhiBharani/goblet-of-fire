@@ -8,12 +8,12 @@ import { requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { trialVersions } from '../configs/resolve-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
-import { trialProfiles } from '../configs/lock-profiles.js';
 import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { trialTermsSchema } from '../trials/trial.schema.js';
 import type { Estimate } from './estimate.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import { orderTrials } from './run-order.js';
 import { designOf, isWithinLimits } from './statistical-calibration.js';
 
@@ -49,7 +49,7 @@ export async function lockPlan(
     copies,
   }: Lock,
 ): Promise<void> {
-  const { baselineId, compared, tasks } = plan;
+  const { tasks } = plan;
   const { required, judge, limitations, oracleConflict } = await planJudge(transaction, plan);
   if (oracleConflict) throw new ConflictException(oracleConflict);
   const review = await planReviews(transaction, projectId, tasks);
@@ -86,10 +86,7 @@ export async function lockPlan(
     where: { projectId },
     _max: { number: true },
   });
-  const configVersionIds = [
-    baselineId ?? [],
-    compared.map(({ configVersionId }) => configVersionId),
-  ].flat();
+  const configVersionIds = plannedIds(plan);
   const snapshots = new Map<string, Awaited<ReturnType<typeof trialVersions>>>();
   for (const id of configVersionIds) snapshots.set(id, await trialVersions(transaction, id));
   const runs = await transaction.run.createManyAndReturn({
@@ -114,14 +111,6 @@ export async function lockPlan(
       'Restore or enable the selected tasks and task set before starting.',
     );
   const byVersion = new Map(versions.map((v) => [v.id, v.limits]));
-  const profileFor = repeatedFromId
-    ? null
-    : await trialProfiles(
-        transaction,
-        projectId,
-        configVersionIds,
-        tasks.map((task) => task.taskVersionId),
-      );
   // Every trial of a given config and task was locked with the same versions.
   const pinned = repeatedFromId
     ? await transaction.trial.findMany({
@@ -129,7 +118,6 @@ export async function lockPlan(
         select: {
           configVersionId: true,
           taskVersionId: true,
-          profileVersionId: true,
           modelEntryVersionId: true,
           adapterEntryId: true,
           pairEntryId: true,
@@ -169,13 +157,12 @@ export async function lockPlan(
     }
     const place = before + 1;
     const previous = original.get(configVersionId + ' ' + taskVersionId);
-    if (!profileFor && !previous)
+    if (repeatedFromId && !previous)
       throw new ConflictException('The original trial versions are missing.');
     const versions = previous ?? {
       configVersionId,
       taskVersionId,
       ...snapshots.get(configVersionId),
-      profileVersionId: profileFor?.(configVersionId, taskVersionId) ?? null,
     };
     return [
       {

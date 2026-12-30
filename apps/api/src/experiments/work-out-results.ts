@@ -3,10 +3,18 @@ import {
   type ComparisonRequest,
   type ComparisonResult,
 } from '@goblet/contracts';
-import { callInternal, PlatformFault } from '../orchestrator/internal-call.js';
+import { PlatformFault, postInternal } from '../orchestrator/internal-call.js';
 
 /** Resampling many trials takes longer than any other call to the grading service. */
 const ANSWER_LIMIT_MS = 5 * 60_000;
+
+/** The two stored forms of a comparison, checked against the contract. */
+export function readForms(stored: { countedAsFailures: unknown; leftOut: unknown }) {
+  return {
+    countedAsFailures: parseComparisonResult(stored.countedAsFailures),
+    leftOut: parseComparisonResult(stored.leftOut),
+  };
+}
 
 /** Both forms use exactly the same trials and seed (ADR-0011). */
 export async function workOutResults(
@@ -30,12 +38,7 @@ export async function workOutResults(
 
   async function compare(request: ComparisonRequest): Promise<ComparisonResult> {
     const address = new URL('/compare', gradingUrl).href;
-    const answer = await callInternal('The grading service', address, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
-    });
+    const answer = await postInternal('The grading service', address, request, ANSWER_LIMIT_MS);
     if (!answer.ok) {
       const status = String(answer.status);
       throw new PlatformFault(`The grading service refused a call, with status ${status}.`);

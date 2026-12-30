@@ -5,6 +5,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { MadeExperiment } from './experiment.schema.js';
 import { findOverLimits } from './over-limits.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import { previewCopy } from './preview-copy.js';
 import { budget } from './project-budget.js';
 
@@ -31,8 +32,7 @@ export async function setupProblems(
   for (const { taskVersionId: id } of plan.tasks)
     checkItem('Task', id, tasks.find((t) => t.id === id)?.task);
   for (const t of preview.tasks) for (const reason of t.misfits) report('Task', t.name, reason);
-  for (const id of [plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]) {
-    if (!id) continue;
+  for (const id of plannedIds(plan)) {
     const version = parts.configVersions.find((v) => v.versionId === id);
     const stored = await db.configVersion.findUnique({
       where: { id, config: { projectId } },

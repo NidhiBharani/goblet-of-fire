@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { named } from './answers.js';
+import { harnessBuilds, modelEntries } from './catalogue.js';
 
 /** Select exactly these version labels, in this order, in a saved draft. */
 export async function openMatrix(page: Page, models: string[], harnesses: string[]) {
@@ -29,9 +31,8 @@ export async function chooseMatrix(page: Page, models: string[], harnesses: stri
 export async function matrixChoices(page: Page, prefix: string) {
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0];
   if (!project) throw new Error('Open a project first');
-  const entries: unknown = await (await page.request.get('/api/model-entries')).json();
-  const builds: unknown = await (await page.request.get('/api/harness-builds')).json();
-  if (!Array.isArray(entries) || !Array.isArray(builds)) throw new Error('Missing catalogue');
+  const entries = await modelEntries(page);
+  const builds = (await harnessBuilds(page)).filter(({ name }) => name === 'hermes');
   const save = async (kind: string, title: string, body: object) => {
     const name = prefix + ' ' + title;
     const answer = await page.request.post('/api' + project + '/' + kind + '-configs', {
@@ -40,25 +41,13 @@ export async function matrixChoices(page: Page, prefix: string) {
     expect(answer.ok(), await answer.text()).toBe(true);
     return name + ' v1';
   };
-  const model = async (title: string, name: string) => {
-    const entry: unknown = entries.find((e: { name: string }) => e.name === name);
-    if (
-      !entry ||
-      typeof entry !== 'object' ||
-      !('currentVersion' in entry) ||
-      !entry.currentVersion ||
-      typeof entry.currentVersion !== 'object' ||
-      !('id' in entry.currentVersion)
-    )
-      throw new Error('Missing model');
-    return save('model', title, { modelEntryVersionId: entry.currentVersion.id });
-  };
+  const model = (title: string, name: string) =>
+    save('model', title, { modelEntryVersionId: named(entries, name).currentVersion.id });
   const harness = async (title: string, stepBudget: number, index: number) => {
-    const selected: unknown = builds.filter((b: { name: string }) => b.name === 'hermes').at(index);
-    if (!selected || typeof selected !== 'object' || !('id' in selected))
-      throw new Error('Missing harness');
+    const build = builds.at(index);
+    if (!build) throw new Error('Missing harness');
     return save('harness', title, {
-      harnessBuildId: selected.id,
+      harnessBuildId: build.id,
       settings: { stepBudget, memoryMode: 'on' },
     });
   };

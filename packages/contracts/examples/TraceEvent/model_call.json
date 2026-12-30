@@ -146,41 +146,12 @@
     }
   },
   "invalid": {
-    "no ending": {
-      "remove": "ending",
-      "fault": "ending"
-    },
-    "an ending that does not exist": {
-      "change": {
-        "ending": "lost"
-      },
-      "fault": "ending"
-    },
-    "no settings": {
-      "remove": "settings_sent",
-      "fault": "settings_sent"
-    },
-    "a real model left out": {
-      "remove": "real_model",
-      "fault": "real_model"
-    },
-    "negative tokens": {
-      "change": {
-        "input_tokens": -1
-      },
-      "fault": "input_tokens"
-    },
-    "cost sent as text": {
-      "change": {
-        "cost_usd": "0.0004"
-      },
-      "fault": "cost_usd"
-    },
-    "a flag sent as a number of retries": {
-      "change": {
-        "retries": true
-      },
-      "fault": "retries"
-    }
+    "no ending": { "path": "/ending", "remove": true, "fault": "ending" },
+    "an ending that does not exist": { "path": "/ending", "value": "lost", "fault": "ending" },
+    "no settings": { "path": "/settings_sent", "remove": true, "fault": "settings_sent" },
+    "a real model left out": { "path": "/real_model", "remove": true, "fault": "real_model" },
+    "negative tokens": { "path": "/input_tokens", "value": -1, "fault": "input_tokens" },
+    "cost sent as text": { "path": "/cost_usd", "value": "0.0004", "fault": "cost_usd" },
+    "a flag sent as a number of retries": { "path": "/retries", "value": true, "fault": "retries" }
   }
 }

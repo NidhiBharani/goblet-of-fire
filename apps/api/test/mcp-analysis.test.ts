@@ -48,7 +48,6 @@ const row = {
   place: 1,
   round: 1,
   state: 'graded',
-  profileVersionId: null,
   startedAt: null,
   taskName: 'Order total',
   result: 'failed_wrong_result',
@@ -96,6 +95,7 @@ const trial = {
   grading: {
     score: 0,
     passMark: 80,
+    reason: '1 of 1 checks did not pass.',
     answer: 'PRIVATE',
     assessments: [
       { step: 1, checks: [check], criteria: [], answer: 'PRIVATE' },

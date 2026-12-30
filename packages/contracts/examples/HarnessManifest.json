@@ -20,28 +20,17 @@
     }
   },
   "invalid": {
-    "a command without an executable": {
-      "change": { "command": [] },
-      "fault": "command"
-    },
+    "a command without an executable": { "path": "/command", "value": [], "fault": "command" },
     "a shell string instead of argv": {
-      "change": { "command": "agent --stdio" },
+      "path": "/command",
+      "value": "agent --stdio",
       "fault": "command"
     },
-    "a name that cannot be a folder": {
-      "change": {
-        "name": "Some Harness"
-      },
-      "fault": "name"
-    },
-    "no version": {
-      "remove": "version",
-      "fault": "version"
-    },
+    "a name that cannot be a folder": { "path": "/name", "value": "Some Harness", "fault": "name" },
+    "no version": { "path": "/version", "remove": true, "fault": "version" },
     "an image with a tag": {
-      "change": {
-        "image": "goblet-runner-some-harness:local"
-      },
+      "path": "/image",
+      "value": "goblet-runner-some-harness:local",
       "fault": "image"
     }
   }

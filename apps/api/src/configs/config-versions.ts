@@ -27,17 +27,12 @@ export async function readConfigVersions(
           ? 'Shared memory carries over between trials. There will be no verdict.'
           : null,
       ...describeVersion(version),
-      ...(version.modelConfigVersionId
-        ? {
-            modelConfigVersionId: version.modelConfigVersionId,
-            harnessConfigVersionId: version.harnessConfigVersionId,
-            modelEntryVersionId: version.modelEntryVersionId,
-            modelEntryNumber: version.modelEntryVersion?.number,
-            harnessSettings: harnessSettingsSchema.parse(version.harnessSettings),
-          }
-        : {}),
+      modelConfigVersionId: version.modelConfigVersionId,
+      harnessConfigVersionId: version.harnessConfigVersionId,
+      modelEntryVersionId: version.modelEntryVersionId,
+      modelEntryNumber: version.modelEntryVersion.number,
+      harnessSettings: harnessSettingsSchema.parse(version.harnessSettings),
       note: version.note,
-      startedFromId: version.startedFromId,
       savedById: version.savedById,
       createdAt: version.createdAt.toISOString(),
       contentHash: version.contentHash,
@@ -54,7 +49,6 @@ export function describeVersion(version: Version): ConfigSummary {
     versionId: id,
     configId: config.id,
     ownerId: config.ownerId,
-    ...(config.archivedAt ? { archivedAt: config.archivedAt.toISOString() } : {}),
     name: config.name,
     number,
     harness: { name: harnessBuild.name, version: harnessBuild.version },

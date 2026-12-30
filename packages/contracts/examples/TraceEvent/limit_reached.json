@@ -23,19 +23,8 @@
     }
   },
   "invalid": {
-    "no value": {
-      "remove": "value",
-      "fault": "value"
-    },
-    "no step": {
-      "remove": "step",
-      "fault": "step"
-    },
-    "a limit that does not exist": {
-      "change": {
-        "limit": "patience"
-      },
-      "fault": "limit"
-    }
+    "no value": { "path": "/value", "remove": true, "fault": "value" },
+    "no step": { "path": "/step", "remove": true, "fault": "step" },
+    "a limit that does not exist": { "path": "/limit", "value": "patience", "fault": "limit" }
   }
 }

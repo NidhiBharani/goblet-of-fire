@@ -70,9 +70,6 @@ const original = computed(() => ({
           <tr class="original">
             <th scope="row">
               {{ grid.original.config.name }}
-              <span v-if="!grid.original.config.modelConfigVersionId" class="muted"
-                >v{{ grid.original.config.number }}</span
-              >
             </th>
             <td class="muted">Original</td>
             <td :colspan="grid.rows[0]?.trials.length">

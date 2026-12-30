@@ -11,7 +11,8 @@ import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { callApi, reasonOf } from '../api/call-api';
+import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { showMoment } from '../experiments/show-moment';
 
@@ -22,9 +23,7 @@ type Numbers = Record<(typeof numberLimits)[number], number>;
 const numbers = ref<Numbers>();
 /** One on each line. */
 const addresses = ref('');
-const busy = ref(false);
-const refusal = ref<string>();
-const savedAs = ref<number>();
+const { busy, failure: refusal, notice, run } = useAction();
 
 // Only a new version replaces what the person is typing, not every reading of the same one.
 watch(
@@ -57,23 +56,16 @@ function whoSet({ by, at }: Done): string {
   return `Set by ${by}, ${showMoment(at)}`;
 }
 
-async function save(): Promise<void> {
-  busy.value = true;
-  refusal.value = undefined;
-  savedAs.value = undefined;
-  try {
+function save() {
+  return run(async () => {
     const list = addresses.value.split('\n').filter((line) => line.trim() !== '');
     const { number } = await callApi('POST', path, {
       body: { ...numbers.value, addresses: list },
       answer: limitsInForceSchema,
     });
     await readAgain();
-    savedAs.value = number;
-  } catch (error) {
-    refusal.value = reasonOf(error);
-  } finally {
-    busy.value = false;
-  }
+    return `Saved as version ${String(number)}`;
+  });
 }
 </script>
 
@@ -121,9 +113,7 @@ async function save(): Promise<void> {
       <ErrorNote v-if="refusal">{{ refusal }}</ErrorNote>
       <div class="page-actions">
         <button class="button" type="submit" :disabled="busy">Save limits</button>
-        <span role="status">
-          <template v-if="savedAs">Saved as version {{ savedAs }}</template>
-        </span>
+        <span role="status">{{ notice }}</span>
       </div>
     </form>
   </AppCard>

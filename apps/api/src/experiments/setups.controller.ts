@@ -1,7 +1,6 @@
 import { recordActivity } from '../platform/activity.js';
 import { checkTarget } from '../access/access.guard.js';
 import { requireDraftOwner } from './matrix.js';
-import { reusedPlan } from './draft-profile.js';
 import { effectivePlan } from './plan.js';
 import {
   Body,
@@ -55,7 +54,7 @@ export class SetupsController {
       where: { projectId, archivedAt: null, id: input.experimentId },
     });
     if (!experiment) throw noSuchExperiment();
-    const source = await reusedPlan(this.db, projectId, effectivePlan(experiment));
+    const source = effectivePlan(experiment);
     const plan = storedSetupSchema.shape.plan.strip().parse(source);
     const { matrix } = source;
     if (matrix) {

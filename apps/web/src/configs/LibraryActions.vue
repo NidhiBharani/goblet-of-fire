@@ -9,7 +9,7 @@ import ActionNote from '../ui/ActionNote.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import { versionSchema } from './library';
-import { changeArchive, isConfig, refreshProject, type LibraryKind } from './library-actions';
+import { isConfig, itemKinds, refreshProject, type LibraryKind } from './library-actions';
 import LibraryUsage from './LibraryUsage.vue';
 import type { Resource } from './resources';
 
@@ -28,12 +28,6 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [resource: Resource]; archived: [] }>();
 const archived = computed(() => !!props.archivedAt);
 const session = useSession();
-const kinds = {
-  'model-configs': 'model_config',
-  'harness-configs': 'harness_config',
-  skills: 'skill',
-  'seed-memories': 'seed_memory',
-} as const;
 function removed() {
   mode.value = undefined;
   if (!config.value) emit('archived');
@@ -50,11 +44,8 @@ const others = computed(
         (!props.hasResources || holds(session.value, 'profile.edit', p.id)),
     ) ?? [],
 );
-const canArchive = computed(() =>
-  holds(session.value, 'item.archive', props.projectId, props.ownerId),
-);
 const { busy, failure, notice, run } = useAction();
-const mode = ref<'usage' | 'archive' | 'duplicate' | 'copy' | 'done'>();
+const mode = ref<'usage' | 'duplicate' | 'copy' | 'done'>();
 const destination = ref('');
 const copyName = ref('');
 const link = ref('');
@@ -107,19 +98,6 @@ function saveCopy() {
     );
   });
 }
-function archive() {
-  return run(async () => {
-    await changeArchive(
-      props.projectId,
-      props.kind,
-      props.id,
-      archived.value ? 'restore' : 'archive',
-    );
-    if (!archived.value) emit('archived');
-    await refreshProject(props.projectId);
-    mode.value = undefined;
-  });
-}
 </script>
 <template>
   <button
@@ -130,22 +108,12 @@ function archive() {
   >
     Usage and actions
   </button>
-  <button
-    v-if="canArchive"
-    class="link"
-    type="button"
-    :disabled="busy"
-    @click="archived ? archive() : (mode = 'archive')"
-  >
-    {{ archived ? 'Restore' : 'Archive' }}
-  </button>
   <ItemActions
     :id
     :project-id
     :name
     :owner-id
-    :kind="kinds[kind]"
-    hide-archive
+    :kind="itemKinds[kind]"
     :archived-at
     :disabled
     :list="!config"
@@ -175,12 +143,6 @@ function archive() {
             Copy to project
           </button>
         </div>
-      </template>
-      <template v-else-if="mode === 'archive'">
-        <p>Archiving hides all versions from new selections. Existing evidence stays available.</p>
-        <button type="button" class="button" :disabled="busy" @click="archive">
-          Confirm archive
-        </button>
       </template>
       <template v-else-if="mode === 'done'">
         <RouterLink v-if="link" class="name" :to="link" @click="mode = undefined"

@@ -1,7 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { createHarnessConfig, createModelConfig } from '../configs/components.js';
 import { harnessSettingsSchema, modelSettingsSchema } from '../configs/config.schema.js';
-import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { readAttemptUsage, type AttemptUsage } from './comparison-request.js';
 import {
@@ -14,6 +13,7 @@ import { labels } from '../reviews/labels.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import type { TaskResults, SaveEvaluated, SavedConfigs } from './results.schema.js';
 
 /** A completed experiment's tasks and their trials. The trace stays on the trial's own route. */
@@ -40,7 +40,6 @@ export async function readTaskResults(
           config: { select: { name: true } },
         },
       },
-      profileVersion: profileSelection,
       taskVersionId: true,
       taskVersion: { select: { task: { select: { name: true } } } },
       ...resultFields(scoring?.number ?? 1),
@@ -65,7 +64,6 @@ export async function readTaskResults(
     experimentId,
     trials.flatMap((trial) => trial.attempts.slice(-1).map((a) => a.id)),
   );
-  const order = [plan.baselineId, ...plan.compared.map((c) => c.configVersionId)];
   const byTask = Map.groupBy(trials, (trial) => trial.taskVersionId);
   return plan.tasks
     .filter((t) => !selected || selected.has(t.taskVersionId))
@@ -74,11 +72,10 @@ export async function readTaskResults(
       const first = ofTask?.[0];
       if (!ofTask || !first) throw new Error('A completed task has no trials');
       const byConfig = Map.groupBy(ofTask, (trial) => trial.configVersionId);
-      const configs = order.map((configVersionId) => {
-        const rows = configVersionId && byConfig.get(configVersionId);
-        if (!configVersionId || !rows || !rows[0]) throw new Error('Missing config trials');
-        // A historical config can have a different profile on every task.
-        const { configVersion, profileVersion } = rows[0];
+      const configs = plannedIds(plan).map((configVersionId) => {
+        const rows = byConfig.get(configVersionId);
+        if (!rows?.[0]) throw new Error('Missing config trials');
+        const { config, number, ...pair } = rows[0].configVersion;
         const trials = rows.map(({ id, index, place, attempts, scores, diagnoses }) => {
           const last = attempts.at(-1);
           const result = effectiveResult(last?.ending, scores[0], diagnoses[0]);
@@ -98,15 +95,10 @@ export async function readTaskResults(
           configVersionId,
           config: {
             versionId: configVersionId,
-            name: configVersion.config.name,
-            number: configVersion.number,
-            ...(configVersion.modelConfigVersionId &&
-              configVersion.harnessConfigVersionId && {
-                modelConfigVersionId: configVersion.modelConfigVersionId,
-                harnessConfigVersionId: configVersion.harnessConfigVersionId,
-              }),
+            name: config.name,
+            number,
+            ...pair,
           },
-          profile: recordedProfile(profileVersion),
           countedAsFailures,
           leftOut: figures(trials, true),
           notScored: countedAsFailures.notScored,
@@ -165,8 +157,7 @@ export async function saveEvaluatedConfigs(
         where: { id: configVersionId, contentHash, config: { projectId } },
       })
     : null;
-  if (!snapshot?.modelEntryVersionId || !snapshot.harnessConfigVersionId)
-    throw new ConflictException('This run has no scored evidence for these settings.');
+  if (!snapshot) throw new ConflictException('This run has no scored evidence for these settings.');
   const saved: SavedConfigs = {};
   if (modelName)
     saved.model = await createModelConfig(tx, projectId, actorId, {

@@ -9,11 +9,12 @@ interface Examples {
   invalid: Record<string, Mistake>;
 }
 
-/** The first valid example with one thing wrong, or a whole value, and what a refusal must name. */
+/** What to replace, add or remove in the first valid example, and what a refusal must name. */
 interface Mistake {
+  /** A JSON Pointer. Empty for the whole example. */
+  path: string;
   value?: unknown;
-  change?: object;
-  remove?: string;
+  remove?: true;
   fault: string;
 }
 
@@ -79,12 +80,13 @@ const isExamples = new Ajv2020().compile<Examples>({
       minProperties: 1,
       additionalProperties: {
         type: 'object',
-        required: ['fault'],
+        required: ['path', 'fault'],
+        oneOf: [{ required: ['value'] }, { required: ['remove'] }],
         additionalProperties: false,
         properties: {
+          path: { type: 'string', pattern: '^(/[^/~]+)*$' },
           value: {},
-          change: { type: 'object' },
-          remove: { type: 'string' },
+          remove: { const: true },
           fault: { type: 'string', minLength: 1 },
         },
       },
@@ -99,25 +101,38 @@ function readExamples(file: string): Examples {
   return examples;
 }
 
-function makeInvalid(valid: Examples['valid'], { value, change, remove }: Mistake): unknown {
-  if (value !== undefined) return value;
-  const [first] = Object.values(valid);
-  if (typeof first !== 'object') throw new Error('Only an object can have a field changed');
-  const fields = Object.entries({ ...first, ...change });
-  return Object.fromEntries(fields.filter(([field]) => field !== remove));
+/** A copy of the example with the mistake made in it. */
+function makeInvalid(example: unknown, mistake: Mistake): unknown {
+  const keys = mistake.path.split('/').slice(1);
+  const last = keys.pop();
+  if (last === undefined) return mistake.value;
+  const changed = structuredClone(example);
+  let parent = changed;
+  for (const key of keys) parent = isContainer(parent) ? parent[key] : undefined;
+  if (!isContainer(parent)) throw new Error(`Nothing holds ${mistake.path}`);
+  if (!mistake.remove) parent[last] = mistake.value;
+  else if (Array.isArray(parent)) parent.splice(Number(last), 1);
+  else Reflect.deleteProperty(parent, last);
+  return changed;
+}
+
+/** An object, or a list with its positions as keys. */
+function isContainer(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
 describe.each(files)('%s', (file) => {
   const parse = parsers[file.split('/')[0] ?? ''];
   if (!parse) throw new Error(`No contract for ${file}`);
   const { valid, invalid } = readExamples(file);
+  const [first] = Object.values(valid);
 
   test.each(Object.entries(valid))('accepts %s', (_, example) => {
     expect(parse(example)).toEqual(example);
   });
 
   test.each(Object.entries(invalid))('refuses %s', (_, mistake) => {
-    expect(() => parse(makeInvalid(valid, mistake))).toThrow(mistake.fault);
+    expect(() => parse(makeInvalid(first, mistake))).toThrow(mistake.fault);
   });
 });
 

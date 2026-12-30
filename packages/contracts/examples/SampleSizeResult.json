@@ -98,71 +98,26 @@
   },
   "invalid": {
     "neither sufficient nor too few": {
-      "change": {
-        "simulated": {
-          "main_tasks": "perhaps",
-          "tasks_required": 266,
-          "detectable_gap": {
-            "pass_rate": 0.78,
-            "difference": -0.17
-          }
-        }
-      },
+      "path": "/simulated/main_tasks",
+      "value": "perhaps",
       "fault": "main_tasks"
     },
     "a word for the tasks required that does not exist": {
-      "change": {
-        "simulated": {
-          "main_tasks": "too_few",
-          "tasks_required": "No gap",
-          "detectable_gap": {
-            "pass_rate": 0.78,
-            "difference": -0.17
-          }
-        }
-      },
+      "path": "/simulated/tasks_required",
+      "value": "No gap",
       "fault": "tasks_required"
     },
     "a detectable gap without the pass rate it needs": {
-      "change": {
-        "simulated": {
-          "main_tasks": "too_few",
-          "tasks_required": 266,
-          "detectable_gap": {
-            "difference": -0.17
-          }
-        }
-      },
+      "path": "/simulated/detectable_gap/pass_rate",
+      "remove": true,
       "fault": "pass_rate"
     },
     "tasks required left empty": {
-      "change": {
-        "approximation": {
-          "interval_half_width": 0.09602067652240057,
-          "detectable": false,
-          "tasks_required": null,
-          "tasks_required_with_twice_the_trials": 299,
-          "tasks_required_with_half_the_variation": 141,
-          "largest_hidden_difference": 0.09375
-        }
-      },
+      "path": "/approximation/tasks_required",
+      "value": null,
       "fault": "tasks_required"
     },
-    "another test": {
-      "change": {
-        "method": {
-          "test": "t_test",
-          "power": 0.8,
-          "runs": 1500,
-          "most_tasks": 2000,
-          "seed": 2208
-        }
-      },
-      "fault": "test"
-    },
-    "no simulated answer": {
-      "remove": "simulated",
-      "fault": "simulated"
-    }
+    "another test": { "path": "/method/test", "value": "t_test", "fault": "test" },
+    "no simulated answer": { "path": "/simulated", "remove": true, "fault": "simulated" }
   }
 }

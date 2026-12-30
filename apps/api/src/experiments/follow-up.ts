@@ -2,14 +2,19 @@ import type { Database } from '../database/database.js';
 import { copyMatrix } from './matrix.js';
 import { officialFigures } from '../judge/score-versions.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { parseComparisonResult } from '@goblet/contracts';
+import { parseComparisonResult, type ComparisonOutcome } from '@goblet/contracts';
 import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LONGEST_NAME, type ExperimentAnswer } from './experiment.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import type { FollowUp, FollowUpAnswer } from './options.schema.js';
-import { reusedPlan } from './draft-profile.js';
-import { comparisonLabel, effectivePlan, plannedComparisons, planSchema } from './plan.js';
+import {
+  comparisonLabel,
+  effectivePlan,
+  plannedComparisons,
+  planSchema,
+  type Plan,
+} from './plan.js';
 import type { SampleSizePlanner } from './sample-size-planner.js';
 
 async function verdicts(
@@ -67,7 +72,7 @@ export async function followUp(
     throw new ConflictException(
       'Choose a completed comparison that needs more evidence for a follow-up.',
     );
-  const plan = await reusedPlan(db, projectId, effectivePlan(first));
+  const plan = effectivePlan(first);
   const baselinePassRate = comparison.main_tasks.baseline_pass_rate;
   const gap = gapPoints / 100;
   // The gap is looked for on the side where it was observed, when the pass rate has room for it.
@@ -135,20 +140,29 @@ export async function followUp(
 }
 
 export function describeEarlier(
-  attempt: { id: string; name: string; plan: unknown },
-  comparisons: Awaited<ReturnType<typeof verdicts>>,
+  { id, name, plan }: { id: string; name: string; plan: unknown },
+  comparisons: ComparisonOutcome[],
 ) {
-  const plan = planSchema.parse(attempt.plan);
-  return {
-    id: attempt.id,
-    name: attempt.name,
-    verdicts: comparisons.map((c) => ({
-      referenceId: c.reference,
-      configVersionId: c.config,
-      label: comparisonLabel(plan, c.reference, c.config),
-      verdict: c.verdict,
-      points: c.main_tasks?.points ?? null,
-      mainTasks: c.main_tasks?.tasks ?? null,
-    })),
-  };
+  return { id, name, verdicts: describeVerdicts(planSchema.parse(plan), comparisons) };
+}
+
+/** Each comparison of a plan with what it recorded, for lists of experiments. */
+export function describeVerdicts(plan: Plan, comparisons: ComparisonOutcome[]) {
+  return comparisons.map((comparison) => {
+    const { reference, config, verdict, main_tasks } = comparison;
+    return {
+      referenceId: reference,
+      configVersionId: config,
+      label: comparisonLabel(plan, reference, config),
+      verdict,
+      points: main_tasks?.points ?? null,
+      mainTasks: comparedMainTasks(comparison),
+    };
+  });
+}
+
+/** How many main tasks were compared. Without a difference, the rule that stopped it has the count. */
+export function comparedMainTasks({ stopped_by, main_tasks }: ComparisonOutcome): number | null {
+  const tooFew = stopped_by.find((reason) => reason.rule === 'too_few_main_tasks');
+  return tooFew?.main_tasks ?? main_tasks?.tasks ?? null;
 }

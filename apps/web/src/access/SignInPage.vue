@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { reasonOf } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import AuthLayout from './AuthLayout.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
@@ -12,23 +12,16 @@ const route = useRoute();
 const router = useRouter();
 const email = ref('');
 const password = ref('');
-const failure = ref<string>();
-const busy = ref(false);
+const { busy, failure, run } = useAction();
 
 /** The page the person asked for. Only a page of this site is followed. */
 const next = typeof route.query['next'] === 'string' ? route.query['next'] : '/';
 
-async function submit(): Promise<void> {
-  busy.value = true;
-  failure.value = undefined;
-  try {
+function submit() {
+  return run(async () => {
     await signIn({ email: email.value, password: password.value });
     await router.push(/^\/(?![/\\])/.test(next) ? next : '/');
-  } catch (error) {
-    failure.value = reasonOf(error);
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 

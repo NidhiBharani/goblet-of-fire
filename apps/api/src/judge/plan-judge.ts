@@ -1,19 +1,13 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from '../experiments/plan.js';
+import { plannedIds } from '../experiments/planned-ids.js';
 import { judgeChoice, type Judge } from './judge-choice.js';
 import { sameRealModel } from '../models/versions.js';
 
 export async function overlap(db: Prisma.TransactionClient, plan: Plan, judge: Judge | null) {
   if (!judge) return [];
   const configs = await db.configVersion.findMany({
-    where: {
-      id: {
-        in: [
-          ...(plan.baselineId ? [plan.baselineId] : []),
-          ...plan.compared.map((c) => c.configVersionId),
-        ],
-      },
-    },
+    where: { id: { in: plannedIds(plan) } },
     select: { modelEntry: { include: { currentVersion: true } } },
   });
   const shared = configs.some(

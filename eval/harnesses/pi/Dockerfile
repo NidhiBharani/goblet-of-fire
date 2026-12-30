@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 l
 COPY --from=install /usr/local/bin/node /usr/local/bin/node
 COPY --from=install /opt/pi /opt/pi
 RUN ln -s /opt/pi/node_modules/.bin/pi /usr/local/bin/pi
-COPY manifest.json adapter.py /app/harnesses/pi/
+COPY manifest.json capabilities.json adapter.py /app/harnesses/pi/
 USER agent
 COPY --chmod=755 check-runner /usr/local/bin/check-pi-runner
 RUN check-pi-runner

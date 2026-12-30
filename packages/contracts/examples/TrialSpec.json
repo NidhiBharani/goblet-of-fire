@@ -66,113 +66,45 @@
     }
   },
   "invalid": {
-    "no question": {
-      "change": {
-        "question": ""
-      },
-      "fault": "question"
-    },
-    "no token": {
-      "remove": "trial_token",
-      "fault": "trial_token"
-    },
+    "no question": { "path": "/question", "value": "", "fault": "question" },
+    "no token": { "path": "/trial_token", "remove": true, "fault": "trial_token" },
     "a setting left out": {
-      "change": {
-        "settings": {
-          "model": "gpt-6-luna",
-          "temperature": 0.2,
-          "thinking_effort": "high"
-        }
-      },
+      "path": "/settings/max_output_tokens",
+      "remove": true,
       "fault": "max_output_tokens"
     },
-    "a budget sent as text": {
-      "change": {
-        "step_budget": "30"
-      },
-      "fault": "step_budget"
-    },
-    "a budget of zero": {
-      "change": {
-        "token_budget": 0
-      },
-      "fault": "token_budget"
-    },
+    "a budget sent as text": { "path": "/step_budget", "value": "30", "fault": "step_budget" },
+    "a budget of zero": { "path": "/token_budget", "value": 0, "fault": "token_budget" },
     "part of a second": {
-      "change": {
-        "time_limit_seconds": 1.5
-      },
+      "path": "/time_limit_seconds",
+      "value": 1.5,
       "fault": "time_limit_seconds"
     },
     "a gateway address that is not HTTP": {
-      "change": {
-        "gateway_address": "gateway:3000"
-      },
+      "path": "/gateway_address",
+      "value": "gateway:3000",
       "fault": "gateway_address"
     },
     "a starting file above the workspace": {
-      "change": {
-        "starting_files": [
-          {
-            "path": "docs/../../secrets",
-            "content": ""
-          }
-        ]
-      },
+      "path": "/starting_files",
+      "value": [{ "path": "docs/../../secrets", "content": "" }],
       "fault": "path"
     },
     "a starting file at an absolute path": {
-      "change": {
-        "starting_files": [
-          {
-            "path": "/etc/passwd",
-            "content": ""
-          }
-        ]
-      },
+      "path": "/starting_files",
+      "value": [{ "path": "/etc/passwd", "content": "" }],
       "fault": "path"
     },
-    "a config": {
-      "change": {
-        "config": "House config v4"
-      },
-      "fault": "config"
-    },
-    "a config version": {
-      "change": {
-        "config_version_id": 4
-      },
-      "fault": "config_version_id"
-    },
-    "checks": {
-      "change": {
-        "checks": []
-      },
-      "fault": "checks"
-    },
-    "an expected value": {
-      "change": {
-        "expected": "4"
-      },
-      "fault": "expected"
-    },
-    "a reference answer": {
-      "change": {
-        "answer": "4"
-      },
-      "fault": "answer"
-    },
-    "a script for the harness": {
-      "change": {
-        "script": "crash"
-      },
-      "fault": "script"
-    },
+    "a config": { "path": "/config", "value": "House config v4", "fault": "config" },
+    "a config version": { "path": "/config_version_id", "value": 4, "fault": "config_version_id" },
+    "checks": { "path": "/checks", "value": [], "fault": "checks" },
+    "an expected value": { "path": "/expected", "value": "4", "fault": "expected" },
+    "a reference answer": { "path": "/answer", "value": "4", "fault": "answer" },
+    "a script for the harness": { "path": "/script", "value": "crash", "fault": "script" },
     "no future prompts": {
-      "fault": "later_sessions",
-      "change": {
-        "later_sessions": ["secret"]
-      }
+      "path": "/later_sessions",
+      "value": ["secret"],
+      "fault": "later_sessions"
     }
   }
 }

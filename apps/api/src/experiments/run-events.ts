@@ -103,7 +103,13 @@ function describe(row: Row, type: Exclude<Row['type'], 'rate_limited'>): RunEven
       return { type, ...ofAll, trial, reason: row.reason };
     }
     case 'paused':
-      return { type, ...ofAll, by, reason: pauseReasons[present(row.pauseReason)] };
+      return {
+        type,
+        ...ofAll,
+        by,
+        reason: pauseReasons[present(row.pauseReason)],
+        ...(row.reason && { detail: row.reason }),
+      };
     case 'resumed':
       return { type, ...ofAll, by, proxyLinkAwayMs: row.lastedMs };
     case 'concurrent_trials_changed':

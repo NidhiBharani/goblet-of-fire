@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from '../content-hash.js';
 import type { ChangedFiles } from './trial.schema.js';
 import type { OutputFile, StartingFile, StepOutput, TrialOutput } from '@goblet/contracts';
 
@@ -21,8 +21,7 @@ export function workspaceBefore(step: StepOutput): OutputFile[] {
 function sameFile(before: OutputFile | undefined, after: OutputFile): boolean {
   if (!before) return false;
   if (before.content !== null && after.content !== null) return before.content === after.content;
-  const digest = (file: OutputFile) =>
-    file.content === null ? file.sha256 : createHash('sha256').update(file.content).digest('hex');
+  const digest = (file: OutputFile) => (file.content === null ? file.sha256 : sha256(file.content));
   const original = digest(before);
   return original != null && original === digest(after);
 }

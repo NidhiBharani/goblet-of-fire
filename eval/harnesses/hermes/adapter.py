@@ -2,20 +2,18 @@
 
 import os
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from pathlib import Path
 
 from pydantic import BaseModel, Field, TypeAdapter
 
 from contracts import GatewayError, TrialSpec
 from runner.adapter import (
-    Capability,
     Failed,
     Finished,
     HarnessAdapter,
     Report,
     SessionEvent,
-    SettingName,
     Usage,
 )
 from runner.gateway import MODEL_CALL, ending_after
@@ -41,18 +39,6 @@ class Adapter(HarnessAdapter):
         self._process = HarnessProcess()
         self._done: _Done | None = None
         self._spec: TrialSpec | None = None
-
-    def capabilities(self) -> Mapping[SettingName, Capability]:
-        gateway = Capability(True, "gateway", "Applied by the gateway to every call.")
-        return {
-            "memory_mode": Capability(True, "adapter", "Bounded notes in MEMORY.md.", 2200),
-            "tools": Capability(True, "adapter", "Local toolsets, without web search."),
-            "skills": Capability(True, "adapter", "Skills in the trial home."),
-            "step_budget": gateway,
-            "temperature": gateway,
-            "thinking_effort": gateway,
-            "max_output_tokens": gateway,
-        }
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._spec = spec

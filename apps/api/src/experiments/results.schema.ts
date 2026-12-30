@@ -112,11 +112,15 @@ export const taskResultsSchema = z.array(
     configs: z.array(
       z.object({
         configVersionId: z.string(),
-        // Earlier demo recordings have only the trial list.
-        config: trialSchema.shape.config.optional(),
-        profile: trialSchema.shape.profile,
-        countedAsFailures: taskFiguresSchema.optional(),
-        leftOut: taskFiguresSchema.optional(),
+        config: trialSchema.shape.config.pick({
+          versionId: true,
+          name: true,
+          number: true,
+          modelConfigVersionId: true,
+          harnessConfigVersionId: true,
+        }),
+        countedAsFailures: taskFiguresSchema,
+        leftOut: taskFiguresSchema,
         notScored: z.number(),
         awaitingDiagnosis: z.number(),
         trials: z.array(
@@ -139,15 +143,6 @@ export const taskResultsSchema = z.array(
   }),
 );
 export type TaskResults = z.infer<typeof taskResultsSchema>;
-
-/** Both forms already carry every interval. Keep the grading service's missing reasons intact. */
-export function costAndLatency(results: ResultsWorkedOut, form: 'countedAsFailures' | 'leftOut') {
-  return results[form].configs.map(({ config, pass_rate, figures }) => ({
-    configVersionId: config,
-    passRate: pass_rate,
-    ...figures,
-  }));
-}
 
 const traceTotals = z.record(
   z.guid(),

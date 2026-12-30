@@ -1,8 +1,8 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { retainSpend } from '../experiments/project-budget.js';
 import { ConflictException } from '@nestjs/common';
-import type { Tx } from '../accounts/people.js';
 import { deleteConflict, type ItemAnswer } from './platform.schema.js';
+import type { Tx } from '../database/database.js';
 
 async function removeExperiment(tx: Tx, experimentId: string, projectId: string) {
   const where = { experimentId };
@@ -56,10 +56,6 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     const deployment = await tx.deployment.findUniqueOrThrow({ where: { id } });
     if (deployment.enabled)
       throw new ConflictException('Disable this deployment before deleting it.');
-    if (deployment.legacyAgentId)
-      throw new ConflictException(
-        'Migrated deployments retain their publication history. Archive this deployment instead.',
-      );
   }
   // Wait for shared locks held by config selection and resource validation.
   // The following dependency query must see any pins those transactions saved.
@@ -78,7 +74,7 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     WHEN d.kind='chat' THEN coalesce(person.name, 'API key') || ', ' || to_char(chat."createdAt" AT TIME ZONE 'UTC', 'FMDD Mon YYYY')
     ELSE d.name END AS name,
     -- A chat opens only for the person who had it.
-    CASE WHEN d.kind IN ('historical_agent','api_key','saved_setup','profile') THEN NULL WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
+    CASE WHEN d.kind IN ('api_key','saved_setup') THEN NULL WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
     CASE d.kind
     WHEN 'harness_config' THEN 'harness-configs/' || d.id
     WHEN 'deployment' THEN (SELECT channel::text FROM "Deployment" WHERE id=d.id) || '-deployments?deployment=' || d.id
@@ -88,8 +84,6 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     WHEN 'report_decision' THEN 'experiments/' || ${id}::text || '/report?version=' || decision.number
     WHEN 'run' THEN 'runs/' || d.id
     WHEN 'chat' THEN 'chats/' || d.id
-    WHEN 'live_config' THEN 'configs/' || d.id
-    WHEN 'config' THEN 'configs/' || (SELECT v.id FROM "ConfigVersion" v WHERE v."configId"=d.id ORDER BY number DESC LIMIT 1)
     WHEN 'task_set' THEN 'tasks'
     WHEN 'task' THEN 'tasks/' || d.id || '/versions'
     WHEN 'calibration_reply' THEN 'trials/' || reply."trialId"
@@ -150,24 +144,6 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     }
     case 'experiment':
       return removeExperiment(tx, id, projectId);
-    case 'config':
-      for (const version of await tx.configVersion.findMany({
-        where: { configId: id },
-        orderBy: { number: 'desc' },
-        select: { id: true },
-      }))
-        await tx.configVersion.delete({ where: version });
-      await tx.config.delete({ where: { id } });
-      break;
-    case 'profile':
-      for (const version of await tx.behaviourProfileVersion.findMany({
-        where: { profileId: id },
-        orderBy: { number: 'desc' },
-        select: { id: true },
-      }))
-        await tx.behaviourProfileVersion.delete({ where: version });
-      await tx.behaviourProfile.delete({ where: { id } });
-      break;
     case 'task': {
       const taskId = id;
       const versions = await tx.taskVersion.findMany({ where: { taskId }, select: { id: true } });

@@ -3,6 +3,7 @@ import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import { reasonNotListed, reasonOverLimit } from '../experiment-limits/over-limit.js';
 import type { Execution, Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 
 /** Each setting that is held to a limit in numbers, with that limit. */
 export const held = [
@@ -21,18 +22,18 @@ export const overLimitSchema = z.object({
 });
 
 /** A value of a plan that is over an experiment limit. */
-export type OverLimit = z.infer<typeof overLimitSchema>;
+type OverLimit = z.infer<typeof overLimitSchema>;
 
 /** Every value of a plan that is over a limit. The versions may be more than those the plan names. */
 export function findOverLimits(
-  { baselineId, compared, execution }: Plan,
+  plan: Plan,
   configVersions: ConfigVersionAnswer[],
   limits: LimitsInForce,
   before?: Execution,
 ): OverLimit[] {
-  const planned = new Set([baselineId, ...compared.map(({ configVersionId }) => configVersionId)]);
+  const planned = new Set(plannedIds(plan));
   return [
-    ...executionOverLimits(execution, limits, before),
+    ...executionOverLimits(plan.execution, limits, before),
     ...configVersions
       .filter(({ versionId }) => planned.has(versionId))
       .flatMap(({ name, number, settings }): OverLimit[] => {

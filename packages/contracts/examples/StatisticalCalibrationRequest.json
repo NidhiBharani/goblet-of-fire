@@ -21,49 +21,19 @@
     }
   },
   "invalid": {
-    "no main task": {
-      "change": {
-        "tasks": 0
-      },
-      "fault": "tasks"
-    },
-    "no effect asked for": {
-      "change": {
-        "effects": []
-      },
-      "fault": "effects"
-    },
+    "no main task": { "path": "/tasks", "value": 0, "fault": "tasks" },
+    "no effect asked for": { "path": "/effects", "value": [], "fault": "effects" },
     "a pass rate in percent": {
-      "change": {
-        "effects": [
-          {
-            "baseline_pass_rate": 20,
-            "config_pass_rate": 0.8
-          }
-        ]
-      },
+      "path": "/effects",
+      "value": [{ "baseline_pass_rate": 20, "config_pass_rate": 0.8 }],
       "fault": "baseline_pass_rate"
     },
-    "no simulated run": {
-      "change": {
-        "runs": 0
-      },
-      "fault": "runs"
-    },
-    "more runs than are allowed": {
-      "change": {
-        "runs": 10001
-      },
-      "fault": "runs"
-    },
-    "no seed": {
-      "remove": "seed",
-      "fault": "seed"
-    },
+    "no simulated run": { "path": "/runs", "value": 0, "fault": "runs" },
+    "more runs than are allowed": { "path": "/runs", "value": 10001, "fault": "runs" },
+    "no seed": { "path": "/seed", "remove": true, "fault": "seed" },
     "a field that is not in the contract": {
-      "change": {
-        "minimum_difference": 0.05
-      },
+      "path": "/minimum_difference",
+      "value": 0.05,
       "fault": "minimum_difference"
     }
   }

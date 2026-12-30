@@ -1,5 +1,5 @@
 import { trialCalls, platformCalls, chatCalls } from './priced-calls.js';
-import { recordActivity } from '../platform/activity.js';
+import { recordSettingChange } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { Emails } from '../email/emails.js';
@@ -141,27 +141,15 @@ export async function setBudget(
   if (!(await tx.project.findUnique({ where: { id: projectId } }))) throw new NotFoundException();
   await lockProject(tx, projectId);
   await tx.projectBudget.create({ data: { projectId, savedBy, amountUsd, savedAt: new Date() } });
-  await recordActivity(tx, {
-    accountId: savedBy,
-    action: 'setting_changed',
-    targetKind: 'project',
-    targetId: projectId,
-    targetName: 'Project budget',
-    projectId,
-  });
+  await recordSettingChange(tx, savedBy, 'Project budget', projectId);
   return reconcileBudget(tx, projectId);
 }
 
 // Preserve the price in effect at the call. A later registry edit must not
 // reprice earlier work. Trial and chat versions are pinned before the call.
-// A join lets PostgreSQL push the month filter down to unrelated trace events.
-// Look up only the call by its primary key: a tool event can contain a NUL (ADR-0009).
 function projectCharges(projectId: string) {
   return Prisma.sql`
- SELECT m."trialId" AS trial, COALESCE((
-   SELECT (trace.event->>'time')::timestamptz FROM "TraceEvent" trace
-   WHERE trace."attemptId"=m.attempt AND trace.position=m.position
- ),m."startedAt") AS at,
+ SELECT m."trialId" AS trial, m.at,
  CASE WHEN m.purpose='pilot' THEN 'pilot_run'
  WHEN m.purpose <> 'agent' THEN m.purpose::text
  WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=m."trialId" AND newer.number>m.number) THEN 'retries'

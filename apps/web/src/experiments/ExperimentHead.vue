@@ -16,6 +16,16 @@ const lockedAt = computed(() => {
   const at = props.experiment.lock?.at;
   return at === undefined ? undefined : showMoment(at);
 });
+const origins = computed(() => {
+  const { follows, copiedFrom, repeatedFrom } = props.experiment;
+  return [
+    ...(follows ? [{ ...follows, words: 'Follow-up to', page: 'experiment-results' }] : []),
+    ...(copiedFrom ? [{ ...copiedFrom, words: 'Copied from', page: 'experiment-plan' }] : []),
+    ...(repeatedFrom
+      ? [{ ...repeatedFrom, words: 'Repeated from', page: 'experiment-validity' }]
+      : []),
+  ];
+});
 </script>
 
 <template>
@@ -34,36 +44,11 @@ const lockedAt = computed(() => {
       ></template
     >
     <span v-if="lockedAt" class="muted">Plan locked {{ lockedAt }}</span>
-    <span v-if="experiment.follows" class="muted"
-      >Follow-up to
-      <RouterLink
-        class="link"
-        :to="`/projects/${projectId}/experiments/${experiment.follows.id}/results`"
-        >{{ experiment.follows.name }}</RouterLink
-      >
-    </span>
-    <span v-if="experiment.copiedFrom" class="muted">
-      Copied from
-      <RouterLink
-        class="link"
-        :to="{
-          name: 'experiment-plan',
-          params: { projectId, experimentId: experiment.copiedFrom.id },
-        }"
-      >
-        {{ experiment.copiedFrom.name }}
-      </RouterLink>
-    </span>
-    <span v-if="experiment.repeatedFrom" class="muted">
-      Repeated from
-      <RouterLink
-        class="link"
-        :to="{
-          name: 'experiment-validity',
-          params: { projectId, experimentId: experiment.repeatedFrom.id },
-        }"
-        >{{ experiment.repeatedFrom.name }}</RouterLink
-      >
+    <span v-for="{ words, id, name, page } in origins" :key="page" class="muted"
+      >{{ words }}
+      <RouterLink class="link" :to="{ name: page, params: { projectId, experimentId: id } }">{{
+        name
+      }}</RouterLink>
     </span>
     <slot />
 

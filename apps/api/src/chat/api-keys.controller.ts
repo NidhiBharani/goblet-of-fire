@@ -9,7 +9,7 @@ import { Database } from '../database/database.js';
 import { typedText } from '../typed-text.js';
 import { isId } from '../is-id.js';
 import { missing } from './config.js';
-import { digest } from './api-key-auth.js';
+import { sha256 } from '../content-hash.js';
 
 const keyFields = {
   deploymentId: true,
@@ -18,7 +18,6 @@ const keyFields = {
   details: true,
   createdAt: true,
   revokedAt: true,
-  legacyArchivedAt: true,
 } as const;
 const keySchema = z.strictObject({
   name: typedText.pipe(z.string().min(1).max(150)),
@@ -59,7 +58,7 @@ export class ApiKeysController {
     if (input.details) checkTarget(caller, 'chat.details', { projectId });
     const key = 'gof_' + randomBytes(32).toString('hex');
     const row = await this.db.apiKey.create({
-      data: { ...input, deploymentId, hash: digest(key) },
+      data: { ...input, deploymentId, hash: sha256(key) },
       select: keyFields,
     });
     return { ...row, key };

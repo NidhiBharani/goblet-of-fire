@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { contentHash } from '../content-hash.js';
 import { toJson } from '../database/to-json.js';
 import type { TaskVersion, Prisma } from '../generated/prisma/client.js';
-import { callInternal } from '../orchestrator/internal-call.js';
+import { postInternal } from '../orchestrator/internal-call.js';
 import {
   taskStepSchema,
   versionContent,
@@ -170,47 +170,17 @@ export async function inspect(
     }
   }
   if (patterns.length) {
-    const result = await callInternal('Grading', new URL('/patterns', gradingUrl).href, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ patterns }),
-    });
+    const address = new URL('/patterns', gradingUrl).href;
+    const result = await postInternal('Grading', address, { patterns });
     for (const n of z.array(z.int()).parse(await result.json()))
       issue(positions[n] ?? 'checks', 'Pattern does not compile.');
   }
   return parsed.data;
 }
 
-export function readContent(v: TaskVersion) {
-  const {
-    sessions,
-    startingFiles,
-    networkPolicy,
-    allowedDomains,
-    limits,
-    reasoning,
-    answer,
-    criteria,
-    passMark,
-    scoring,
-    checks,
-  } = v;
-  return versionContent.parse({
-    steps: v.stepData,
-    taskWeight: v.taskWeight,
-    overallPassMark: v.overallPassMark,
-    sessions,
-    startingFiles,
-    networkPolicy,
-    allowedDomains,
-    limits,
-    reasoning,
-    answer,
-    criteria,
-    passMark,
-    scoring,
-    checks,
-  });
+export function readContent({ stepData, ...stored }: TaskVersion) {
+  // The row also holds what is not content. The steps are saved whole in one column.
+  return versionContent.strip().parse({ ...stored, steps: stepData });
 }
 function normalizedChecks({ checks }: Pick<VersionContent, 'checks'>) {
   return checks.map((check) => parseCheck({ weight: 1, required: false, ...check }));
@@ -269,35 +239,18 @@ export function partsOfTask(c: VersionContent) {
 }
 export function snapshot(c: VersionContent) {
   const parts = partsOfTask(c);
-  const {
-    startingFiles,
-    networkPolicy,
-    allowedDomains,
-    limits,
-    reasoning,
-    answer,
-    criteria,
-    passMark,
-    scoring,
-  } = c;
-  const sessions = c.steps.map(({ prompt }) => ({ prompt }));
+  const { steps, ...shared } = c;
+  const sessions = steps.map(({ prompt }) => ({ prompt }));
   const partHashes = Object.fromEntries(
     Object.entries(parts).map(([k, v]) => [k, contentHash({ value: v })]),
   );
   return {
+    ...shared,
     sessions,
-    stepData: c.steps.map((step) => toJson({ ...step, checks: normalizedChecks(step) })),
-    taskWeight: c.taskWeight,
-    overallPassMark: c.overallPassMark,
-    startingFiles: startingFiles.map(toJson),
-    networkPolicy,
-    allowedDomains,
-    limits,
-    reasoning,
-    answer: toJson(answer),
-    criteria,
-    passMark,
-    scoring: toJson(scoring),
+    stepData: steps.map((step) => toJson({ ...step, checks: normalizedChecks(step) })),
+    startingFiles: c.startingFiles.map(toJson),
+    answer: toJson(c.answer),
+    scoring: toJson(c.scoring),
     checks: parts.checks.checks.map(toJson),
     question: sessions[0]?.prompt ?? '',
     partHashes,

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { agentListSchema } from '@goblet/api/agent';
 import { experimentSchema } from '@goblet/api/experiment';
 import { configVersionListSchema } from '@goblet/api/config';
 import { computed } from 'vue';
@@ -10,12 +9,13 @@ import ConfigName from '../ui/ConfigName.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { configVersionName, counted } from '../ui/words';
+import { counted } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import { compositionOf } from './config-words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import OverridesCard from './OverridesCard.vue';
+import { configsOf } from './plan-labels';
 import PlannedConfigs from './PlannedConfigs.vue';
 import SavedConfigs from './SavedConfigs.vue';
 import SavedSettings from './SavedSettings.vue';
@@ -34,43 +34,15 @@ const {
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId + '/config-versions',
   configVersionListSchema,
 );
-const { data: allAgents } = useAnswer(
-  () =>
-    data.value?.plan.agentIds?.length ? '/projects/' + props.projectId + '/agents' : undefined,
-  agentListSchema,
-);
-const agents = computed(() =>
-  allAgents.value
-    ?.filter(({ id }) => data.value?.plan.agentIds?.includes(id))
-    .map(({ name }) => name)
-    .join(', '),
-);
 const configs = computed(() => {
   if (!data.value) return [];
   const { plan, review } = data.value;
-  const { baselineId, compared } = plan;
-  const planned = [
-    ...(baselineId ? [{ id: baselineId, label: 'Baseline' }] : []),
-    ...compared.map(({ configVersionId, label }) => ({ id: configVersionId, label })),
-  ];
-  return planned.map(({ id, label }) => {
-    const version = versions.value?.find(({ versionId }) => versionId === id);
-    return {
-      id,
-      label,
-      version,
-      name: version
-        ? version.modelConfigVersionId
-          ? version.name
-          : configVersionName(version)
-        : '',
-      comparison: review.comparisons.find(
-        ({ configVersionId, referenceId }) => configVersionId === id && referenceId === baselineId,
-      ),
-    };
-  });
+  return configsOf(plan, versions.value ?? [], review.comparisons).map((one) => ({
+    ...one,
+    name: one.version?.name ?? '',
+  }));
 });
-/** Those with their content, once it is read. The recorded demo has none. */
+/** Those with their content, once it is read. */
 const readConfigs = computed(() =>
   configs.value.flatMap(({ version, ...one }) => (version ? [{ ...one, version }] : [])),
 );
@@ -86,7 +58,7 @@ const readConfigs = computed(() =>
     <template v-if="settings">
       <LoadingState v-if="!versions && !noVersions" />
       <SavedConfigs v-else-if="versions" :project-id="projectId" :configs="readConfigs">{{
-        configs.length ? 'The settings of the configs were not recorded.' : 'No config chosen.'
+        'No config chosen.'
       }}</SavedConfigs>
       <SavedSettings :experiment="data" />
     </template>
@@ -106,7 +78,7 @@ const readConfigs = computed(() =>
                 >
               </th>
               <td>
-                {{ versions && !version ? 'Not recorded' : compositionOf(version) }}
+                {{ compositionOf(version) }}
               </td>
               <td :class="{ difference: comparison }">
                 <BaselineDifference v-if="comparison" :comparison="comparison" />
@@ -126,10 +98,6 @@ const readConfigs = computed(() =>
             <template v-if="data.taskSetVersion">
               <dt>Task set version</dt>
               <dd>{{ data.taskSetVersion.name }} v{{ data.taskSetVersion.number }}</dd>
-            </template>
-            <template v-if="agents">
-              <dt>Agents</dt>
-              <dd>{{ agents }}</dd>
             </template>
             <dt>Main tasks</dt>
             <dd>

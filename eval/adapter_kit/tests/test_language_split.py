@@ -140,8 +140,8 @@ def _in_typescript(file: str, text: str) -> Iterator[str]:
     if file == "packages/testing/runner.ts":
         code = re.sub(r"'uv',\s*'run',\s*'--directory',\s*'eval',\s*'pytest',", "", code)
     if file == "packages/testing/tests/selection.test.ts":
-        # The map tests iterate over arrays of literal example filenames.
-        code = re.sub(r"for \(const \w+ of \[(?:\s*'[\w./-]+',?\s*)+\]\)", "", code)
+        # The map tests hold arrays of literal example filenames.
+        code = re.sub(r"\[(?:\s*'[\w/-]*\.[\w./-]+',?\s*)+\]", "", code)
     for match in _QUOTED.finditer(code):
         quoted = next(group for group in match.groups() if group is not None)
         # These literals are sent as data to a grader or typed into a task form.

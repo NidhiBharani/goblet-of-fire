@@ -19,7 +19,7 @@ import { computed } from 'vue';
 import { callApi } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { holds, useSession } from '../access/session';
-import { configVersionName, inWords } from '../ui/words';
+import { configVersionName, effortName, inWords } from '../ui/words';
 
 export const dimensionNames: Record<MatrixDimension, string> = {
   modelConfigVersionId: 'Model config',
@@ -117,9 +117,7 @@ export function useMatrixLabels(projectId: string, matrix: () => Matrix | undefi
         case 'timeoutSeconds':
           return String(settings.timeoutSeconds ?? 'Proxy default');
         case 'thinkingEffort':
-          return settings.thinkingEffort === 'xhigh'
-            ? 'Extra high'
-            : inWords(settings.thinkingEffort ?? 'Model default');
+          return effortName(settings.thinkingEffort ?? null);
         case 'memoryMode':
           return memoryModes[settings.memoryMode ?? 'off'];
         default:
@@ -160,7 +158,6 @@ export function submitMatrix(
 
 /** Prefer the source when it still matches. A private run may have been saved under new names. */
 export function savedPairOf(config: ConfigVersionAnswer, library: Library) {
-  if (!config.modelEntryVersionId || !config.harnessSettings) return;
   const model = library.models.filter(
     (v) =>
       v.modelEntryVersionId === config.modelEntryVersionId &&

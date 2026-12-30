@@ -9,6 +9,7 @@ import type {
   TraceEvent,
 } from '@goblet/contracts';
 
+import { effortName, midSentence } from '../ui/words';
 import { showCount } from './trace-figures';
 
 /** The words for what the trace contract names. */
@@ -62,7 +63,7 @@ export const sessionEndings: Record<SessionEnded['reason'], string> = {
 export function listSettings({ temperature, thinking_effort, max_output_tokens }: Settings) {
   return [
     { name: 'Temperature', value: temperature },
-    { name: 'Thinking effort', value: thinking_effort },
+    { name: 'Thinking effort', value: thinking_effort && effortName(thinking_effort) },
     { name: 'Max output tokens', value: max_output_tokens },
   ].map(({ name, value }) => ({
     name,
@@ -75,7 +76,13 @@ export function listSettings({ temperature, thinking_effort, max_output_tokens }
 export function saySettings(settings: Settings): string {
   const sent = listSettings(settings).filter(({ isDefault }) => !isDefault);
   if (sent.length === 0) return 'Model defaults';
-  const line = sent.map(({ name, value }) => `${name.toLowerCase()} ${value}`).join(', ');
+  const line = sent
+    .map(({ name, value }) =>
+      value === effortName('none')
+        ? midSentence(value)
+        : `${name.toLowerCase()} ${midSentence(value)}`,
+    )
+    .join(', ');
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 

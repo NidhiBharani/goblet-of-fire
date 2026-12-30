@@ -185,27 +185,19 @@ const figures = computed(() => {
   ];
 });
 
-const agents = computed(() => [
-  ...new Map(
-    shown.value?.byConfigAndAgent.flatMap((row) => row.agents.map((a) => [a.id, a] as const)),
-  ).values(),
-]);
 const grid = computed(() =>
-  latest.value.flatMap(({ configVersion }, place) => {
-    const { versionId, name } = configVersion;
-    const row = shown.value?.byConfigAndAgent.find((r) => r.configVersionId === versionId);
-    const rates = agents.value.map(
-      ({ id }) => row?.agents.find((a) => a.id === id)?.passRate?.value,
-    );
-    if (!row) return [];
-    const madeOf = madeOfVersion(configVersion);
-    return [{ id: versionId, name, madeOf, place, rates: [row.passRate?.value, ...rates] }];
-  }),
+  latest.value.map(({ configVersion, passRate }, place) => ({
+    id: configVersion.versionId,
+    name: configVersion.name,
+    madeOf: madeOfVersion(configVersion),
+    place,
+    rate: passRate?.value,
+  })),
 );
-const trialsOf = (config: string, agent: string | undefined) => ({
+const trialsOf = (config: string) => ({
   name: 'experiment-trials',
   params: { projectId: props.projectId, experimentId: latest.value[0]?.experiment.id },
-  query: { ...query.value, config, agent, 'counts-as': 'scored' },
+  query: { ...query.value, config, 'counts-as': 'scored' },
 });
 </script>
 
@@ -284,26 +276,23 @@ const trialsOf = (config: string, agent: string | undefined) => ({
       <RunBars :key="projectId" :runs="shown.runs" :colour :query />
     </AppCard>
     <div class="columns">
-      <AppCard
-        v-if="grid.length"
-        :title="agents.length ? 'Pass rate by config and agent' : 'Pass rate by config'"
-      >
+      <AppCard v-if="grid.length" title="Pass rate by config">
         <template #aside
           >{{ latest[0]?.experiment.name }}
           <RouterLink v-if="latest[0]" class="link" :to="{ path: latest[0].openAt, query }"
             >View results</RouterLink
           ></template
         >
-        <RateGrid :rows="grid" :columns="agents">
-          <template #default="{ row, column, text }"
-            ><RouterLink class="name" :to="trialsOf(row, column)">{{ text }}</RouterLink></template
+        <RateGrid :rows="grid">
+          <template #default="{ row, text }"
+            ><RouterLink class="name" :to="trialsOf(row)">{{ text }}</RouterLink></template
           >
         </RateGrid>
         <p class="muted">Second line: change from the baseline, in points.</p>
       </AppCard>
       <AppCard title="Pending actions">
         <p v-if="!shown.pendingActions.length" class="muted">Nothing is waiting.</p>
-        <ul v-else class="rows">
+        <ul v-else class="rows flush">
           <li v-for="a in shown.pendingActions" :key="a.openAt + a.name" class="action">
             <div>
               <RouterLink class="name" :to="a.openAt">{{ a.name }}</RouterLink>
@@ -409,14 +398,6 @@ const trialsOf = (config: string, agent: string | undefined) => ({
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   overflow-wrap: anywhere;
-}
-
-.action:first-child {
-  padding-top: 0;
-}
-
-.action:last-child {
-  padding-bottom: 0;
 }
 
 .action .number {

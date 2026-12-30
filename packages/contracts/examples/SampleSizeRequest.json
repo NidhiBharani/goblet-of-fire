@@ -25,62 +25,26 @@
   },
   "invalid": {
     "a pass rate given in points": {
-      "change": {
-        "baseline_pass_rate": 95
-      },
+      "path": "/baseline_pass_rate",
+      "value": 95,
       "fault": "baseline_pass_rate"
     },
     "a pass rate below zero": {
-      "change": {
-        "expected_pass_rate": -0.1
-      },
+      "path": "/expected_pass_rate",
+      "value": -0.1,
       "fault": "expected_pass_rate"
     },
-    "no trials": {
-      "change": {
-        "trials": 0
-      },
-      "fault": "trials"
-    },
-    "more tasks than the planner tries": {
-      "change": {
-        "tasks": 2001
-      },
-      "fault": "tasks"
-    },
+    "no trials": { "path": "/trials", "value": 0, "fault": "trials" },
+    "more tasks than the planner tries": { "path": "/tasks", "value": 2001, "fault": "tasks" },
     "one config, which has nothing to compare with": {
-      "change": {
-        "configs": 1
-      },
+      "path": "/configs",
+      "value": 1,
       "fault": "configs"
     },
-    "no comparison": {
-      "change": {
-        "comparisons": 0
-      },
-      "fault": "comparisons"
-    },
-    "a negative variation": {
-      "change": {
-        "variation": -0.2
-      },
-      "fault": "variation"
-    },
-    "a level that leaves no room for doubt": {
-      "change": {
-        "level": 1
-      },
-      "fault": "level"
-    },
-    "no seed": {
-      "remove": "seed",
-      "fault": "seed"
-    },
-    "an unknown field": {
-      "change": {
-        "power": 0.8
-      },
-      "fault": "power"
-    }
+    "no comparison": { "path": "/comparisons", "value": 0, "fault": "comparisons" },
+    "a negative variation": { "path": "/variation", "value": -0.2, "fault": "variation" },
+    "a level that leaves no room for doubt": { "path": "/level", "value": 1, "fault": "level" },
+    "no seed": { "path": "/seed", "remove": true, "fault": "seed" },
+    "an unknown field": { "path": "/power", "value": 0.8, "fault": "power" }
   }
 }

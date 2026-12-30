@@ -130,7 +130,7 @@ test('setup names every missing service while grading and the database still ans
   app = started.app;
   const admin = new Visitor(started.origin);
   admin.cookie = adminCookie;
-  const { checklist, services } = setupAnswer.parse((await admin.call('GET', '/api/setup')).body);
+  const { checklist, services } = setupAnswer.parse(await admin.read('GET', '/api/setup'));
   expect(checklist.map((i) => i.key)).toEqual([
     'proxy_link',
     'model_assignments',

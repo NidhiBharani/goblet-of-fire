@@ -1,6 +1,4 @@
-import type { ComparisonResult } from '@goblet/contracts';
 import { z } from 'zod';
-import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { TaskVersionAnswer } from '../tasks/task.schema.js';
 import { reasonSchema } from '../profiles/profile.schema.js';
 
@@ -14,8 +12,6 @@ export const editable = z.enum([
 ]);
 export const kindSchema = z.enum([
   ...editable.options,
-  'config',
-  'profile',
   'harness_build',
   'adapter_map',
   'task_set',
@@ -98,7 +94,7 @@ export interface TrailEntry extends Version {
   effect: Effect;
   usedBy: {
     configs: {
-      kind: 'model_config' | 'harness_config' | 'config';
+      kind: 'model_config' | 'harness_config';
       configId: string;
       name: string;
       versionId: string;
@@ -113,17 +109,6 @@ export interface Trail {
   authors: NamedItem[];
   countByPart: Record<string, number>;
   cursor: string | null;
-}
-export interface ConfigHistory extends ConfigVersionAnswer {
-  differences: PartDifference[];
-  runs: {
-    runId: string;
-    number: number;
-    experiment: NamedItem;
-    scoreVersion?: number;
-    role: 'baseline' | 'compared';
-    verdict: ComparisonResult['comparisons'][number]['verdict'] | null;
-  }[];
 }
 export interface TaskHistory extends TaskVersionAnswer {
   runs: TrailEntry['usedBy']['runs'];

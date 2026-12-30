@@ -8,7 +8,7 @@ export type Part = (typeof parts)[number];
 type Content = TaskVersionAnswer | Editor;
 type Assessment = Content | Content['steps'][number];
 
-const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' } as const;
+export const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' } as const;
 
 const places: Record<string, [all: string, one?: string]> = {
   steps: ['Steps', 'Step'],

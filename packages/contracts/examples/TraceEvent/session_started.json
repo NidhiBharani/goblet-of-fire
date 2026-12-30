@@ -15,40 +15,19 @@
   },
   "invalid": {
     "no harness version": {
-      "remove": "harness_version",
+      "path": "/harness_version",
+      "remove": true,
       "fault": "harness_version"
     },
-    "session zero": {
-      "change": {
-        "session": 0
-      },
-      "fault": "session"
-    },
-    "no settings": {
-      "remove": "settings",
-      "fault": "settings"
-    },
-    "a time that is not UTC": {
-      "change": {
-        "time": "2026-12-26 10:00"
-      },
-      "fault": "time"
-    },
-    "a config": {
-      "change": {
-        "config": "House config v4"
-      },
-      "fault": "config"
-    },
+    "session zero": { "path": "/session", "value": 0, "fault": "session" },
+    "no settings": { "path": "/settings", "remove": true, "fault": "settings" },
+    "a time that is not UTC": { "path": "/time", "value": "2026-12-26 10:00", "fault": "time" },
+    "a config": { "path": "/config", "value": "House config v4", "fault": "config" },
     "an event type that does not exist": {
-      "change": {
-        "type": "session_paused"
-      },
+      "path": "/type",
+      "value": "session_paused",
       "fault": "type"
     },
-    "no event type": {
-      "remove": "type",
-      "fault": "type"
-    }
+    "no event type": { "path": "/type", "remove": true, "fault": "type" }
   }
 }

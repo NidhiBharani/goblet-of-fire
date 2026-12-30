@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { resultOf } from '../trial-page.js';
 import { filter, openExperiments, region, waitForVerdict } from '../results-page.js';
+import { assignJudge } from '../project-setup.js';
 test.setTimeout(300_000);
 test('a Reviewer inspects and corrects an Oracle diagnosis without opening experiments', async ({
   page,
@@ -87,6 +88,8 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(table.getByRole('row').nth(1).getByText('Baseline')).toHaveCount(2);
   await expect(table.getByRole('row').nth(1).getByText('Baseline').first()).toBeVisible();
   await tab('Failures').click();
+  // The filter of the page before is there until this one has loaded.
+  await expect(page).toHaveURL(/\/failures/);
   await filter(page).getByRole('button', { name: 'Left out' }).click();
   const pending = region(page, 'Needs classification');
   await expect(pending.getByRole('article')).toHaveCount(1);
@@ -210,18 +213,7 @@ test('a suggestion remains separate from the failure category until accepted', a
   await signIn(page, 'admin');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
-  const models: unknown = await (await page.request.get('/api/judges')).json();
-  if (!Array.isArray(models)) throw new Error('Expected models');
-  const model: unknown = models.find(
-    (entry: unknown) =>
-      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'mistral-5-nano',
-  );
-  if (!model || typeof model !== 'object' || !('modelEntryId' in model))
-    throw new Error('Missing canned model');
-  const assignment = await page.request.put('/api/model-assignments/default_model', {
-    data: { modelEntryId: model.modelEntryId },
-  });
-  expect(assignment.ok()).toBe(true);
+  await assignJudge(page, 'default_model');
   const { address } = await startExperiment(page, 'Failure suggestions', {
     scripts: true,
     main: ['Suggestion evidence'],
@@ -273,6 +265,8 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await runs.locator('.scroll').evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
+  // The scale stays beside the last run. The page itself may be long above the chart.
+  await runs.locator('.scroll').scrollIntoViewIfNeeded();
   await expect(runs.getByText('50%', { exact: true })).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(runs.locator('.neutral').filter({ hasText: 'No verdict' }).last()).toBeVisible();
@@ -316,6 +310,11 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   const inReport = region(page, 'Selected trials').getByRole('button', { name: /^Remove / });
   const add = page.getByRole('button', { name: 'Add to report' });
   const baseline = page.getByLabel('Baseline trial', { exact: true });
+  // The page reads both trials again after a choice, and shows no options until then.
+  await expect(
+    page.getByRole('link', { name: 'House model v1 / House harness v1, trial 3' }),
+  ).toBeVisible();
+  await expect(baseline.getByRole('option')).toHaveCount(3);
   const first = await baseline.inputValue();
   const ids = await baseline
     .getByRole('option')

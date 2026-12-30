@@ -1,7 +1,13 @@
 import { measure, record } from './test-clock.js';
-import { reusablePlatform } from '@goblet/testing/platform';
+import {
+  chatAndAttemptIds,
+  pickStandInNetwork,
+  reusablePlatform,
+  testEnvironment,
+  tokenAndRuleProbe,
+} from '@goblet/testing/platform';
 import { execFile } from 'node:child_process';
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -15,7 +21,15 @@ import { readSettingsOrExit } from '../src/settings.js';
 import { createTask, type NewTaskContent } from '../src/tasks/task-content.js';
 import { taskVersionSchema } from '../src/tasks/task.schema.js';
 import { trialSchema, type TrialAnswer } from '../src/trials/trial.schema.js';
-import { adminEmail, newPassword, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import {
+  adminEmail,
+  newPassword,
+  sampleProject,
+  usePasswordLink,
+  versionsToRun,
+  Visitor,
+  type TestConfig,
+} from './platform.js';
 
 // Harness folders outside the pnpm workspace use the API project's Vitest instance.
 export { expect, test } from 'vitest';
@@ -118,9 +132,7 @@ export class WholePlatform {
       await this.compose('logs', '--no-log-prefix', 'migrate'),
       newPassword(),
     );
-    const { body } = await this.admin.call('GET', '/api/session');
-    const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
-    this.project = projects[0]?.id ?? '';
+    this.project = await sampleProject(this.admin);
     await this.engineer.signIn('engineer@test.example', this.testAccountsPassword);
   }
 
@@ -130,19 +142,8 @@ export class WholePlatform {
     return docker(['compose', ...files, ...args], {
       COMPOSE_PROJECT_NAME: this.name,
       IMAGE_TAG: this.name,
-      // A developer's own .env must not change what is tested.
-      COMPOSE_DISABLE_ENV_FILE: '1',
+      ...testEnvironment,
       POSTGRES_PASSWORD: this.password,
-      ADMIN_EMAIL: adminEmail,
-      PUBLIC_URL: 'http://localhost:8080',
-      WEB_PORT: '0',
-      INBOX_PORT: '0',
-      CANNED_MODEL: '1',
-      OPENAI_API_KEY: '',
-      ALLOW_LIVE_MODEL_CALLS: '0',
-      PROXY_LINK_KEY: '',
-      PROXY_LINK_URL: '',
-      TEST_TASKS: '1',
       TEST_ACCOUNTS_PASSWORD: this.testAccountsPassword,
       STAND_IN_NETWORK: this.standInNetwork,
       ...this.env,
@@ -182,11 +183,6 @@ export class WholePlatform {
   private async connectAgain(): Promise<void> {
     this.admin = await this.newVisitor(this.admin.cookie);
     this.engineer = await this.newVisitor(this.engineer.cookie);
-  }
-
-  /** Makes a trial like one from before trials had terms, which no route can make any more. */
-  async removeTerms(trialId: string): Promise<void> {
-    await this.runSql(`UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`);
   }
 
   /**
@@ -266,8 +262,8 @@ export class WholePlatform {
           await transaction.$queryRaw`
             LOCK TABLE "Attempt" IN SHARE MODE`;
           await letItBeGraded();
-          await waitForRow(
-            'The orchestrator never came to the last step of saving the grade',
+          await this.waitForRow(
+            'the orchestrator to come to the last step of saving the grade',
             () => transaction.$queryRaw`
               SELECT 1 FROM pg_locks AS held
               WHERE held."relation" = '"Attempt"'::regclass AND held."mode" = 'RowExclusiveLock'
@@ -279,8 +275,8 @@ export class WholePlatform {
           );
           // A failure of either is for whoever waits for it below.
           lock.catch(() => undefined);
-          await waitForRow(
-            'The table of attempts was never about to be locked',
+          await this.waitForRow(
+            'the table of attempts to be about to be locked',
             () => transaction.$queryRaw`
               SELECT 1 FROM pg_locks
               WHERE "relation" = '"Attempt"'::regclass AND "mode" = 'AccessExclusiveLock'
@@ -289,8 +285,8 @@ export class WholePlatform {
           const read = this.readTrial(id);
           read.catch(() => undefined);
           // The orchestrator reads attempts too, so this looks for the API by its address.
-          await waitForRow(
-            'The read never came to the attempts',
+          await this.waitForRow(
+            'the read to come to the attempts',
             () => transaction.$queryRaw`
               SELECT 1 FROM pg_locks JOIN pg_stat_activity USING ("pid")
               WHERE "relation" = '"Attempt"'::regclass AND NOT "granted"
@@ -305,6 +301,14 @@ export class WholePlatform {
     });
   }
 
+  private async waitForRow(what: string, ask: () => Promise<unknown>): Promise<void> {
+    const found = async () => {
+      const rows = await ask();
+      return Array.isArray(rows) && rows.length > 0 ? true : undefined;
+    };
+    await this.waitFor(what, found, 15, 20);
+  }
+
   /** The rows of a trial's model calls, in order, each with the number of its attempt. */
   async readModelCallRows(trialId: string) {
     const rows = await this.useDatabase(async (database) =>
@@ -315,8 +319,9 @@ export class WholePlatform {
         orderBy: [{ attempt: { number: 'asc' } }, { position: 'asc' }],
       }),
     );
-    return rows.map(({ attempt, costUsd, ...row }) => ({
+    return rows.map(({ attempt, at, costUsd, ...row }) => ({
       attempt: attempt.number,
+      at: at.toISOString(),
       ...row,
       costUsd: costUsd?.toNumber() ?? null,
     }));
@@ -325,29 +330,27 @@ export class WholePlatform {
   /** Puts experiment limits in force that differ from those now only in what is given. */
   async setLimits(changes: Partial<ExperimentLimits>): Promise<void> {
     const address = '/api/experiment-limits';
-    const { limits } = limitsInForceSchema.parse((await this.admin.call('GET', address)).body);
-    const { status, body } = await this.admin.call('POST', address, { ...limits, ...changes });
-    if (status !== 201) throw new Error(`Not saved: ${JSON.stringify(body)}`);
+    const { limits } = limitsInForceSchema.parse(await this.admin.read('GET', address));
+    await this.admin.ok(201, 'POST', address, { ...limits, ...changes });
   }
 
   async readTask(name: string) {
     const { taskVersionId } = await versionsToRun(this.admin, this.project, name);
     const address = `/api/projects/${this.project}/task-versions/${taskVersionId}`;
-    return taskVersionSchema.parse((await this.admin.call('GET', address)).body);
+    return taskVersionSchema.parse(await this.admin.read('GET', address));
   }
 
   /** Starts a trial of a task through the API and returns its id. */
-  async startTrial(taskName: string, configName = 'Script tools'): Promise<string> {
-    const versions = await versionsToRun(this.admin, this.project, taskName, configName);
+  async startTrial(taskName: string, config: TestConfig = 'Script tools'): Promise<string> {
+    const versions = await versionsToRun(this.admin, this.project, taskName, config);
     const address = `/api/projects/${this.project}/trials`;
-    const { status, body } = await this.admin.call('POST', address, versions);
-    if (status !== 202) throw new Error(`Not started: ${JSON.stringify(body)}`);
-    return z.object({ id: z.string() }).parse(body).id;
+    const started = await this.admin.ok(202, 'POST', address, versions);
+    return z.object({ id: z.string() }).parse(started).id;
   }
 
   async readTrial(id: string, visitor = this.admin): Promise<TrialAnswer> {
     const address = `/api/projects/${this.project}/trials/${id}`;
-    return trialSchema.parse((await visitor.call('GET', address)).body);
+    return trialSchema.parse(await visitor.read('GET', address));
   }
 
   /** Follows a trial's progress, and keeps each event with the time it came. */
@@ -362,28 +365,50 @@ export class WholePlatform {
     return { events, ended };
   }
 
+  /**
+   * Reads again and again until there is something, and returns it. `what` names what is waited for,
+   * for the failure when it never comes.
+   */
+  async waitFor<T>(
+    what: string | (() => string),
+    read: () => Promise<T | undefined>,
+    seconds = 120,
+    pauseMs = 200,
+  ): Promise<T> {
+    return measure('wait', async () => {
+      const deadline = Date.now() + seconds * 1000;
+      for (;;) {
+        const found = await read();
+        if (found !== undefined) return found;
+        if (Date.now() > deadline) {
+          const log = await this.compose('logs', '--tail', '40', 'orchestrator', 'grading');
+          const name = typeof what === 'string' ? what : what();
+          throw new Error(`Waited ${String(seconds)} seconds for ${name}\n${log}`);
+        }
+        await setTimeout(pauseMs);
+      }
+    });
+  }
+
   async waitForTrial(
     id: string,
     until: (trial: TrialAnswer) => boolean,
     seconds = 90,
   ): Promise<TrialAnswer> {
-    return measure('wait', async () => {
-      const deadline = Date.now() + seconds * 1000;
-      for (;;) {
-        const trial = await this.readTrial(id);
-        if (until(trial)) return trial;
-        if (Date.now() > deadline) {
-          const log = await this.compose('logs', '--tail', '40', 'orchestrator');
-          throw new Error(`Still waiting for the trial:\n${JSON.stringify(trial)}\n${log}`);
-        }
-        await setTimeout(200);
-      }
-    });
+    let trial: TrialAnswer | undefined;
+    return this.waitFor(
+      () => `the trial, which is now ${JSON.stringify(trial)}`,
+      async () => {
+        trial = await this.readTrial(id);
+        return until(trial) ? trial : undefined;
+      },
+      seconds,
+    );
   }
 
   /** Runs a trial of a task until it has its result. */
-  async runTrial(taskName: string, configName?: string): Promise<TrialAnswer> {
-    return this.waitForEnd(await this.startTrial(taskName, configName));
+  async runTrial(taskName: string, config?: TestConfig): Promise<TrialAnswer> {
+    return this.waitForEnd(await this.startTrial(taskName, config));
   }
 
   async waitForEnd(id: string): Promise<TrialAnswer> {
@@ -400,42 +425,24 @@ export class WholePlatform {
     ];
   }
 
-  /** Each attempt that still has a token or a rule. Only the orchestrator reaches both services. */
+  /** Each attempt or chat that still has a token or a rule. */
   private async tokensAndRules(): Promise<string[]> {
     const psql = ['psql', '--username', 'goblet', '--tuples-only', '--no-align', '--command'];
-    const attempts = lines(
-      await this.compose(
-        'exec',
-        '-T',
-        'postgres',
-        ...psql,
-        'SELECT "id" FROM "Attempt" UNION ALL SELECT "id" FROM "Chat"',
-      ),
-    );
-    const found = await this.runIn(
-      'orchestrator',
-      `const { GATEWAY_CONTROL_URL, EGRESS_CONTROL_URL } = process.env;
-      (async () => {
-        for (const id of ${JSON.stringify(attempts)}) {
-          const token = await fetch(GATEWAY_CONTROL_URL + '/attempts/' + id);
-          if (token.status !== 404) console.log('token of ' + id);
-          const rule = await fetch(EGRESS_CONTROL_URL + '/rules/' + id + '/requests');
-          if (rule.status !== 404) console.log('rule of ' + id);
-        }
-      })();`,
-    );
-    return lines(found);
+    const ids = await this.compose('exec', '-T', 'postgres', ...psql, chatAndAttemptIds);
+    return lines(await this.compose(...tokenAndRuleProbe(lines(ids))));
   }
 
-  /** Waits until nothing of any trial is left: it is removed just after the result is saved. */
+  /** Waits until nothing of any trial or chat is left: it is removed just after the result is saved. */
   async waitUntilClean(): Promise<void> {
-    const deadline = Date.now() + 20_000;
-    for (;;) {
-      const left = await this.leftovers();
-      if (left.length === 0) return;
-      if (Date.now() > deadline) throw new Error(`Left behind: ${left.join(', ')}`);
-      await setTimeout(200);
-    }
+    let left: string[] = [];
+    await this.waitFor(
+      () => `nothing to be left behind, and there still is ${left.join(', ')}`,
+      async () => {
+        left = await this.leftovers();
+        return left.length === 0 ? true : undefined;
+      },
+      20,
+    );
   }
 
   /** The address of a service on a fixed network, or of a trial's container on its own. */
@@ -463,6 +470,15 @@ export class WholePlatform {
     const filters = [`label=${PLATFORM_LABEL}=${this.name}`, `label=${ATTEMPT_LABEL}`];
     const args = filters.flatMap((filter) => ['--filter', filter]);
     return lines(await docker(['ps', ...args, '--format', '{{.Names}}']));
+  }
+
+  /** Stops it, and fails if a trial or a chat left something behind. */
+  async stopClean(): Promise<void> {
+    try {
+      await this.waitUntilClean();
+    } finally {
+      await this.stop();
+    }
   }
 
   async stop(): Promise<void> {
@@ -495,27 +511,6 @@ export class WholePlatform {
       `reference=${name}`,
     ]);
     return lines(await docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]));
-  }
-}
-
-/**
- * Where the stand-in sites of one test run are: 16 addresses in 198.18.0.0/15, which is kept for
- * tests and is no part of the internet. Runs on one machine need networks that do not overlap. The last 256 are for
- * addresses with nothing at them.
- */
-function pickStandInNetwork(): string {
-  const offset = randomInt(2 ** 13 - 16) * 16;
-  return `198.${String(18 + (offset >> 16))}.${String((offset >> 8) & 255)}.${String(offset & 255)}/28`;
-}
-
-/** Asks the database again and again until it gives a row. */
-async function waitForRow(otherwise: string, ask: () => Promise<unknown>): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const rows = await ask();
-    if (Array.isArray(rows) && rows.length > 0) return;
-    if (Date.now() > deadline) throw new Error(otherwise);
-    await setTimeout(20);
   }
 }
 

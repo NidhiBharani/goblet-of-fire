@@ -2,7 +2,7 @@ import { testRubric } from '../reviews/rubric-work.js';
 import { PlatformCalls } from '../models/platform-calls.js';
 import { reviewWithAi } from '../reviews/ai.js';
 import { checkJob } from '../reports/check-reply.js';
-import { parseGradeResult } from '@goblet/contracts';
+import { parseGradeResult, type StartingFile } from '@goblet/contracts';
 import { trialTermsSchema } from '../trials/trial.schema.js';
 import { filesOmitted } from '../judge/assessments.js';
 import { rescore } from './rescore.js';
@@ -22,6 +22,7 @@ import { taskTerms } from '../tasks/task-limits.js';
 import type { TaskValidationAnswer } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { PlatformFault } from './internal-call.js';
+import { safeReason } from './safe-reason.js';
 import { NewMarksRequired, RerunRequired, TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
@@ -29,7 +30,14 @@ const taskJob = z.object({
   kind: z.enum(['validation', 'calibration', 'rescore', 'ai_review', 'rubric_test']),
   id: z.guid(),
 });
+type TaskJob = z.infer<typeof taskJob>;
+/** Either kind of job on the queue. */
+const namedWork = z.object({ kind: z.string(), id: z.string() });
 const name = 'task-work';
+/** The wait before failed work is first tried again. Each later one is twice as long, to a limit. */
+const FIRST_WAIT_MS = 1_000;
+const LONGEST_WAIT_MS = 60_000;
+
 @Injectable()
 export class TaskWork implements OnApplicationBootstrap {
   private readonly logger = new Logger(TaskWork.name);
@@ -44,7 +52,7 @@ export class TaskWork implements OnApplicationBootstrap {
   ) {}
   async onApplicationBootstrap() {
     await this.containers.removeSuites();
-    const queue = new Queue<z.infer<typeof taskJob>>(name, { connection: this.redis });
+    const queue = new Queue<TaskJob>(name, { connection: this.redis });
     const worker = new Worker<unknown>(
       name,
       async (job) => {
@@ -66,6 +74,10 @@ export class TaskWork implements OnApplicationBootstrap {
         lockDuration: 10000,
         stalledInterval: 5000,
         maxStalledCount: Number.MAX_SAFE_INTEGER,
+        settings: {
+          backoffStrategy: (failures) =>
+            Math.min(FIRST_WAIT_MS * 2 ** (failures - 1), LONGEST_WAIT_MS),
+        },
       },
     );
     queue.on('error', () => {
@@ -74,58 +86,51 @@ export class TaskWork implements OnApplicationBootstrap {
     worker.on('error', () => {
       this.logger.warn('Task worker unavailable.');
     });
+    worker.on('failed', (job, error) => {
+      const { kind, id } = namedWork.safeParse(job?.data).data ?? {
+        kind: 'job',
+        id: job?.id ?? '',
+      };
+      this.logger.error(`Task work ${kind} ${id} failed: ${safeReason(error)}`);
+    });
+    // A job already on the queue, or waiting to be tried again, keeps its place there.
+    const enqueue = async (kind: TaskJob['kind'], rows: { id: string }[]) => {
+      for (const { id } of rows)
+        await queue.add(
+          kind,
+          { kind, id },
+          {
+            jobId: `${kind}-${id}`,
+            attempts: Number.MAX_SAFE_INTEGER,
+            backoff: { type: 'doubling' },
+            removeOnComplete: true,
+          },
+        );
+    };
     const dispatch = async () => {
       try {
-        const reviews = await this.db.taskReview.findMany({
-          where: { state: 'ai_running' },
-          select: { id: true },
-        });
-        for (const { id } of reviews)
-          await queue.add(
-            'ai_review',
-            { kind: 'ai_review', id },
-            { jobId: 'ai_review-' + id, removeOnComplete: true, removeOnFail: true },
-          );
-        const tests = await this.db.rubricTest.findMany({
+        const unfinished = {
           where: { state: { in: ['waiting', 'running'] } },
           select: { id: true },
-        });
-        for (const { id } of tests)
-          await queue.add(
-            'rubric_test',
-            { kind: 'rubric_test', id },
-            { jobId: 'rubric_test-' + id, removeOnComplete: true, removeOnFail: true },
-          );
-        const scores = await this.db.scoreVersion.findMany({
-          where: { state: { in: ['waiting', 'running'] } },
-          select: { id: true },
-        });
-        for (const { id } of scores)
-          await queue.add(
-            'rescore',
-            { kind: 'rescore', id },
-            { jobId: 'rescore-' + id, removeOnComplete: true, removeOnFail: true },
-          );
-        const calibrations = await this.db.judgeCalibration.findMany({
-          where: { state: { in: ['waiting', 'running'] } },
-          select: { id: true },
-        });
-        for (const { id } of calibrations)
-          await queue.add(
-            'calibration',
-            { kind: 'calibration', id },
-            { jobId: 'calibration-' + id, removeOnComplete: true, removeOnFail: true },
-          );
-        const pending = await this.db.taskValidation.findMany({
-          where: { state: { in: ['waiting', 'running'] } },
+        };
+        await enqueue(
+          'ai_review',
+          await this.db.taskReview.findMany({
+            where: { state: 'ai_running' },
+            select: { id: true },
+          }),
+        );
+        await enqueue('rubric_test', await this.db.rubricTest.findMany(unfinished));
+        await enqueue('rescore', await this.db.scoreVersion.findMany(unfinished));
+        await enqueue('calibration', await this.db.judgeCalibration.findMany(unfinished));
+        const validations = await this.db.taskValidation.findMany({
+          where: unfinished.where,
           select: { versionId: true },
         });
-        for (const { versionId: id } of pending)
-          await queue.add(
-            'validation',
-            { kind: 'validation', id },
-            { jobId: 'validation-' + id, removeOnComplete: true, removeOnFail: true },
-          );
+        await enqueue(
+          'validation',
+          validations.map(({ versionId }) => ({ id: versionId })),
+        );
       } catch {
         this.logger.warn('Task work will be dispatched again.');
       } finally {
@@ -154,7 +159,7 @@ export class TaskWork implements OnApplicationBootstrap {
       const result = await this.grader.score({ ...attempt, ending: null, reason: null }, version, {
         trialId: id,
         projectId: trial.projectId,
-        terms: trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
+        terms: trialTermsSchema.parse(trial.terms),
         filesOmitted: filesOmitted(trial.leftOut),
         previous: stored ? parseGradeResult(stored) : null,
         scoring: null,
@@ -194,29 +199,23 @@ export class TaskWork implements OnApplicationBootstrap {
     for (const { step, content } of references(task)) {
       const { answer, criteria } = content;
       const judge = criteria.length ? selected : null;
+      const marksFor = (id: string, reply: string, files: StartingFile[] = []) =>
+        oracle
+          ? { rubric: oracle.rubrics[id], judgeCalibrated: false }
+          : judge && mark(this.db, this.settings, judge, context, content, reply, files);
       const judgeUnavailable = oracle
         ? 'The saved Oracle marks are missing.'
         : judge
           ? 'The judge returned no usable marks.'
           : 'Choose an approved judge.';
       for (const reference of [true, false]) {
-        const marking =
-          oracle && criteria.length
-            ? {
-                rubric: oracle.rubrics[validationId(step, reference ? 'reference' : 'empty')],
-                judgeCalibrated: false,
-              }
-            : judge
-              ? await mark(
-                  this.db,
-                  this.settings,
-                  judge,
-                  context,
-                  content,
-                  reference ? (answer.finalAnswer ?? '') : '',
-                  reference ? answer.files : [],
-                )
-              : null;
+        const marking = criteria.length
+          ? await marksFor(
+              validationId(step, reference ? 'reference' : 'empty'),
+              reference ? (answer.finalAnswer ?? '') : '',
+              reference ? answer.files : [],
+            )
+          : null;
         const result =
           criteria.length && !marking?.rubric
             ? null
@@ -257,18 +256,8 @@ export class TaskWork implements OnApplicationBootstrap {
           const examples = good ? answer.goodReplies : answer.badReplies;
           const name = good ? 'good_replies' : 'bad_replies';
           const results = [];
-          for (const [index, reply] of examples.entries()) {
-            results.push(
-              oracle
-                ? {
-                    rubric: oracle.rubrics[validationId(step, good ? 'good' : 'bad', index)],
-                    judgeCalibrated: false,
-                  }
-                : judge
-                  ? await mark(this.db, this.settings, judge, context, content, reply)
-                  : null,
-            );
-          }
+          for (const [index, reply] of examples.entries())
+            results.push(await marksFor(validationId(step, good ? 'good' : 'bad', index), reply));
           const unmarked = results.some((r) => !r?.rubric);
           const passed = results.length > 0 && results.every((r) => r?.rubric?.passed === good);
           checks.push({

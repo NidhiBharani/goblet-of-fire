@@ -14,7 +14,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
 
   await signIn(page, 'engineer');
   await navigation.getByRole('link', { name: 'Model Configs' }).click();
-  await page.getByRole('link', { name: 'House model' }).click();
+  await page.getByRole('link', { name: 'House model', exact: true }).click();
   await expect(heading('House model')).toBeVisible();
   await navigation.getByRole('link', { name: 'Harness Configs' }).click();
   await expect(heading('Harness Configs')).toBeVisible();

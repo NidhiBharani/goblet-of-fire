@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Draft } from './experiment.schema.js';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import type { Caller } from '../access/caller.js';
 import { library } from '../configs/library.js';
@@ -20,7 +19,6 @@ import {
 } from './matrix.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import {
-  editablePlan,
   plannedComparisons,
   planSchema,
   distinctComparisons,
@@ -232,7 +230,7 @@ export async function buildMatrix(
   if (!draft) throw noSuchExperiment();
   requireDraftOwner(caller, draft.ownerId);
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can change the matrix.');
-  const plan = editablePlan(planSchema.parse(draft.plan));
+  const plan = planSchema.parse(draft.plan);
   const { versions, matrix } = await selectMatrix(
     db,
     projectId,
@@ -268,14 +266,11 @@ export async function buildMatrix(
 }
 
 /** A draft PUT can carry labels and task choices, but never mint or substitute a private run. */
-export function retainMatrix(original: Plan, draft: Draft) {
-  const { plan, configChanges } = draft;
+export function retainMatrix(original: Plan, plan: Plan) {
   const invalid = () =>
     new BadRequestException('Use the experiment matrix to change selected cells or comparisons.');
   if (plan.matrix && !isDeepStrictEqual(plan.matrix, original.matrix)) throw invalid();
-  if (!original.matrix) return;
   if (
-    configChanges.length ||
     plan.baselineId !== original.baselineId ||
     plan.compared.length !== original.compared.length ||
     plan.compared.some(
@@ -285,7 +280,7 @@ export function retainMatrix(original: Plan, draft: Draft) {
   )
     throw invalid();
   // Large matrices need not make the trip back to the server.
-  plan.matrix = original.matrix;
+  if (original.matrix) plan.matrix = original.matrix;
   if (original.comparisons) plan.comparisons = original.comparisons;
 }
 

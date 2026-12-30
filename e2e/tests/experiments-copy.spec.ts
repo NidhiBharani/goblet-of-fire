@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { matrixChoices, chooseMatrix } from '../choose-matrix.js';
 import { query } from '../compose.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 const [kept, taken] = ['Recall 03, second model only', 'Recall 04, second model only'];
 
@@ -14,9 +15,11 @@ function publishNextVersion(task: string): void {
       WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1
     ), next AS (
       INSERT INTO "TaskVersion" ("id", "taskId", "authorId", "number", "note", "question",
-        "sessions", "startingFiles", "checks", "networkPolicy", "allowedDomains", "contentHash")
+        "sessions", "stepData", "partHashes", "startingFiles", "checks", "networkPolicy",
+        "allowedDomains", "contentHash")
       SELECT gen_random_uuid(), "taskId", "authorId", "number" + 1, 'Needs an address', "question",
-        "sessions", "startingFiles", "checks", 'limited', ARRAY['prices.example'],
+        "sessions", "stepData", "partHashes", "startingFiles", "checks", 'limited',
+        ARRAY['prices.example'],
         "contentHash" || '-next'
       FROM last RETURNING "id"
     ), state AS (
@@ -54,9 +57,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   const navigation = page.getByRole('navigation', { name: 'Main' });
   await navigation.getByText('Experiments').click();
   const choices = await matrixChoices(page, 'Copy');
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Memory pilot');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Memory pilot');
   const configs = region(page, 'Configs');
   await chooseMatrix(page, [choices.model, choices.other], [choices.harness]);
   await configs.getByLabel('Label').fill('Second model');

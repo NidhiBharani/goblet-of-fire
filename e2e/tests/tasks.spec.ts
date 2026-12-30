@@ -1,26 +1,16 @@
-import { text } from '../response-fields.js';
+import { answer, withState, withVersionId } from '../answers.js';
+import { createProject } from '../project-setup.js';
 import { startExperiment } from '../start-experiment.js';
 import { resolve } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import readExcel from 'read-excel-file/node';
 import writeExcel from 'write-excel-file/node';
 import { expect, test, type Page, type Locator } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
 import { valueOf } from '../trial-page.js';
 
-/** The limits in what the experiment limits route answers. */
-function limitsAnswer(answer: unknown): { addresses: unknown[] } {
-  const limits: unknown =
-    answer && typeof answer === 'object' && 'limits' in answer ? answer.limits : undefined;
-  if (
-    !limits ||
-    typeof limits !== 'object' ||
-    !('addresses' in limits) ||
-    !Array.isArray(limits.addresses)
-  )
-    throw new Error('Missing experiment limits');
-  return { ...limits, addresses: limits.addresses };
-}
+const limitsInForce = z.object({ limits: z.looseObject({ addresses: z.array(z.string()) }) });
 
 test('the task list filters by set and tags and keeps the selection in the address', async ({
   page,
@@ -115,8 +105,8 @@ async function savedTask(page: Page, base: string, publish: boolean) {
       reviewMode: 'none',
     },
   });
-  expect(created.ok()).toBe(true);
-  const task = api + '/tasks/' + text(await created.json(), 'taskId');
+  const { taskId } = await answer(created, z.object({ taskId: z.string() }));
+  const task = api + '/tasks/' + taskId;
   const data = {
     startingFiles: [{ path: 'numbers.txt', content: '40 2' }],
     limits: { steps: 8, minutes: 2, memoryGb: 1 },
@@ -157,13 +147,12 @@ async function savedTask(page: Page, base: string, publish: boolean) {
   const save = await page.request.post(task + '/versions', {
     data: { basedOnVersionId: null, note: 'Check arithmetic' },
   });
-  expect(save.ok()).toBe(true);
-  const id = text(await save.json(), 'versionId');
+  const id = (await answer(save, withVersionId)).versionId;
   const version = api + '/task-versions/' + id;
   expect((await page.request.post(version + '/validation')).ok()).toBe(true);
   await expect
     .poll(
-      async () => text(await (await page.request.get(version + '/validation')).json(), 'state'),
+      async () => (await answer(await page.request.get(version + '/validation'), withState)).state,
       { timeout: 90000 },
     )
     .toBe('passed');
@@ -198,18 +187,8 @@ function authorTest(
     const admin = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
     await signIn(admin, 'admin');
     await expect(admin.getByRole('navigation', { name: 'Main' })).toBeVisible();
-    const project: unknown = await (
-      await admin.request.post('/api/projects', { data: { name: title } })
-    ).json();
-    if (
-      !project ||
-      typeof project !== 'object' ||
-      !('id' in project) ||
-      typeof project.id !== 'string'
-    )
-      throw new Error('Missing project');
-    const projectId = project.id;
-    const base = '/projects/' + projectId;
+    const base = await createProject(admin, title);
+    const projectId = base.slice('/projects/'.length);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const field = (name: string) => page.getByLabel(name, { exact: true });
     try {
@@ -250,7 +229,10 @@ async function addConfigs(admin: Page, base: string) {
     });
     expect(copied.ok()).toBe(true);
   }
-  const inForce = limitsAnswer(await (await admin.request.get('/api/experiment-limits')).json());
+  const { limits: inForce } = await answer(
+    await admin.request.get('/api/experiment-limits'),
+    limitsInForce,
+  );
   const allowed = await admin.request.post('/api/experiment-limits', {
     data: { ...inForce, addresses: [...new Set([...inForce.addresses, 'example.org'])] },
   });

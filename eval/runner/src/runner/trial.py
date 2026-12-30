@@ -17,6 +17,7 @@ from contracts import (
     LimitReached,
     MemoryLoaded,
     MemoryWritten,
+    MessageEvent,
     OutputFile,
     SessionEnded,
     SessionStarted,
@@ -32,13 +33,13 @@ from contracts import (
     TrialSpec,
     WorkspacePath,
 )
+from contracts.base import Contract
 from runner.adapter import (
     AdapterFactory,
     BudgetReached,
     Failed,
     Finished,
     Report,
-    SessionEvent,
     Usage,
 )
 from runner.workspace import Workspace
@@ -291,6 +292,13 @@ def as_time(moment: datetime) -> str:
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def message_event(
+    sender: Literal["system", "user", "assistant"], text: str, reasoning: str | None = None
+) -> MessageEvent:
+    """What was said, at the time it is reported."""
+    return MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=reasoning)
+
+
 def _failure(error: Exception, where: str) -> Failed:
     traceback.print_exception(error)
     # The system refused something, such as a write to a full disk. Anything else is a harness's.
@@ -298,15 +306,7 @@ def _failure(error: Exception, where: str) -> Failed:
     return Failed(fault, where, str(error) or type(error).__name__)
 
 
-def _print(
-    event: TaskStepStarted
-    | TaskStepEnded
-    | SessionEvent
-    | SessionStarted
-    | SessionEnded
-    | LimitReached
-    | ErrorEvent,
-) -> None:
+def _print(event: Contract) -> None:
     sys.stdout.write(event.model_dump_json() + "\n")
     sys.stdout.flush()
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plan } from './plan.js';
 
 /** A trial of a plan. The config and the task are places in the plan's lists, the baseline first. */
-export interface PlannedTrial {
+interface PlannedTrial {
   config: number;
   task: number;
   /** Counts the trials of one config on one task, from 1. */

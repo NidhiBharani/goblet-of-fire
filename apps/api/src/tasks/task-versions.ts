@@ -26,7 +26,6 @@ export async function readTaskVersions(
           reviewMode: true,
           focus: true,
           measures: true,
-          agent: { select: { id: true, name: true } },
         },
       },
     },
@@ -39,7 +38,7 @@ export async function readTaskVersions(
       criteria,
       steps,
       source,
-      task: { taskSetId, reviewMode, name, agent, focus, measures },
+      task: { taskSetId, reviewMode, name, focus, measures },
       ...version
     }) => {
       const rubricCount = [...steps, { criteria }].filter(
@@ -48,12 +47,10 @@ export async function readTaskVersions(
       return {
         ...version,
         taskSetId,
-        hasRubric: rubricCount > 0,
         rubricCount,
         review: versionLabel(source, reviewMode, state),
         versionId: id,
         name,
-        agent,
         tags: { focus, measures },
       };
     },

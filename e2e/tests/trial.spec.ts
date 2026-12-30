@@ -1,12 +1,14 @@
 import { attemptReason } from '../../apps/web/src/ui/words.js';
 import { scriptAdapter } from '../adapter-fixtures.js';
-import { globSync, readFileSync } from 'node:fs';
+import { globSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { compose } from '../compose.js';
-import { text } from '../response-fields.js';
+import { answer, withState, withVersionId } from '../answers.js';
 import { signIn } from '../sign-in.js';
 import { resultOf, rowsOf, waitForEnd } from '../trial-page.js';
+import { validExamples } from '../contract-examples.js';
 
 /** Real trials, some of them long. */
 test.setTimeout(120_000);
@@ -63,7 +65,9 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await expect(versions.getByRole('link', { name: 'House model v1' })).toBeVisible();
   await expect(versions).toContainText(scriptAdapter.label + ' ' + scriptAdapter.version);
   await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off\. .*\. \d/);
-  await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
+  const firstCall = rowsOf(page).filter({ hasText: 'Model call' }).first();
+  await expect(firstCall).toContainText('Step 1');
+  await expect(firstCall).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
   await expect(graders).toContainText('Score 100');
@@ -135,7 +139,7 @@ test('a model call shows what was asked for, what answered, its settings and its
   await expect(call).toContainText(/Answered by\s*\S/);
   await expect(call).toContainText(/Temperature\s*Model default/);
   await expect(call).toContainText(/Thinking effort\s*Model default/);
-  await expect(call).toContainText(/Max output tokens\s*Model default/);
+  await expect(call).toContainText(/Max output tokens\s*65,536/);
   await expect(call).toContainText(/Tokens\s*1,000 in, 10 out/);
   await expect(call).not.toContainText('Rate limit');
   // This reply carried no reasoning, and nothing says so.
@@ -247,19 +251,11 @@ test('a retried trial shows each attempt, with its own result and trace', async 
   await expect(rowsOf(page).filter({ hasText: 'Session 1 started' })).toHaveCount(1);
 });
 
-/** What each file of `packages/contracts/examples` holds, as far as it is read here. */
-function isExamples(content: unknown): content is { valid: Record<string, unknown> } {
-  return typeof content === 'object' && content !== null && 'valid' in content;
-}
-
 /** An answer of the API with a trial, as far as it is changed here. */
-function hasAttempts(
-  answer: unknown,
-): answer is { attempts: { trace: unknown[] }[]; grading: object } {
-  return (
-    typeof answer === 'object' && answer !== null && 'attempts' in answer && 'grading' in answer
-  );
-}
+const trialAnswer = z.looseObject({
+  attempts: z.array(z.looseObject({ trace: z.array(z.unknown()) })),
+  grading: z.looseObject({}),
+});
 
 test('a settings mismatch names the differing setting beside the trial result', async ({
   page,
@@ -269,8 +265,7 @@ test('a settings mismatch names the differing setting beside the trial result', 
 
   await page.route('**/api/projects/*/trials/*', async (route) => {
     const response = await route.fetch();
-    const trial: unknown = await response.json();
-    if (!hasAttempts(trial)) throw new Error('The API answered no trial');
+    const trial = trialAnswer.parse(await response.json());
     const last = trial.attempts.at(-1);
     if (!last) throw new Error('The trial has no attempt');
     const result = 'not_scored_settings_mismatch';
@@ -301,17 +296,15 @@ test('the timeline takes every type of event the contract has', async ({ page })
   await waitForEnd(page, 'Passed');
   const before = await rowsOf(page).count();
   const folder = resolve(import.meta.dirname, '../../packages/contracts/examples/TraceEvent');
-  const examples = globSync('*.json', { cwd: folder }).flatMap((file) => {
-    const content: unknown = JSON.parse(readFileSync(resolve(folder, file), 'utf8'));
-    return isExamples(content) ? Object.values(content.valid) : [];
-  });
+  const examples = globSync('*.json', { cwd: folder }).flatMap((file) =>
+    Object.values(validExamples('TraceEvent/' + file)),
+  );
   expect(examples.length).toBeGreaterThan(12);
 
   // No harness reports all of them yet, so they are added to what the API answers for this trial.
   await page.route('**/api/projects/*/trials/*', async (route) => {
     const response = await route.fetch();
-    const trial: unknown = await response.json();
-    if (!hasAttempts(trial)) throw new Error('The API answered no trial');
+    const trial = trialAnswer.parse(await response.json());
     trial.attempts.at(-1)?.trace.push(...examples);
     await route.fulfill({ response, json: trial });
   });
@@ -431,8 +424,8 @@ test('task step evidence survives a reset and explains a stopped trial above its
       reviewMode: 'none',
     },
   });
-  expect(created.ok()).toBe(true);
-  const task = api + '/tasks/' + text(await created.json(), 'taskId');
+  const { taskId } = await answer(created, z.object({ taskId: z.string() }));
+  const task = api + '/tasks/' + taskId;
   const assessment = (name: string, expected: string) => ({
     answer: { finalAnswer: expected },
     checks: [{ name, type: 'final_answer_equals', expected }],
@@ -461,13 +454,12 @@ test('task step evidence survives a reset and explains a stopped trial above its
   const saved = await page.request.post(task + '/versions', {
     data: { basedOnVersionId: null, note: 'Check the totals' },
   });
-  expect(saved.ok()).toBe(true);
-  const versionId = text(await saved.json(), 'versionId');
+  const { versionId } = await answer(saved, withVersionId);
   const version = api + '/task-versions/' + versionId;
   expect((await page.request.post(version + '/validation')).ok()).toBe(true);
   await expect
     .poll(
-      async () => text(await (await page.request.get(version + '/validation')).json(), 'state'),
+      async () => (await answer(await page.request.get(version + '/validation'), withState)).state,
       { timeout: 30000 },
     )
     .toBe('passed');

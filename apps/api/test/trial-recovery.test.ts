@@ -39,8 +39,6 @@ describe('with terms that are not the platform defaults of the moment', () => {
     await platform.restartApi({ PLATFORM_FAULT_RETRIES: '1' });
     const retried = await platform.startTrial('Stop from inside');
     await platform.restartApi({});
-    const old = await platform.startTrial('Limit probe');
-    await platform.removeTerms(old);
 
     await platform.compose('start', 'orchestrator');
 
@@ -64,18 +62,6 @@ describe('with terms that are not the platform defaults of the moment', () => {
     expect(probed).toContain('largest file 3145728 KiB');
 
     expect((await platform.waitForEnd(retried)).attempts).toHaveLength(2);
-
-    // One from before trials had terms runs under the platform defaults, as it did then.
-    const before = await platform.waitForEnd(old);
-    expect(outcome(before)).toEqual(oneAttempt('graded', 'passed'));
-    expect(before.terms).toBeNull();
-    expect(toolOutput(before).split('\n')).toEqual(
-      expect.arrayContaining([
-        'processors 200000 100000',
-        'memory 4294967296',
-        'largest file 10485760 KiB',
-      ]),
-    );
   });
 });
 

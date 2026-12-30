@@ -33,6 +33,18 @@ export class AttemptTrace {
   prompt: string | null = null;
   stepStartedAt: number | undefined;
   boundary: TaskStepEnded | undefined;
+  /** When each tool was last called, by the id of the call. */
+  private calledAt = new Map<string, number>();
+
+  /** How long the tool of a result took. Where the harness does not say, the time since its call. */
+  private toolMs(event: TraceEvent): number | null {
+    if (event.type === 'tool_call') this.calledAt.set(event.call_id, Date.parse(event.time));
+    if (event.type !== 'tool_result') return null;
+    const endedAt = Date.parse(event.time);
+    return (
+      event.duration_ms ?? Math.max(endedAt - (this.calledAt.get(event.call_id) ?? endedAt), 0)
+    );
+  }
 
   private observe(events: TraceEvent[]) {
     for (const event of events) {
@@ -114,6 +126,7 @@ export class AttemptTrace {
       events.filter((e) => e.type === 'task_step_skipped').length;
     const trace = new AttemptTrace(database, attemptId, printed, calls, timeLimit, hasGrown);
     trace.observe(events);
+    for (const event of events) trace.toolMs(event);
     return trace;
   }
 
@@ -193,9 +206,15 @@ export class AttemptTrace {
     const limits = events.flatMap((event) =>
       event.type === 'model_call' && event.rate_limit_wait_ms > 0 ? [event] : [],
     );
-    const placed = events.map((event, index) => ({ position: first + index, event }));
+    const placed = events.map((event, index) => ({
+      position: first + index,
+      event,
+      toolMs: this.toolMs(event),
+    }));
     const calls = placed.flatMap(({ position, event }) =>
-      event.type === 'model_call' ? [{ attemptId, position, ...describeCall(event) }] : [],
+      event.type === 'model_call'
+        ? [{ attemptId, position, at: event.time, ...describeCall(event) }]
+        : [],
     );
     const limited = await this.describeLimits(limits);
     await this.database.$transaction(async (tx) => {
@@ -215,7 +234,7 @@ export class AttemptTrace {
         }
       }
       await tx.traceEvent.createMany({
-        data: placed.map(({ position, event }) => ({ attemptId, position, event: toJson(event) })),
+        data: placed.map(({ event, ...row }) => ({ attemptId, ...row, event: toJson(event) })),
       });
       if (!calls.length) return;
       await tx.runEvent.createMany({ data: limited });
@@ -223,9 +242,8 @@ export class AttemptTrace {
         where: { id: attemptId },
         select: { trial: { select: { pilot: true } } },
       });
-      await tx.modelCall.createMany({
-        data: trial.pilot ? calls.map((c) => ({ ...c, purpose: 'pilot' as const })) : calls,
-      });
+      const purpose = trial.pilot ? 'pilot' : 'agent';
+      await tx.modelCall.createMany({ data: calls.map((call) => ({ ...call, purpose })) });
       for (const { modelAskedFor, realModel } of calls) {
         if (!realModel || realModel.includes('\0') || !realModel.isWellFormed()) continue;
         const model = await tx.modelEntry.findUnique({
@@ -272,10 +290,9 @@ export function readEvent(line: string): TraceEvent | undefined {
   }
 }
 
-/** What the row of an agent's model call holds, beside its place (ADR-0012). */
+/** What the row of any model call holds of its record (ADR-0012). Whose call it is, the caller adds. */
 export function describeCall(call: ModelCall) {
   return {
-    purpose: 'agent',
     modelAskedFor: call.settings_sent.model,
     realModel: call.real_model,
     inputTokens: call.input_tokens,
@@ -286,7 +303,7 @@ export function describeCall(call: ModelCall) {
     rateLimitWaitMs: call.rate_limit_wait_ms,
     retries: call.retries,
     ending: call.ending,
-  } as const;
+  };
 }
 
 function isTimeLimit(event: TraceEvent): boolean {

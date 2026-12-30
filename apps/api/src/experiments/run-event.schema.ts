@@ -40,7 +40,14 @@ const runEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('retried'), ...ofTrial }),
   /** A trial is over, and is not scored. */
   z.object({ type: z.literal('not_scored'), ...ofTrial }),
-  z.object({ type: z.literal('paused'), ...ofAll, by, reason: pauseReasonSchema }),
+  z.object({
+    type: z.literal('paused'),
+    ...ofAll,
+    by,
+    reason: pauseReasonSchema,
+    /** What to put right, when the platform knows. */
+    detail: z.string().optional(),
+  }),
   z.object({
     type: z.literal('resumed'),
     ...ofAll,

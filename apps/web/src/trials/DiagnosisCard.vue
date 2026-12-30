@@ -89,7 +89,7 @@ function save() {
       @close="open = false"
     />
     <p v-if="!trial.diagnoses.length" class="muted">No diagnosis yet.</p>
-    <ol v-else class="rows">
+    <ol v-else class="rows flush">
       <li v-for="d in trial.diagnoses" :key="d.id">
         <div class="split">
           <b>{{ inWords(d.cause) }}</b>
@@ -127,7 +127,7 @@ function save() {
     </AppNote>
     <div v-if="trial.crossChecks?.length">
       <h3>Cross-checks</h3>
-      <ul class="rows">
+      <ul class="rows flush">
         <li v-for="c in trial.crossChecks" :key="c.id">
           <RouterLink class="link" :to="crossCheck(c.id)">{{ c.hypothesis }}</RouterLink>
           <p class="muted">{{ showMoment(c.at) }}</p>
@@ -164,14 +164,6 @@ function save() {
 .rows,
 .card {
   overflow-wrap: anywhere;
-}
-
-.rows > li:first-child {
-  padding-top: 0;
-}
-
-.rows > li:last-child {
-  padding-bottom: 0;
 }
 
 h3 {

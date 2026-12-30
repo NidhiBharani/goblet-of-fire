@@ -8,15 +8,14 @@ import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { checkTypeNames } from '../tasks/check-types';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import { counted, harnessBuild, inWords, configVersionName } from '../ui/words';
-import type { Detail } from './runs';
+import { counted, harnessBuild, inWords } from '../ui/words';
+import type { RunDetail } from '@goblet/api/runs';
 
 /** The exact versions a run used, however many came after. */
-const props = defineProps<{ run: Detail; projectId: string }>();
+const props = defineProps<{ run: RunDetail; projectId: string }>();
 const version = computed(() => props.run.configVersion);
 const session = useSession();
 const { query } = useAwaitingDiagnosis();
-const historical = computed(() => props.run.taskVersions.some((t) => t.agent));
 const checkNames: Partial<Record<string, string>> = checkTypeNames;
 const tasks = computed(() =>
   props.run.taskVersions.toSorted(
@@ -43,18 +42,12 @@ const tasks = computed(() =>
       <dt>Config</dt>
       <dd>
         <EvaluatedSettings
-          v-if="
-            version.modelConfigVersionId &&
-            version.harnessConfigVersionId &&
-            version.harnessSettings
-          "
           :project-id
           :model-id="version.modelConfigVersionId"
           :harness-id="version.harnessConfigVersionId"
           :model="version.settings"
           :harness="version.harnessSettings"
         />
-        <template v-else>{{ configVersionName(version) }}</template>
       </dd>
       <dt>Harness build</dt>
       <dd>{{ harnessBuild(run.harnessBuild) }}</dd>
@@ -105,7 +98,6 @@ const tasks = computed(() =>
           <tr>
             <th scope="col">Task</th>
             <th scope="col">Part</th>
-            <th v-if="historical" scope="col">Agent</th>
             <th scope="col">Checks</th>
             <th scope="col">Rubric</th>
           </tr>
@@ -120,7 +112,6 @@ const tasks = computed(() =>
               >
             </th>
             <td>{{ t.main ? 'Main' : 'Other' }}</td>
-            <td v-if="historical">{{ t.agent?.name ?? 'None' }}</td>
             <td>
               <TableDetails :fold="t.checks.length > 2" :summary="counted(t.checks.length, 'check')"
                 ><p v-for="c in t.checks" :key="c.name">

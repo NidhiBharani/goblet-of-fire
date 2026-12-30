@@ -3,24 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { Database } from '../database/database.js';
+import { Database, type Tx } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
 import { chatCalls, totalCost } from '../experiments/priced-calls.js';
 import {
-  ChatConfigs,
   eligible,
   checkConversation,
   fail,
+  invalidKey,
   missing,
   conversationConfig,
+  resolveDeployed,
   visible,
-  type Tx,
 } from './config.js';
-import { admitDeployment, requireDeployment, resolveDeployment } from './deployments.js';
+import { admitDeployment, requireDeployment } from './deployments.js';
 import type { Deployment } from '../generated/prisma/client.js';
-import { invalidKey } from './api-key-auth.js';
 
 import { configSelectionSchema } from '../configs/config.schema.js';
 
@@ -64,7 +63,7 @@ export async function continuing(tx: Tx, chat: Conversation, api?: Deployment) {
     (chat.deploymentId
       ? await requireDeployment(tx, chat.projectId, chat.deploymentId, 'chat')
       : null);
-  if (!deployment && (chat.agentId || chat.keyId)) missing();
+  if (!deployment && chat.keyId) missing();
   if (chat.state === 'ended') fail(409, 'chat_ended', 'This chat has ended.');
   if (chat.state === 'replying') fail(409, 'reply_going', 'A reply is already in progress.');
   if (deployment && chat.configVersionId !== deployment.configVersionId)
@@ -90,7 +89,6 @@ type AppCall = { keyId: string; session?: string | undefined; message: string };
 export class Chats {
   constructor(
     @Inject(Database) private readonly db: Database,
-    @Inject(ChatConfigs) private readonly configs: ChatConfigs,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
   async start(
@@ -113,13 +111,13 @@ export class Chats {
       if (app) {
         const active = await tx.$queryRaw<unknown[]>`
           SELECT 1 FROM "ApiKey" WHERE id=${app.keyId}::uuid AND "deploymentId"=${deploymentId}::uuid
-          AND "revokedAt" IS NULL AND "legacyArchivedAt" IS NULL FOR SHARE`;
+          AND "revokedAt" IS NULL FOR SHARE`;
         if (!active.length) invalidKey();
       }
       await admitSpend(tx, projectId);
       const selected =
         'deploymentId' in input
-          ? await resolveDeployment(tx, this.configs, deployment ?? missing())
+          ? await resolveDeployed(tx, projectId, (deployment ?? missing()).configVersionId)
           : conversationConfig(await eligible(tx, projectId, input, 422), null, input.overrides);
       if (app?.session && deployment) {
         const open = await tx.chat.findFirst({
@@ -207,7 +205,6 @@ export class Chats {
     const chat = await owned(this.db, projectId, accountId, id);
     return {
       id,
-      agentId: chat.agentId,
       deploymentId: chat.deploymentId,
       deploymentName: chat.deployment?.name ?? null,
       configVersionId: chat.configVersionId,

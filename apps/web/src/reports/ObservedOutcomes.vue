@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
-import { harnessName, inWords } from '../ui/words';
+import { effortName, harnessName } from '../ui/words';
 import RunOutcomes from './RunOutcomes.vue';
 
 type Run = Dashboard['runs'][number];
@@ -18,7 +18,7 @@ const to = ref(route.query.config);
 const experiments = computed(() => {
   const groups = new Map<string, Run[]>();
   for (const r of props.runs) {
-    if (r.state !== 'completed' || r.totalTrials === undefined) continue;
+    if (r.state !== 'completed') continue;
     const list = groups.get(r.experiment.id) ?? [];
     list.push(r);
     groups.set(r.experiment.id, list);
@@ -53,9 +53,7 @@ function label(r: Run) {
   return [
     String(r.number),
     harnessName(harness.name),
-    settings.thinkingEffort === 'none'
-      ? 'No thinking'
-      : inWords(settings.thinkingEffort ?? 'model default'),
+    effortName(settings.thinkingEffort),
     model,
   ].join(' · ');
 }

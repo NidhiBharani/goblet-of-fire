@@ -1,40 +1,43 @@
 import { expect } from '@playwright/test';
+import { z } from 'zod';
 import { publishedAddress } from './compose.js';
+
+const inbox = z.object({
+  messages: z.array(
+    z.object({
+      ID: z.string(),
+      Subject: z.string(),
+      To: z.array(z.object({ Address: z.string() })),
+    }),
+  ),
+});
+
 // Mailpit is private to the test platform. Follow the path on its dynamically published web port.
-export async function mailText(address: string, subject: string) {
-  const inbox = publishedAddress('mailpit', '8025') + '/api/v1/';
+const inboxAddress = () => publishedAddress('mailpit', '8025') + '/api/v1/';
+
+/** The ids of the emails to exactly this address with this subject, newest first. */
+export async function mailIds(address: string, subject: string): Promise<string[]> {
+  const response = await fetch(inboxAddress() + 'messages?limit=200');
+  const { messages } = inbox.parse(await response.json());
+  return messages
+    .filter((mail) => mail.Subject === subject && mail.To.some((to) => to.Address === address))
+    .map((mail) => mail.ID);
+}
+
+/** Waits for an email that is not one of the earlier ones, and returns its text. */
+export async function mailText(
+  address: string,
+  subject: string,
+  earlier: string[] = [],
+): Promise<string> {
   let id = '';
   await expect
     .poll(async () => {
-      const list: unknown = await (await fetch(inbox + 'messages?limit=200')).json();
-      if (
-        !list ||
-        typeof list !== 'object' ||
-        !('messages' in list) ||
-        !Array.isArray(list.messages)
-      )
-        return false;
-      const messages: unknown[] = list.messages;
-      for (const row of messages) {
-        if (
-          row &&
-          typeof row === 'object' &&
-          'Subject' in row &&
-          row.Subject === subject &&
-          'To' in row &&
-          JSON.stringify(row.To).includes(address) &&
-          'ID' in row &&
-          typeof row.ID === 'string'
-        ) {
-          id = row.ID;
-          return true;
-        }
-      }
-      return false;
+      const ids = await mailIds(address, subject);
+      id = ids.find((found) => !earlier.includes(found)) ?? '';
+      return id;
     })
-    .toBe(true);
-  const mail: unknown = await (await fetch(inbox + 'message/' + id)).json();
-  if (!mail || typeof mail !== 'object' || !('Text' in mail) || typeof mail.Text !== 'string')
-    throw new Error('Missing email body');
-  return mail.Text;
+    .not.toBe('');
+  const response = await fetch(inboxAddress() + 'message/' + id);
+  return z.object({ Text: z.string() }).parse(await response.json()).Text;
 }

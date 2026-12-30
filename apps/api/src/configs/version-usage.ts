@@ -1,11 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
 import { projectGrants, type Caller } from '../access/caller.js';
-import type { Prisma } from '../generated/prisma/client.js';
 import { library } from './library.js';
 import { isId } from '../is-id.js';
 import type { LibraryUsage } from '../projects/project.schema.js';
-
-type Tx = Prisma.TransactionClient;
+import type { Tx } from '../database/database.js';
 
 export function resourcePin(kind: 'skills' | 'seed-memories', id: string) {
   return kind === 'skills'

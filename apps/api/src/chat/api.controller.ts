@@ -21,8 +21,8 @@ import { NeedsNoSignIn } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { typedText } from '../typed-text.js';
 import { Chats, files, usage } from './chats.js';
-import { fail, missing, visible } from './config.js';
-import { digest, invalidKey } from './api-key-auth.js';
+import { fail, invalidKey, missing, visible } from './config.js';
+import { sha256 } from '../content-hash.js';
 
 const call = z.strictObject({
   message: typedText.pipe(z.string().min(1)),
@@ -32,7 +32,7 @@ const call = z.strictObject({
     .optional(),
 });
 
-type Address = { deploymentId: string } | { agentSlug: string };
+type Address = { deploymentId: string };
 
 function hasOverride(value: unknown) {
   return (
@@ -77,21 +77,20 @@ export class ChatErrors implements ExceptionFilter {
   }
 }
 
-@Controller(['v1/deployments/:deploymentId', 'v1/agents/:agentSlug'])
+@Controller('v1/deployments/:deploymentId')
 @UseFilters(ChatErrors)
 export class ApiController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Chats) private readonly chats: Chats,
   ) {}
-  private async authenticate(address: Address, authorization?: string) {
+  private async authenticate(deploymentId: string, authorization?: string) {
     const token = /^Bearer (gof_[a-f0-9]{64})$/i.exec(authorization ?? '')?.[1];
     if (!token) invalidKey();
     const key = await this.db.apiKey.findUnique({
       where: {
-        hash: digest(token),
+        hash: sha256(token),
         revokedAt: null,
-        legacyArchivedAt: null,
         deployment: {
           channel: 'api',
           archivedAt: null,
@@ -101,27 +100,22 @@ export class ApiController {
       select: {
         id: true,
         details: true,
-        deployment: { select: { id: true, projectId: true, legacyAgentId: true, slug: true } },
+        deployment: { select: { id: true, projectId: true } },
       },
     });
-    const deployment = key?.deployment;
-    if (!key || !deployment) invalidKey();
-    // Old addresses were unique only within a project. The key identifies the project.
-    if ('deploymentId' in address) {
-      if (address.deploymentId !== deployment.id) invalidKey();
-    } else if (!deployment.legacyAgentId || address.agentSlug !== deployment.slug) invalidKey();
-    return { key, projectId: deployment.projectId, deploymentId: deployment.id };
+    if (!key || key.deployment.id !== deploymentId) invalidKey();
+    return { key, projectId: key.deployment.projectId };
   }
   @Post('chat')
   @NeedsNoSignIn()
   @HttpCode(200)
   async send(
-    @Param() address: Address,
+    @Param() { deploymentId }: Address,
     @Query() query: unknown,
     @Headers('authorization') authorization: string,
     @Body() body: unknown,
   ) {
-    const { key, projectId, deploymentId } = await this.authenticate(address, authorization);
+    const { key, projectId } = await this.authenticate(deploymentId, authorization);
     if (hasOverride(body) || hasOverride(query))
       fail(
         422,
@@ -139,19 +133,14 @@ export class ApiController {
     );
     if (!replyId) missing();
     const row = await this.chats.wait(id, replyId);
-    const { name, version, harness, model, memory, modelConfigVersionId, harnessConfigVersionId } =
-      visible(row.session.chat.config);
+    const { name, harness, model, memory, modelConfigVersionId, harnessConfigVersionId } = visible(
+      row.session.chat.config,
+    );
     return {
       session,
       reply: row.answer,
       files: files.parse(row.files).map((f) => f.path),
-      config: {
-        name,
-        ...(modelConfigVersionId ? { modelConfigVersionId, harnessConfigVersionId } : { version }),
-        harness,
-        model,
-        memory,
-      },
+      config: { name, modelConfigVersionId, harnessConfigVersionId, harness, model, memory },
       ...(key.details && {
         steps: row.events.map((e) => e.event),
         usage: await usage(this.db, row),
@@ -161,20 +150,20 @@ export class ApiController {
   @Get('sessions/:session/files/*path')
   @NeedsNoSignIn()
   async file(
-    @Param() address: Address & { session: string; path: string[] },
+    @Param() { deploymentId, session, path }: Address & { session: string; path: string[] },
     @Headers('authorization') authorization: string,
   ) {
-    const { key, projectId, deploymentId } = await this.authenticate(address, authorization);
+    const { key, projectId } = await this.authenticate(deploymentId, authorization);
     const row = await this.db.chatReply.findFirst({
       where: {
-        session: { chat: { projectId, deploymentId, session: address.session, keyId: key.id } },
+        session: { chat: { projectId, deploymentId, session, keyId: key.id } },
         failed: false,
         seconds: { not: null },
       },
       orderBy: { createdAt: 'desc' },
     });
-    const path = address.path.join('/');
-    const file = files.parse(row?.files ?? []).find((f) => f.path === path);
+    const name = path.join('/');
+    const file = files.parse(row?.files ?? []).find((f) => f.path === name);
     if (!file || file.content === null) missing();
     return new StreamableFile(Buffer.from(file.content), {
       type: 'application/octet-stream',

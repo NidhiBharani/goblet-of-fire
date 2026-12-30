@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, useId, useTemplateRef } from 'vue';
-/** `title` draws the heading. A dialog with a heading of its own names it with `labelledBy`. */
-const props = defineProps<{ title?: string; labelledBy?: string }>();
+defineProps<{ title: string }>();
 const id = useId();
 const emit = defineEmits<{ close: [] }>();
 const dialog = useTemplateRef<HTMLDialogElement>('dialog');
@@ -13,8 +12,8 @@ function close(): void {
 }
 </script>
 <template>
-  <dialog ref="dialog" :aria-labelledby="props.title ? id : labelledBy" @cancel.prevent="close()">
-    <h2 v-if="title" :id="id">{{ title }}</h2>
+  <dialog ref="dialog" :aria-labelledby="id" @cancel.prevent="close()">
+    <h2 :id="id">{{ title }}</h2>
     <slot :close />
     <div v-if="$slots.actions" class="page-actions"><slot name="actions" :close /></div>
   </dialog>

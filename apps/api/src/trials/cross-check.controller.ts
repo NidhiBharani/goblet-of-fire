@@ -36,16 +36,12 @@ import {
 import { rubrics } from '../judge/assessments.js';
 import { readContent } from '../tasks/versions.js';
 import { Trials } from './trials.js';
-import { TrialQueue } from './trial-queue.js';
-import { TrialStates } from './trial-states.js';
 
 @Controller('projects/:projectId/trials/:trialId/cross-checks')
 export class CrossCheckController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Trials) private readonly trials: Trials,
-    @Inject(TrialQueue) private readonly queue: TrialQueue,
-    @Inject(TrialStates) private readonly states: TrialStates,
   ) {}
   private async preview(
     tx: Prisma.TransactionClient,
@@ -132,7 +128,7 @@ export class CrossCheckController {
     @Body({ schema: startCrossCheckSchema }) input: z.infer<typeof startCrossCheckSchema>,
     @CurrentCaller() caller: Caller,
   ) {
-    const { id, ids } = await this.db.$transaction(
+    const { id, ids, selection } = await this.db.$transaction(
       async (tx) => {
         await admitSpend(tx, projectId);
         const { trial, selection, versions } = await this.preview(tx, projectId, trialId, input);
@@ -145,7 +141,7 @@ export class CrossCheckController {
           data: { trialId, startedById: caller.id, hypothesis: input.hypothesis },
         });
         const ids: string[] = [];
-        const terms = trialTermsSchema.nullable().parse(trial.terms);
+        const terms = trialTermsSchema.parse(trial.terms);
         for (const version of versions) {
           const { id: configVersionId } = await materializeConfig(
             tx,
@@ -160,20 +156,24 @@ export class CrossCheckController {
               projectId,
               { configVersionId, taskVersionId: trial.taskVersionId },
               caller.id,
-              terms && { ...terms, stepBudget, tokenBudget },
+              { ...terms, stepBudget, tokenBudget },
               id,
             );
             ids.push(planned.id);
           }
         }
-        return { id, ids };
+        return { id, ids, selection };
       },
       { timeout: 60000 },
     );
-    for (const member of ids) {
-      await this.queue.add(member);
-      await this.states.move(member, 'planned', 'queued');
-    }
+    await this.trials.queuePlanned(ids, async (tx) => {
+      // The reviewed estimate is given back, so the same selection can be started again.
+      await tx.crossCheck.deleteMany({ where: { id, trials: { none: {} } } });
+      await tx.crossCheckEstimate.createMany({
+        data: [{ trialId, byId: caller.id, selection }],
+        skipDuplicates: true,
+      });
+    });
     return { id };
   }
 
@@ -201,24 +201,15 @@ export class CrossCheckController {
     const config = configs.find((c) => c.versionId === check.original.configVersionId);
     if (!config) throw new NotFoundException();
     const source = await this.trials.read(projectId, trialId);
-    const original = {
-      config,
-      trialId,
-      state: source.state,
-      result: source.result,
-      profile: source.profile,
-    };
+    const original = { config, trialId, state: source.state, result: source.result };
     let spend: number | null = 0;
     const rows: CrossCheck['rows'] = [];
     for (const other of configs) {
       if (other.versionId === config.versionId) continue;
       const trials = [];
       for (const t of check.trials.filter((t) => t.configVersionId === other.versionId)) {
-        const { result, state, totals, judgeCostUsd, profile } = await this.trials.read(
-          projectId,
-          t.id,
-        );
-        trials.push({ trialId: t.id, result, state, profile });
+        const { result, state, totals, judgeCostUsd } = await this.trials.read(projectId, t.id);
+        trials.push({ trialId: t.id, result, state });
         if (totals.costUsd === null || judgeCostUsd === null) spend = null;
         else if (spend !== null) spend += totals.costUsd + (judgeCostUsd ?? 0);
       }

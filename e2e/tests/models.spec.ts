@@ -1,5 +1,6 @@
 import { manifests } from '../compose.js';
 import { expect, test } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
 
 test('an admin tests the proxy link and registers a model for a config', async ({ page }) => {
@@ -171,9 +172,8 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   const dialog = page.getByRole('dialog');
   const json = dialog.getByLabel('Capability JSON');
   const before = await json.inputValue();
-  const entry: unknown = JSON.parse(before);
-  if (!entry || typeof entry !== 'object' || !('label' in entry)) throw new Error('Missing label');
-  await expect(dialog).toContainText('Capability map, ' + String(entry.label) + ' v1');
+  const { label } = z.object({ label: z.string() }).parse(JSON.parse(before));
+  await expect(dialog).toContainText('Capability map, ' + label + ' v1');
   await json.fill('{');
   await dialog.getByLabel('Reason').fill('Document the supported settings');
   await dialog.getByRole('button', { name: 'Save version' }).click();
@@ -204,6 +204,11 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   await expect(dialog).toContainText('harness folder and restart');
   await dialog.getByRole('button', { name: 'Install', exact: true }).click();
   await expect(row.filter({ hasText: version }).first()).toContainText('checks');
+  await expect(page.getByText('Version installed.')).toBeVisible();
+  // The next action takes the message of the last one away.
+  await page.getByRole('button', { name: 'History' }).first().click();
+  await expect(page.getByText('Version installed.')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('link', { name: 'Experiment limits' }).click();
   await expect(page.getByRole('heading', { name: 'Experiment limits' })).toBeVisible();
 });

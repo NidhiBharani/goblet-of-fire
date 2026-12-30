@@ -9,6 +9,7 @@ import ConfigName from '../ui/ConfigName.vue';
 import { counted, harnessBuild, madeOfVersion } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import { useMayReset } from './may-reset';
+import { configsOf } from './plan-labels';
 import PlannedConfigs from './PlannedConfigs.vue';
 import { useMatrixLabels } from './matrix';
 
@@ -21,31 +22,19 @@ const plan = defineModel<Plan>('plan', { required: true });
 const mayChange = useMayReset();
 const labels = useMatrixLabels(props.projectId, () => plan.value.matrix);
 const rows = computed(() => {
-  const { baselineId, compared, matrix } = plan.value;
+  const { compared, matrix } = plan.value;
   const variations = matrix?.dimensions.filter(
     (d) => d !== 'modelConfigVersionId' && d !== 'harnessConfigVersionId',
   );
   const cells = new Map(
     matrix?.cells.filter((c) => c.selected && !c.equivalentTo).map((c) => [c.configVersionId, c]),
   );
-  const versions = new Map(props.versions.map((v) => [v.versionId, v]));
-  const differences = new Map(
-    props.comparisons
-      .filter((c) => c.referenceId === baselineId)
-      .map((c) => [c.configVersionId, c]),
-  );
-  return [
-    ...(baselineId ? [{ configVersionId: baselineId, label: 'Baseline' }] : []),
-    ...compared,
-  ].map((item) => {
-    const id = item.configVersionId;
-    const cell = cells.get(id);
+  return configsOf(plan.value, props.versions, props.comparisons).map((config) => {
+    const cell = cells.get(config.id);
     return {
-      id,
-      item,
-      baseline: id === baselineId,
-      version: versions.get(id),
-      comparison: differences.get(id),
+      ...config,
+      /** What of the plan holds its label. The baseline has a fixed one. */
+      planned: compared.find((c) => c.configVersionId === config.id),
       settings: cell ? labels.value.describe(cell, variations) : '',
     };
   });
@@ -69,17 +58,17 @@ const rows = computed(() => {
         >
       </p>
       <PlannedConfigs>
-        <tr v-for="({ id, item, baseline, version, settings, comparison }, i) in rows" :key="id">
+        <tr v-for="({ id, label, planned, version, settings, comparison }, i) in rows" :key="id">
           <th scope="row">
-            <ConfigName v-if="!baseline && mayChange" name="" :place="i"
+            <ConfigName v-if="planned && mayChange" name="" :place="i"
               ><input
-                v-model="item.label"
+                v-model="planned.label"
                 aria-label="Label"
                 required
                 maxlength="80"
                 autocomplete="off"
             /></ConfigName>
-            <ConfigName v-else :name="item.label" :place="i" />
+            <ConfigName v-else :name="label" :place="i" />
             <p v-if="version" class="muted table-preview" :title="version.name">
               {{ version.name }}
             </p>

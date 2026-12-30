@@ -128,10 +128,7 @@ def _experiment(
 
     return ComparisonRequest(
         baseline=names[0],
-        comparisons=[
-            PlannedComparison(reference=p.reference, config=p.config, planned_groups=[])
-            for p in pairs
-        ],
+        comparisons=[PlannedComparison(reference=p.reference, config=p.config) for p in pairs],
         tasks=[
             ComparedTask(
                 task=f"task-{number}",

@@ -244,20 +244,16 @@ export class RubricController {
     const estimate = await this.pilotEstimate(p, input);
     if (input.estimateId !== estimate.estimateId)
       throw new ConflictException('Review the new pilot cost first.');
-    const started: PilotStarted = [];
-    for (let i = 0; i < input.count; i++) {
-      const { id } = await this.trials.start(
-        p.projectId,
-        {
-          modelConfigVersionId: input.modelConfigVersionId,
-          harnessConfigVersionId: input.harnessConfigVersionId,
-          taskVersionId: p.versionId,
-        },
-        caller.id,
-        true,
-      );
-      started.push({ id, pilot: true });
-    }
-    return started;
+    const ids = await this.trials.startPilots(
+      p.projectId,
+      {
+        modelConfigVersionId: input.modelConfigVersionId,
+        harnessConfigVersionId: input.harnessConfigVersionId,
+        taskVersionId: p.versionId,
+      },
+      caller.id,
+      input.count,
+    );
+    return ids.map((id) => ({ id, pilot: true }));
   }
 }

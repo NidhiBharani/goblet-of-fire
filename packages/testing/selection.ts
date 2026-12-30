@@ -56,7 +56,7 @@ const sources: [RegExp, string][] = [
   [/^apps\/(api|web)\/src\/(experiments|experiment-limits)\//, 'experiments'],
   [/^apps\/(api|web)\/src\/trials\//, 'results'],
   [/^apps\/api\/src\/orchestrator\//, 'results experiments'],
-  [/^apps\/(api|web)\/src\/(agents|configs|profiles)\//, 'configs'],
+  [/^apps\/(api|web)\/src\/(configs|profiles)\//, 'configs'],
   [/^apps\/(api|web)\/src\/(adapters|capabilities|models)\//, 'models'],
   [
     /^apps\/web\/src\/tasks\/(Judge|judges|Calibration|Rubric|ReplyMarks|Disagreement|SendReview)/,
@@ -103,19 +103,24 @@ const rows: [string, string, string][] = [
   [
     'api',
     'experiments',
-    'control-experiment copy-experiment execution-settings experiment-limits experiment-options experiments matrix presets start-experiment test-experiments',
+    'control-experiment copy-experiment execution-settings experiment-limits experiment-options experiments matrix presets start-experiment',
   ],
   ['api-size', 'experiments', 'sample-size'],
   ['api', 'results', 'trial-progress trials judge-fault'],
   ['api', 'configs', 'building config-components library'],
   ['api', 'models', 'adapters models proxy-link'],
-  ['api', 'tasks', 'task-imports task-sets test-tasks'],
+  ['api', 'tasks', 'task-imports task-sets'],
+  ['api', 'experiments tasks', 'test-tasks'],
   ['api', 'chat', 'deployments playground'],
   ['api', 'reviews', 'reviewed oracle-reviews mcp-rubrics mcp-analysis mcp-concurrency mcp'],
   ['api', 'reports', 'trail mcp-report-decision'],
-  ['api', 'reports results', 'run-usage'],
+  ['api', 'reports results', 'run-usage trace-times'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
-  ['api', 'platform', 'projects demo health sample-project seeded-project start-up status upgrade'],
+  [
+    'api',
+    'platform',
+    'projects demo health remove-legacy sample-project seeded-project start-up status',
+  ],
   ['trials-1', 'experiments', 'experiment-run'],
   ['trials-10', 'results', 'run-calibration'],
   ['trials-11', 'experiments', 'run-control'],
@@ -136,7 +141,7 @@ const rows: [string, string, string][] = [
   [
     'browser-1',
     'experiments',
-    'calibration-plan recall-plan experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
+    'recall-plan experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
   ],
   ['browser-2', 'results', 'experiment-results'],
   ['browser-6', 'reports', 'run-history reports'],
@@ -189,10 +194,18 @@ export function inventory(files: string[]) {
   }
   return tests;
 }
+/** The test files of every part. The kit's shared checks run once for each installed harness. */
+export function testsOfParts(tests: Inventory, harnesses: string[]) {
+  return [...tests.values()].flatMap((test) =>
+    test.part === 'harness' ? harnesses.map((part) => ({ ...test, part })) : [test],
+  );
+}
 export function affected(file: string, tests: Inventory) {
   return tests.get(file)?.tags ?? sources.find(([pattern]) => pattern.test(file))?.[1].split(' ');
 }
 export function isTest(file: string) {
+  // A process harness can be in any language, so its image build runs its source's own tests.
+  if (/^eval\/harnesses\/[^/]+\/process\//.test(file)) return false;
   return /^(apps|packages|eval|e2e)\/.*(\.(test|spec)\.[cm]?[jt]sx?$|\/(test_[^/]+|[^/]+_test)\.py$)/.test(
     file,
   );

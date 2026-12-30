@@ -1,19 +1,15 @@
-import { isStartingFile, parseCheck, type Check, type StartingFile } from '@goblet/contracts';
+import { parseCheck, type Check } from '@goblet/contracts';
 import { z } from 'zod';
 
 import type { Prisma } from '../generated/prisma/client.js';
 import { snapshot } from './versions.js';
 import { limitsSchema, versionContent, networkPolicySchema, type TaskTags } from './task.schema.js';
 
-const startingFilesSchema = z.array(
-  z.custom<StartingFile>(isStartingFile, 'Not a valid StartingFile'),
-);
-
 /** Short input used only by canned-model test scripts, each with one instruction. */
 const scripted = z
   .strictObject({
     question: z.string().min(1),
-    startingFiles: startingFilesSchema.default([]),
+    startingFiles: versionContent.shape.startingFiles,
     checks: z.array(z.unknown()),
     limits: limitsSchema.optional(),
     networkPolicy: networkPolicySchema.default('no_internet'),
@@ -102,14 +98,7 @@ export async function createTask(
   });
 }
 
-/** Reads the parts of a stored version that the database holds as JSON. */
-export function readTaskParts(stored: { startingFiles: unknown; checks: unknown }) {
-  return {
-    startingFiles: startingFilesSchema.parse(stored.startingFiles),
-    checks: readChecks(stored.checks),
-  };
-}
-
+/** Reads checks that the database holds as JSON. */
 export function readChecks(stored: unknown): Check[] {
   return z.array(z.unknown()).parse(stored).map(parseCheck);
 }

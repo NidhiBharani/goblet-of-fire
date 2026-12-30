@@ -21,7 +21,6 @@ Historical coverage plan for [issue #20](https://github.com/NidhiBharani/goblet-
 | RUN-12 Experiment list and duplication | `experiment-plan.spec.ts` combines search, status and owner, clears empty results and checks counts. `experiments-copy.spec.ts` opens the new draft. `experiment-run.test.ts` checks results and hypothesis are absent. |
 | RUN-15 Experiment settings | `experiment-settings.spec.ts` resets a changed value. `experiments.test.ts` checks isolation and every override. `experiment-results.spec.ts` checks the analysis conditions. |
 | RUN-16 Experiment limits | `experiment-settings.spec.ts` sets 29 minutes and refuses 31 with Mara's name. `execution-settings.test.ts` checks drafts and running experiments after a reduction. |
-| RUN-17 Several agents | `start-experiment.test.ts` requires ten main tasks per planned agent. `experiment-results.test.ts` checks a planned agent verdict beside both agents. |
 
 </details>
 
@@ -47,7 +46,7 @@ Historical coverage plan for [issue #20](https://github.com/NidhiBharani/goblet-
 | CMP-06 Sample size planner | `test_sample_size.py` checks simulated designs. `sample-size.test.ts` checks comparison count and the saved answer, trial count and reason. |
 | CMP-07 Multiple-comparison correction | `test_compare.py` checks Holm and matching interval levels. `start-experiment.test.ts` checks comparison count at lock. `experiment-results.spec.ts` checks corrected p-values. |
 | CMP-08 Statistical calibration | `test_statistical_calibration.py` checks false verdicts including high pass rates, power and interval coverage. `statistical-calibration.spec.ts` reads the experiment's design. |
-| CMP-09 Results by agent | `experiment-results.spec.ts` switches measures and rows. `test_compare.py` checks variation across agents and group verdicts. |
+| CMP-09 Results by agent | `experiment-results.spec.ts` switches measures and rows. `test_compare.py` checks variation and figures across groups, which have no verdict. |
 | CMP-10 Analysis settings | `experiments.test.ts` checks looser settings as limitations. `start-experiment.test.ts` checks the lock. `experiment-results.spec.ts` checks the limitations beside the verdict. |
 
 </details>

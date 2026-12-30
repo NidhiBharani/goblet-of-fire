@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import AppNote from '../ui/AppNote.vue';
 import { ChevronDown, LogOut } from '@lucide/vue';
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { roles } from '../access/answers';
-import { holds, projectHome, signOut, useProject, useSession } from '../access/session';
-import { reasonOf } from '../api/call-api';
+import { holds, projectHome, roleNames, signOut, useProject, useSession } from '../access/session';
+import { useAction } from '../api/use-action';
 import BrandMark from '../BrandMark.vue';
 import PersonName from '../ui/PersonName.vue';
 import { navigation } from './navigation';
@@ -14,13 +13,9 @@ const session = useSession();
 const project = useProject();
 const route = useRoute();
 const router = useRouter();
-const signOutFailed = ref<string>();
+const { failure: signOutFailed, run } = useAction();
 
-const role = computed(() =>
-  session.value?.roles
-    .map((name) => roles[name] ?? session.value?.customRoleNames?.[name] ?? 'Custom role')
-    .join(', '),
-);
+const role = computed(() => roleNames(session.value));
 
 /** A screen the person may not open is not offered. */
 const groups = computed(() =>
@@ -48,7 +43,7 @@ const groups = computed(() =>
           covers: (covers ?? []).map((path) =>
             inProject ? `/projects/${project.value?.id ?? ''}${path}` : path,
           ),
-          to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
+          to: inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
     .filter((group) => group.items.length > 0),
@@ -64,8 +59,8 @@ const current = computed(() => {
   const items = groups.value.flatMap((group) => group.items);
   const { screen } = route.meta;
   return (
-    (screen && items.find(({ to }) => to?.endsWith(screen))) ||
-    (items.find(({ to }) => to && isOpen(to)) ?? items.find(({ covers }) => covers.some(isOpen)))
+    (screen && items.find(({ to }) => to.endsWith(screen))) ||
+    (items.find(({ to }) => isOpen(to)) ?? items.find(({ covers }) => covers.some(isOpen)))
   )?.label;
 });
 
@@ -94,20 +89,17 @@ async function switchProject(event: Event): Promise<void> {
     .find(
       (item) =>
         item.inProject &&
-        item.to &&
         isOpen(`/projects/${project.value?.id ?? ''}${item.to}`) &&
         holds(session.value, item.permission, id),
     );
-  await router.push(section?.to ? `/projects/${id}${section.to}` : projectHome(session.value, id));
+  await router.push(section ? `/projects/${id}${section.to}` : projectHome(session.value, id));
 }
 
-async function leave(): Promise<void> {
-  try {
+function leave() {
+  return run(async () => {
     await signOut();
     await router.push({ name: 'sign-in' });
-  } catch (error) {
-    signOutFailed.value = reasonOf(error);
-  }
+  });
 }
 </script>
 
@@ -133,21 +125,16 @@ async function leave(): Promise<void> {
       <nav ref="menu" aria-label="Main">
         <template v-for="group in groups" :key="group.label ?? ''">
           <div v-if="group.label" class="group">{{ group.label }}</div>
-          <template v-for="item in group.items" :key="item.label">
-            <RouterLink
-              v-if="item.to"
-              class="item"
-              :to="item.to"
-              :aria-current="item.label === current ? 'page' : undefined"
-            >
-              <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
-              {{ item.label }}
-            </RouterLink>
-            <span v-else class="item unavailable" aria-disabled="true" title="Not available yet">
-              <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
-              {{ item.label }}
-            </span>
-          </template>
+          <RouterLink
+            v-for="item in group.items"
+            :key="item.label"
+            class="item"
+            :to="item.to"
+            :aria-current="item.label === current ? 'page' : undefined"
+          >
+            <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
+            {{ item.label }}
+          </RouterLink>
         </template>
       </nav>
       <p v-if="signOutFailed" class="failed" role="alert">{{ signOutFailed }}</p>
@@ -338,7 +325,7 @@ nav {
   flex: none;
 }
 
-a.item:hover {
+.item:hover {
   color: var(--on-solid);
   background: var(--side-hover);
 }
@@ -351,11 +338,6 @@ a.item:hover {
 
 .item[aria-current] svg {
   color: var(--side-current-icon);
-}
-
-.unavailable {
-  color: var(--side-muted);
-  cursor: default;
 }
 
 .skip {

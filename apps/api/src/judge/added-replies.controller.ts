@@ -28,32 +28,24 @@ import {
   type ReplyCandidate,
 } from './judge.schema.js';
 
-function answer(row: AddedReply): AddedReplyAnswer {
-  const { id, trialId, number, knownBad } = row;
-  const {
-    scope,
-    trajectory,
-    reply,
-    files,
-    content: { sessions, criteria },
-    configVersionId,
-    judge,
-  } = replyEvidence.parse(row.evidence);
-  const base = {
-    id,
-    trialId,
-    number,
-    knownBad,
-    scope,
-    trajectory,
-    reply,
-    files,
-    sessions,
-    criteria,
-    marks: z.array(humanMarks.element).parse(row.marks),
-  };
-  return row.state === 'labelled'
-    ? { ...base, state: 'labelled', hidden: false, judge, configVersionId }
+/** What a person may see before labelling. The judge's marks and the config stay out of it. */
+function unlabelled({
+  scope,
+  trajectory,
+  reply,
+  files,
+  content: { sessions, criteria },
+}: z.infer<typeof replyEvidence>) {
+  return { scope, trajectory, reply, files, sessions, criteria };
+}
+
+function answer({ id, trialId, number, knownBad, state, ...row }: AddedReply): AddedReplyAnswer {
+  const evidence = replyEvidence.parse(row.evidence);
+  const { judge, configVersionId } = evidence;
+  const marks = z.array(humanMarks.element).parse(row.marks);
+  const base = { id, trialId, number, knownBad, ...unlabelled(evidence), marks };
+  return state === 'labelled'
+    ? { ...base, state, hidden: false, judge, configVersionId }
     : { ...base, state: 'marking', hidden: true };
 }
 
@@ -66,7 +58,6 @@ export class AddedRepliesController {
       where: {
         id: { notIn: used.map((r) => r.trialId), ...(trialId ? { equals: trialId } : {}) },
         project: { demo: false, archivedAt: null },
-        configVersion: { config: { archivedAt: null } },
         taskVersion: {
           task: { archivedAt: null, taskSet: { archivedAt: null } },
         },
@@ -148,18 +139,11 @@ export class AddedRepliesController {
   @Get('candidates')
   @Needs('model.assign')
   async candidates(): Promise<ReplyCandidate[]> {
-    return (await this.available()).map(
-      ({
-        trialId,
-        evidence: {
-          scope,
-          trajectory,
-          reply,
-          files,
-          content: { sessions, criteria },
-        },
-      }) => ({ trialId, scope, trajectory, reply, files, sessions, criteria, hidden: true }),
-    );
+    return (await this.available()).map(({ trialId, evidence }) => ({
+      trialId,
+      ...unlabelled(evidence),
+      hidden: true,
+    }));
   }
   @Get('replies')
   @Needs('model.assign')

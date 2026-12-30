@@ -4,15 +4,15 @@
 
 [Open the index at full size](../assets/schema.svg) · [Go to the ER diagram](#entity-relationship-diagram) · [Prisma schema](../../apps/api/prisma/schema.prisma) · [SQL migrations](../../apps/api/prisma/migrations)
 
-**92 tables · 190 foreign keys.** The database includes 91 Prisma models and [`DeletedSpend`](../../apps/api/prisma/migrations/20261230000000_baseline/migration.sql#L662), a SQL table that [preserves budget totals](../../apps/api/src/experiments/project-budget.ts#L185) after deletion.
+**86 tables · 166 foreign keys.** The database includes 85 Prisma models and [`DeletedSpend`](../../apps/api/prisma/migrations/20261230000000_baseline/migration.sql#L662), a SQL table that [preserves budget totals](../../apps/api/src/experiments/project-budget.ts#L185) after deletion.
 
 | Follow | Start here | What to look for |
 | --- | --- | --- |
-| The task | [`TaskSet`](../../apps/api/prisma/schema.prisma#L920) → [`Task`](../../apps/api/prisma/schema.prisma#L379) → [`TaskVersion`](../../apps/api/prisma/schema.prisma#L418) → [`TaskStep`](../../apps/api/prisma/schema.prisma#L461) | A published [`TaskSetVersion`](../../apps/api/prisma/schema.prisma#L935) stores its selected versions in an ID array. |
-| The configuration | [`ModelConfigVersion`](../../apps/api/prisma/schema.prisma#L224) + [`HarnessConfigVersion`](../../apps/api/prisma/schema.prisma#L266) → [`ConfigVersion`](../../apps/api/prisma/schema.prisma#L308) | Older snapshots can lack either component reference. |
-| A result | [`Experiment`](../../apps/api/prisma/schema.prisma#L506) → [`Run`](../../apps/api/prisma/schema.prisma#L662) → [`Trial`](../../apps/api/prisma/schema.prisma#L692) → [`Attempt`](../../apps/api/prisma/schema.prisma#L772) | A standalone trial can have no run. Retries add attempts. |
-| A charge | [`Attempt`](../../apps/api/prisma/schema.prisma#L772) → [`TraceEvent`](../../apps/api/prisma/schema.prisma#L802) → [`ModelCall`](../../apps/api/prisma/schema.prisma#L840) | The pair `attemptId, position` identifies the event. Each event has at most one call. |
-| A decision | [`Experiment`](../../apps/api/prisma/schema.prisma#L506) → [`ReportVersion`](../../apps/api/prisma/schema.prisma#L1537) → [`ReportDecision`](../../apps/api/prisma/schema.prisma#L1679) | A decision references a specific published version by experiment and number. |
+| The task | [`TaskSet`](../../apps/api/prisma/schema.prisma#L869) → [`Task`](../../apps/api/prisma/schema.prisma#L333) → [`TaskVersion`](../../apps/api/prisma/schema.prisma#L369) → [`TaskStep`](../../apps/api/prisma/schema.prisma#L412) | A published [`TaskSetVersion`](../../apps/api/prisma/schema.prisma#L884) stores its selected versions in an ID array. |
+| The configuration | [`ModelConfigVersion`](../../apps/api/prisma/schema.prisma#L209) + [`HarnessConfigVersion`](../../apps/api/prisma/schema.prisma#L251) → [`ConfigVersion`](../../apps/api/prisma/schema.prisma#L290) | Every snapshot names both component versions. |
+| A result | [`Experiment`](../../apps/api/prisma/schema.prisma#L457) → [`Run`](../../apps/api/prisma/schema.prisma#L613) → [`Trial`](../../apps/api/prisma/schema.prisma#L643) → [`Attempt`](../../apps/api/prisma/schema.prisma#L721) | A standalone trial can have no run. Retries add attempts. |
+| A charge | [`Attempt`](../../apps/api/prisma/schema.prisma#L721) → [`TraceEvent`](../../apps/api/prisma/schema.prisma#L751) → [`ModelCall`](../../apps/api/prisma/schema.prisma#L789) | The pair `attemptId, position` identifies the event. Each event has at most one call. |
+| A decision | [`Experiment`](../../apps/api/prisma/schema.prisma#L457) → [`ReportVersion`](../../apps/api/prisma/schema.prisma#L1396) → [`ReportDecision`](../../apps/api/prisma/schema.prisma#L1538) | A decision references a specific published version by experiment and number. |
 
 ## Foreign key index
 
@@ -67,10 +67,7 @@ erDiagram
     SavedSetup
     VersionDraft
 
-    %% Profiles and memory
-    Agent
-    BehaviourProfile
-    BehaviourProfileVersion
+    %% Skills and memory
     Skill
     SkillVersion
     SeedMemory
@@ -112,10 +109,7 @@ erDiagram
     %% Deployments
     Deployment
     DeploymentChange
-    LegacyDeploymentProfile
-    LiveConfig
     ApiKey
-    ApiLimits
 
     %% Conversations
     Chat
@@ -156,7 +150,6 @@ erDiagram
     Project ||..o{ TaskSet : "projectId"
     TaskSet ||..o{ TaskSetVersion : "setId"
     TaskSet ||..o{ Task : "taskSetId, projectId"
-    Agent |o..o{ Task : "agentId, projectId"
     Account |o..o{ Task : "archivedById"
     Account ||..o{ Task : "createdById"
     Account ||..o{ Task : "ownerId"
@@ -207,17 +200,15 @@ erDiagram
     HarnessConfig ||..o{ HarnessConfigVersion : "configId"
     HarnessConfigVersion |o..o{ HarnessConfigVersion : "startedFromId"
     Account ||..o{ HarnessConfigVersion : "savedById"
-    Account |o..o{ Config : "archivedById"
     Account ||..o{ Config : "createdById"
     Account ||..o{ Config : "ownerId"
     Project ||..o{ Config : "projectId"
     ModelEntry ||..o{ ConfigVersion : "modelEntryId"
-    ModelEntryVersion |o..o{ ConfigVersion : "modelEntryVersionId"
+    ModelEntryVersion ||..o{ ConfigVersion : "modelEntryVersionId"
     HarnessBuild ||..o{ ConfigVersion : "harnessBuildId"
-    ModelConfigVersion |o..o{ ConfigVersion : "modelConfigVersionId"
-    HarnessConfigVersion |o..o{ ConfigVersion : "harnessConfigVersionId"
+    ModelConfigVersion ||..o{ ConfigVersion : "modelConfigVersionId"
+    HarnessConfigVersion ||..o{ ConfigVersion : "harnessConfigVersionId"
     Config ||..o{ ConfigVersion : "configId"
-    ConfigVersion |o..o{ ConfigVersion : "startedFromId"
     Account |o..o{ ConfigVersion : "savedById"
     Account |o..o{ SavedSetup : "archivedById"
     Account ||..o{ SavedSetup : "ownerId"
@@ -225,20 +216,7 @@ erDiagram
     Account ||..o{ VersionDraft : "accountId"
     Project ||..o{ VersionDraft : "projectId"
 
-    %% Profiles and memory
-    BehaviourProfile |o..o{ Agent : "profileId, projectId"
-    Account |o..o{ Agent : "archivedById"
-    Account ||..o{ Agent : "createdById"
-    Account ||..o{ Agent : "ownerId"
-    Project ||..o{ Agent : "projectId"
-    Account |o..o{ BehaviourProfile : "archivedById"
-    Account ||..o{ BehaviourProfile : "createdById"
-    Account ||..o{ BehaviourProfile : "ownerId"
-    Project ||..o{ BehaviourProfile : "projectId"
-    BehaviourProfile ||..o{ BehaviourProfileVersion : "profileId"
-    BehaviourProfileVersion |o..o{ BehaviourProfileVersion : "startedFromId"
-    SeedMemoryVersion |o..o{ BehaviourProfileVersion : "seedMemoryVersionId"
-    Account |o..o{ BehaviourProfileVersion : "savedById"
+    %% Skills and memory
     Project ||..o{ Skill : "projectId"
     Skill ||..o{ SkillVersion : "skillId"
     SkillVersion |o..o{ SkillVersion : "startedFromId"
@@ -272,7 +250,6 @@ erDiagram
     CapabilityEntry |o..o{ Trial : "adapterEntryId"
     CapabilityEntry |o..o{ Trial : "pairEntryId"
     ConfigVersion ||..o{ Trial : "configVersionId"
-    BehaviourProfileVersion |o..o{ Trial : "profileVersionId"
     Run |o..o{ Trial : "runId"
     CrossCheck |o..o{ Trial : "crossCheckId"
     Account ||..o{ Trial : "createdById"
@@ -321,20 +298,13 @@ erDiagram
     Project |o..o{ JudgeCalibration : "projectId"
 
     %% Deployments
-    ConfigVersion |o..o{ Deployment : "configVersionId"
-    ApiLimits |o..o{ Deployment : "legacyAgentId"
+    ConfigVersion ||..o{ Deployment : "configVersionId"
     Account |o..o{ Deployment : "archivedById"
     Project ||..o{ Deployment : "projectId"
-    ConfigVersion |o..o{ DeploymentChange : "configVersionId"
+    ConfigVersion ||..o{ DeploymentChange : "configVersionId"
     Deployment ||..o{ DeploymentChange : "deploymentId"
     Account ||..o{ DeploymentChange : "changedById"
-    ConfigVersion ||--o{ LegacyDeploymentProfile : "configVersionId"
-    BehaviourProfileVersion |o..o{ LegacyDeploymentProfile : "profileVersionId"
-    Deployment ||--o{ LegacyDeploymentProfile : "deploymentId"
-    ConfigVersion ||..o{ LiveConfig : "configVersionId"
-    Agent ||..o{ LiveConfig : "agentId"
-    Account ||..o{ LiveConfig : "changedById"
-    Deployment |o..o{ ApiKey : "deploymentId"
+    Deployment ||..o{ ApiKey : "deploymentId"
 
     %% Conversations
     Deployment |o..o{ Chat : "deploymentId"

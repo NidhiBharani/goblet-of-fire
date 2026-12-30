@@ -1,6 +1,15 @@
 import { ChatErrors } from './api.controller.js';
-import { UseFilters } from '@nestjs/common';
-import { Body, Controller, Get, Post, Param, Inject, HttpCode, Sse } from '@nestjs/common';
+import {
+  UseFilters,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Param,
+  Inject,
+  HttpCode,
+  Sse,
+} from '@nestjs/common';
 import { timer, concatMap, takeWhile, map } from 'rxjs';
 import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -12,7 +21,6 @@ import { isId } from '../is-id.js';
 import { readHarnessConfigs, readModelConfigs } from '../configs/components.js';
 import { configSelectionSchema } from '../configs/config.schema.js';
 import { showHarness, eligible, conversationConfig, missing, visible } from './config.js';
-import { deployedProfile, deploymentProfileSelection } from './deployments.js';
 import { continuing, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
 
 type Address = { projectId: string; chatId: string };
@@ -34,10 +42,8 @@ export class ChatController {
         name: true,
         configVersionId: true,
         enabled: true,
-        ...deploymentProfileSelection,
         configVersion: {
           select: {
-            settings: true,
             modelConfigVersionId: true,
             harnessConfigVersionId: true,
             config: { select: { name: true } },
@@ -52,12 +58,10 @@ export class ChatController {
     ]);
     const details = showHarness(caller, projectId);
     return {
-      deployments: deployments.map(({ configVersion, legacyProfiles, ...d }) => ({
+      deployments: deployments.map(({ configVersion: { config, ...pair }, ...d }) => ({
         ...d,
-        ...deployedProfile(configVersion, d.configVersionId, legacyProfiles),
-        modelConfigVersionId: configVersion?.modelConfigVersionId ?? null,
-        harnessConfigVersionId: configVersion?.harnessConfigVersionId ?? null,
-        configName: configVersion?.config.name ?? null,
+        ...pair,
+        configName: config.name,
       })),
       modelConfigs: models.map(
         ({ versionId, name, number, configId, modelEntryVersionId, model, settings }) => ({
@@ -123,18 +127,15 @@ export class ChatController {
       where: { projectId, accountId: caller.id, keyId: null },
       orderBy: { updatedAt: 'desc' },
     });
-    return rows.map(
-      ({ id, agentId, deploymentId, createdAt, state, reason, configVersionId, config }) => ({
-        id,
-        deploymentId,
-        createdAt,
-        agentId,
-        state,
-        reason,
-        configVersionId,
-        config: visible(config, showHarness(caller, projectId)),
-      }),
-    );
+    return rows.map(({ id, deploymentId, createdAt, state, reason, configVersionId, config }) => ({
+      id,
+      deploymentId,
+      createdAt,
+      state,
+      reason,
+      configVersionId,
+      config: visible(config, showHarness(caller, projectId)),
+    }));
   }
   @Get('chats/:chatId')
   @Needs('chat.use', projectInAddress)

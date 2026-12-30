@@ -23,13 +23,7 @@
     }
   },
   "invalid": {
-    "no before": {
-      "remove": "before",
-      "fault": "before"
-    },
-    "no after": {
-      "remove": "after",
-      "fault": "after"
-    }
+    "no before": { "path": "/before", "remove": true, "fault": "before" },
+    "no after": { "path": "/after", "remove": true, "fault": "after" }
   }
 }

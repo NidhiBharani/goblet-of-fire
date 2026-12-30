@@ -61,23 +61,22 @@ async function withResources() {
 
 test('the first author controls archiving, and every pinned resource is required for restore', async () => {
   const { model, skill, seed, configured } = await withResources();
-  expect(
-    (await engineer.call('POST', sample + '/model-configs/' + model.configId + '/archive')).status,
-  ).toBe(403);
+  await engineer.ok(403, 'POST', sample + '/items/model_config/' + model.configId + '/archive');
   const config = sample + '/harness-configs/' + configured.configId;
+  const configItem = sample + '/items/harness_config/' + configured.configId;
   const resources = [
-    ['skills', skill, { reason, files: files('Allow ten days.') }],
-    ['seed-memories', seed, { reason, text: 'New order' }],
+    ['skills', 'skill', skill, { reason, files: files('Allow ten days.') }],
+    ['seed-memories', 'seed_memory', seed, { reason, text: 'New order' }],
   ] as const;
-  for (const [kind, item, edit] of resources) {
-    const url = sample + '/' + kind + '/' + item.id;
-    await call('POST', url + '/versions', edit);
-    expect((await engineer.call('POST', url + '/archive')).status).toBe(409);
+  for (const [kind, itemKind, item, edit] of resources) {
+    await call('POST', sample + '/' + kind + '/' + item.id + '/versions', edit);
+    await engineer.ok(409, 'POST', sample + '/items/' + itemKind + '/' + item.id + '/archive');
   }
-  await call('POST', config + '/archive', {}, engineer);
-  for (const [kind, item, edit] of resources) {
+  await call('POST', configItem + '/archive', {}, engineer);
+  for (const [kind, itemKind, item, edit] of resources) {
     const url = sample + '/' + kind + '/' + item.id;
-    await call('POST', url + '/archive', {}, engineer);
+    const itemUrl = sample + '/items/' + itemKind + '/' + item.id;
+    await call('POST', itemUrl + '/archive', {}, engineer);
     expect(await read(sample + '/' + kind)).not.toContainEqual(
       expect.objectContaining({ id: item.id }),
     );
@@ -88,14 +87,14 @@ test('the first author controls archiving, and every pinned resource is required
     const versions = sample + (kind === 'skills' ? '/skill-versions' : '/seed-memory-versions');
     expect(await read(versions)).not.toContainEqual(item);
     expect(await read(versions + '?history=true')).toContainEqual(item);
-    expect((await admin.call('POST', url + '/versions', edit)).status).toBe(404);
-    expect((await engineer.call('POST', config + '/restore')).status).toBe(409);
-    await call('POST', url + '/restore', {}, engineer);
+    await admin.ok(404, 'POST', url + '/versions', edit);
+    await engineer.ok(409, 'POST', configItem + '/restore');
+    await call('POST', itemUrl + '/restore', {}, engineer);
   }
   expect(await read(sample + '/library/harness-configs/archived')).toContainEqual(
     expect.objectContaining({ id: configured.configId }),
   );
-  await call('POST', config + '/restore', {}, engineer);
+  await call('POST', configItem + '/restore', {}, engineer);
   expect(await read(config)).toMatchObject({ versions: [configured] });
 });
 
@@ -113,7 +112,7 @@ test('copying a selected version starts independent histories with the original 
     settings: { ...configured.settings, instructions: 'Changed' },
   });
   const body = { projectId: target.id, versionId: configured.versionId };
-  expect((await engineer.call('POST', source + '/copy', body)).status).toBe(403);
+  await engineer.ok(403, 'POST', source + '/copy', body);
   const copy = harnessConfigVersionSchema.parse(await make(source + '/copy', body));
   expect(copy).toMatchObject({
     name: configured.name,
@@ -160,9 +159,7 @@ test('copying a selected version starts independent histories with the original 
     number: 2,
     files: files('New terms'),
   });
-  expect(
-    (await admin.call('POST', source + '/copy', { ...body, versionId: copy.versionId })).status,
-  ).toBe(404);
+  await admin.ok(404, 'POST', source + '/copy', { ...body, versionId: copy.versionId });
   const own = { projectId: sample.split('/').at(-1) };
   const duplicate = harnessConfigVersionSchema.parse(
     await call(
@@ -242,19 +239,17 @@ test('version usage distinguishes saved pins, effective experiment resources and
   });
   const next = await channelPair(admin, sample, 'New policy');
   await call('PUT', sample + '/deployments/' + live.id, { ...next.pair, confirmed: true });
-  for (const [kind, version] of [
-    ['model-configs', model],
-    ['harness-configs', configured],
+  for (const [kind, itemKind, version] of [
+    ['model-configs', 'model_config', model],
+    ['harness-configs', 'harness_config', configured],
   ] as const) {
-    await make(sample + '/' + kind + '/' + version.configId + '/archive', {});
+    await make(sample + '/items/' + itemKind + '/' + version.configId + '/archive', {});
     expect(await usage(kind, version.versionId)).toMatchObject({
       deployments: [{ ...live, current: false }],
       experiments: [experiment],
     });
   }
-  expect(
-    (await admin.call('GET', sample + '/library/skills/' + seed.versionId + '/usage')).status,
-  ).toBe(404);
+  await admin.ok(404, 'GET', sample + '/library/skills/' + seed.versionId + '/usage');
 });
 
 test('hand-over transfers archive rights on both configs and retains each version author', async () => {
@@ -269,13 +264,17 @@ test('hand-over transfers archive rights on both configs and retains each versio
   for (const item of items)
     expect(owned).toHaveProperty('items', expect.arrayContaining([expect.objectContaining(item)]));
   await make(account + '/hand-over', { items, toAccountId: configured.ownerId });
-  for (const [kind, version] of [
-    ['model-configs', model],
-    ['harness-configs', harness],
+  for (const [kind, itemKind, version] of [
+    ['model-configs', 'model_config', model],
+    ['harness-configs', 'harness_config', harness],
   ] as const) {
-    const url = sample + '/' + kind + '/' + version.configId;
-    await call('POST', url + '/archive', {}, engineer);
-    expect(await read(url)).toMatchObject({
+    await call(
+      'POST',
+      sample + '/items/' + itemKind + '/' + version.configId + '/archive',
+      {},
+      engineer,
+    );
+    expect(await read(sample + '/' + kind + '/' + version.configId)).toMatchObject({
       ownerId: configured.ownerId,
       savedById: model.ownerId,
     });
@@ -299,19 +298,10 @@ test('copying pinned resources requires separate destination access and never le
     await engineer.call('POST', sample + '/harness-configs/' + configured.configId + '/copy', body),
   ).toMatchObject({ status: 403, body: { permission: 'profile.edit' } });
   expect(await read(root + '/harness-configs')).toEqual(before);
-  expect(
-    (await engineer.call('POST', sample + '/model-configs/' + model.configId + '/copy', body))
-      .status,
-  ).toBe(201);
-  expect(
-    (await admin.call('POST', root + '/model-configs/' + model.configId + '/copy', body)).status,
-  ).toBe(404);
-  expect(
-    (await admin.call('POST', root + '/model-configs/' + model.configId + '/archive')).status,
-  ).toBe(404);
-  expect(
-    (await admin.call('GET', root + '/library/model-configs/' + model.versionId + '/usage')).status,
-  ).toBe(404);
+  await engineer.ok(201, 'POST', sample + '/model-configs/' + model.configId + '/copy', body);
+  await admin.ok(404, 'POST', root + '/model-configs/' + model.configId + '/copy', body);
+  await admin.ok(404, 'POST', root + '/items/model_config/' + model.configId + '/archive');
+  await admin.ok(404, 'GET', root + '/library/model-configs/' + model.versionId + '/usage');
 });
 
 test('cleanup protects every pinned version and only admins can delete unused library items', async () => {
@@ -320,7 +310,7 @@ test('cleanup protects every pinned version and only admins can delete unused li
   const config = items + 'harness_config/' + configured.configId;
   const resource = items + 'skill/' + skill.id;
   await make(sample + '/skills/' + skill.id + '/versions', { reason, files: files('New rules') });
-  expect((await engineer.call('DELETE', config)).status).toBe(403);
+  await engineer.ok(403, 'DELETE', config);
   await call('POST', config + '/archive', {}, engineer);
   expect(await read(sample + '/items?show=archived')).toContainEqual(
     expect.objectContaining({ kind: 'harness_config', id: configured.configId }),
@@ -333,10 +323,8 @@ test('cleanup protects every pinned version and only admins can delete unused li
   await call('DELETE', resource);
   await call('DELETE', items + 'seed_memory/' + seed.id);
   await call('DELETE', items + 'model_config/' + model.configId);
-  expect((await admin.call('GET', sample + '/skills/' + skill.id)).status).toBe(404);
-  expect((await admin.call('GET', sample + '/harness-configs/' + configured.configId)).status).toBe(
-    404,
-  );
+  await admin.ok(404, 'GET', sample + '/skills/' + skill.id);
+  await admin.ok(404, 'GET', sample + '/harness-configs/' + configured.configId);
 });
 
 test('disabled configs stay editable and readable but cannot be used, even by version ID', async () => {
@@ -357,7 +345,7 @@ test('disabled configs stay editable and readable but cannot be used, even by ve
     expect.objectContaining({ versionId: model.versionId }),
   );
   await call('POST', item + '/archive', {}, engineer);
-  expect((await engineer.call('PUT', item + '/name', { name: 'Hidden' })).status).toBe(409);
+  await engineer.ok(409, 'PUT', item + '/name', { name: 'Hidden' });
   await call('POST', item + '/restore', {}, engineer);
   expect(await read(sample + '/items?show=disabled')).toContainEqual(
     expect.objectContaining({ id: model.configId }),
@@ -380,15 +368,13 @@ test('deployments must be offline for cleanup and their history protects the pin
   );
   const item = sample + '/items/deployment/' + id;
   const config = sample + '/items/model_config/' + model.configId;
-  expect((await admin.call('POST', item + '/archive')).status).toBe(409);
-  expect((await admin.call('PUT', config + '/availability', { disabled: true })).status).toBe(409);
+  await admin.ok(409, 'POST', item + '/archive');
+  await admin.ok(409, 'PUT', config + '/availability', { disabled: true });
   await call('PUT', path + '/' + id, { enabled: false, confirmed: true });
   await call('PUT', item + '/name', { name: 'Offline endpoint' });
   await make(item + '/archive', {});
   expect(await read(path)).not.toContainEqual(expect.objectContaining({ id }));
-  expect(
-    (await admin.call('PUT', path + '/' + id, { enabled: true, confirmed: true })).status,
-  ).toBe(409);
+  await admin.ok(409, 'PUT', path + '/' + id, { enabled: true, confirmed: true });
   expect(await admin.call('DELETE', config)).toMatchObject({
     status: 409,
     body: {
@@ -423,9 +409,8 @@ test('matrix overrides and shared setups keep their resources until both referen
   );
   const item = sample + '/items/skill/' + skill.id;
   const path = sample + '/items/saved_setup/' + setup.id;
-  const refusal = await admin.call('DELETE', item);
-  expect(refusal.status).toBe(409);
-  expect(refusal.body).toHaveProperty(
+  const refusal = await admin.ok(409, 'DELETE', item);
+  expect(refusal).toHaveProperty(
     'dependents',
     expect.arrayContaining([
       expect.objectContaining({ kind: 'experiment', id }),
@@ -434,17 +419,13 @@ test('matrix overrides and shared setups keep their resources until both referen
   );
   await call('PUT', path + '/availability', { disabled: true });
   expect(await read(sample + '/saved-setups')).not.toContainEqual(expect.objectContaining(setup));
-  expect(
-    (
-      await admin.call('POST', sample + '/experiments', {
-        name: 'Unavailable',
-        savedSetupId: setup.id,
-      })
-    ).status,
-  ).toBe(404);
+  await admin.ok(404, 'POST', sample + '/experiments', {
+    name: 'Unavailable',
+    savedSetupId: setup.id,
+  });
   await call('DELETE', sample + '/items/experiment/' + id);
   await make(path + '/archive', {});
-  expect((await admin.call('DELETE', item)).status).toBe(409);
+  await admin.ok(409, 'DELETE', item);
   await call('DELETE', path);
   await call('DELETE', item);
 });
@@ -461,11 +442,11 @@ test('disabled skills and seed memory block selection without losing saved confi
   ] as const) {
     const path = sample + '/items/' + kind + '/' + resource.id + '/availability';
     await call('PUT', path, { disabled: true }, engineer);
-    expect((await admin.call('POST', sample + '/resolve-config', pair)).status).toBe(400);
+    await admin.ok(400, 'POST', sample + '/resolve-config', pair);
     expect(await read(sample + '/harness-configs/' + configured.configId)).toMatchObject(
       configured,
     );
     await call('PUT', path, { disabled: false }, engineer);
-    expect((await admin.call('POST', sample + '/resolve-config', pair)).status).toBe(201);
+    await admin.ok(201, 'POST', sample + '/resolve-config', pair);
   }
 });

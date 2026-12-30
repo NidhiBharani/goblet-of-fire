@@ -1,6 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
+import { z } from 'zod';
 import { signIn } from '../sign-in.js';
 import { resultOf } from '../trial-page.js';
+import { createDraft } from '../experiment-screen.js';
+import { answer } from '../answers.js';
+import { createProject } from '../project-setup.js';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
@@ -77,10 +81,9 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   );
   const draft = 'Cleanup example';
   await link(page, 'Experiments').click();
-  await button(page, 'New experiment').click();
-  await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill(draft);
-  await button(page, 'Create draft').click();
+  await createDraft(page, draft);
   await button(page, 'Archive').click();
+  await button(page, 'Confirm archive').click();
   await expect(button(page, 'Restore')).toBeVisible();
   await expect(button(page, 'Lock plan and run')).toHaveCount(0);
   await link(page, 'Project settings').click();
@@ -111,11 +114,7 @@ test('an admin gives a custom role and follows changes in the activity log', asy
 
 test('a saved harness config protects its pinned skill from archive', async ({ page }) => {
   await signIn(page, 'admin');
-  const made = await page.request.post('/api/projects', { data: { name: 'Skill dependencies' } });
-  const project: unknown = await made.json();
-  if (!project || typeof project !== 'object' || !('id' in project))
-    throw new Error('Missing project');
-  const root = '/projects/' + String(project.id);
+  const root = await createProject(page, 'Skill dependencies');
   try {
     await page.goto(root + '/harness-configs/new');
     await page.getByLabel('Harness config name', { exact: true }).fill('Order analysis');
@@ -151,13 +150,11 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
 }) => {
   await page.route('**/api/projects/*/experiments', async (route) => {
     const response = await route.fetch();
-    const entries: unknown = await response.json();
-    if (!Array.isArray(entries)) throw new Error('Missing experiment list');
-    const rows: unknown[] = entries;
-    const recorded = rows.find(
-      (entry) => entry && typeof entry === 'object' && 'demo' in entry && entry.demo,
-    );
-    if (!recorded || typeof recorded !== 'object') return route.fulfill({ response });
+    const rows = z
+      .array(z.looseObject({ demo: z.boolean().optional() }))
+      .parse(await response.json());
+    const recorded = rows.find(({ demo }) => demo);
+    if (!recorded) return route.fulfill({ response });
     const newer = {
       ...recorded,
       id: '00000000-0000-4000-8000-000000000001',
@@ -257,36 +254,21 @@ test('archiving the open project never points its settings at another project', 
 test('roles count active holders separately from invitations', async ({ page }) => {
   await signIn(page, 'admin');
   await expect(link(page, 'People')).toBeVisible();
-  const accounts: unknown = await (await page.request.get('/api/accounts')).json();
-  if (!Array.isArray(accounts)) throw new Error('Missing accounts');
-  const members: unknown[] = accounts;
-  const count = members.filter(
-    (m) =>
-      m &&
-      typeof m === 'object' &&
-      'state' in m &&
-      m.state === 'active' &&
-      'roles' in m &&
-      Array.isArray(m.roles) &&
-      m.roles.some(
-        (r: unknown) => r && typeof r === 'object' && 'role' in r && r.role === 'decision_maker',
-      ),
+  const accounts = await answer(
+    await page.request.get('/api/accounts'),
+    z.array(z.object({ state: z.string(), roles: z.array(z.object({ role: z.string() })) })),
+  );
+  const count = accounts.filter(
+    ({ state, roles }) => state === 'active' && roles.some(({ role }) => role === 'decision_maker'),
   ).length;
   expect(count).toBeGreaterThan(0);
   await page.route('**/api/roles', async (route) => {
     const res = await route.fetch();
-    const roles: unknown = await res.json();
-    if (!Array.isArray(roles)) throw new Error('Missing roles');
-    const rows: unknown[] = roles;
+    const rows = z
+      .array(z.looseObject({ id: z.string(), inUseBy: z.array(z.unknown()) }))
+      .parse(await res.json());
     for (const role of rows)
-      if (
-        role &&
-        typeof role === 'object' &&
-        'id' in role &&
-        role.id === 'decision_maker' &&
-        'inUseBy' in role &&
-        Array.isArray(role.inUseBy)
-      )
+      if (role.id === 'decision_maker')
         role.inUseBy.push({
           id: '00000000-0000-4000-8000-000000000001',
           projectId: null,
@@ -309,11 +291,7 @@ test('an admin manages a harness config from its list and the project archive', 
   page,
 }) => {
   await signIn(page, 'admin');
-  const response = await page.request.post('/api/projects', { data: { name: 'Library cleanup' } });
-  const project: unknown = await response.json();
-  if (!project || typeof project !== 'object' || !('id' in project))
-    throw new Error('Missing project');
-  const root = '/projects/' + String(project.id);
+  const root = await createProject(page, 'Library cleanup');
   try {
     await page.goto(root + '/harness-configs');
     await link(page, 'File analysis').click();

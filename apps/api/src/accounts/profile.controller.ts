@@ -1,4 +1,5 @@
-import { recordActivity } from '../platform/activity.js';
+import { recordSettingChange } from '../platform/activity.js';
+import { activeAdmin } from '../platform/roles.js';
 import {
   BadRequestException,
   Body,
@@ -73,13 +74,7 @@ export class ProfileController {
         create: { id: 1, policy },
         update: { policy },
       });
-      await recordActivity(tx, {
-        accountId: caller.id,
-        action: 'setting_changed',
-        targetKind: 'settings',
-        targetId: null,
-        targetName: 'Account settings',
-      });
+      await recordSettingChange(tx, caller.id, 'Account settings');
     });
     return parsed.data;
   }
@@ -190,7 +185,7 @@ export class ProfileController {
   @NeedsOnlySignIn()
   async contacts(@CurrentCaller() caller: Caller): Promise<AccessContact[]> {
     const people = await this.db.account.findMany({
-      where: { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } },
+      where: activeAdmin,
       select: { name: true, email: true },
     });
     return caller.admin || caller.roles.length ? people : people.map(({ name }) => ({ name }));

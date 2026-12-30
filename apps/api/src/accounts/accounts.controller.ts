@@ -1,6 +1,5 @@
 import { demoId, demoLabel } from '../platform/demo-id.js';
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -19,7 +18,7 @@ import type { Request, Response } from 'express';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { IN_ANY_PROJECT, Needs, NeedsNoSignIn, NeedsOnlySignIn } from '../access/needs.js';
 import { Database } from '../database/database.js';
-import { Policy } from './policy.js';
+import { Policy, checkPassword } from './policy.js';
 import {
   newPasswordSchema,
   passwordLinkSchema,
@@ -31,7 +30,6 @@ import {
   type SignIn,
 } from './account.schema.js';
 import { Accounts } from './accounts.js';
-import { reasonToRefuse } from './passwords.js';
 import { Sessions } from './sessions.js';
 import { SignInLimit } from './sign-in-limit.js';
 
@@ -136,8 +134,7 @@ export class AccountsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     if (!(await this.accounts.ownerOfLink(token))) throw linkIsGone();
-    const reason = reasonToRefuse(password, (await this.policy.read()).passwordMinLength);
-    if (reason !== undefined) throw new BadRequestException(reason);
+    checkPassword(password, await this.policy.read());
     const account = await this.accounts.setPassword(token, password);
     if (!account) throw linkIsGone();
     await this.sessions.start(account, response);

@@ -4,14 +4,13 @@ import { contentHash } from '../content-hash.js';
 import { NotFoundException } from '@nestjs/common';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import type { Permission } from '../access/permissions.js';
-import { readConfigVersions } from '../configs/config-versions.js';
-import { harnessSettingsSchema, type ConfigVersionAnswer } from '../configs/config.schema.js';
+import { harnessSettingsSchema } from '../configs/config.schema.js';
 import { planSchema } from '../experiments/plan.js';
 import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import { partsOfTask, readContent } from '../tasks/versions.js';
 import { versionContent } from '../tasks/task.schema.js';
-import { comparedConfig, type SourceVersion } from './differences.js';
+import type { SourceVersion } from './differences.js';
 import type { Kind, NamedItem, Version } from './trail.schema.js';
 
 export type Db = Prisma.TransactionClient;
@@ -19,7 +18,6 @@ export function grants(caller: Caller, projectId: string) {
   return { ...platformGrants(caller), ...projectGrants(caller, projectId) };
 }
 export const view: Record<Kind, Permission> = {
-  config: 'config.view',
   model_config: 'config.view',
   harness_config: 'config.view',
   model_entry: 'model.view',
@@ -27,7 +25,6 @@ export const view: Record<Kind, Permission> = {
   adapter_map: 'adapter.view',
   task: 'task.view',
   task_set: 'task.view',
-  profile: 'config.view',
   skill: 'config.view',
   seed_memory: 'config.view',
   judge: 'rubric.view',
@@ -54,18 +51,6 @@ function row(kind: Kind, item: NamedItem, v: Row, content: Record<string, unknow
 }
 export function taskRow(item: NamedItem, v: TaskVersion) {
   return row('task', item, v, readContent(v));
-}
-export function configRow(v: ConfigVersionAnswer): SourceVersion {
-  const { harnessBuildId, modelEntryId, settings } = v;
-  return {
-    ...row(
-      'config',
-      { id: v.configId, name: v.name },
-      { ...v, id: v.versionId, createdAt: new Date(v.createdAt) },
-      { harnessBuildId, modelEntryId, settings },
-    ),
-    config: comparedConfig(v.harness, v.model, settings),
-  };
 }
 export async function source(db: Db, projectId: string, kind: Kind): Promise<SourceVersion[]> {
   switch (kind) {
@@ -136,10 +121,6 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
         };
       });
     }
-    case 'config':
-      return (
-        await readConfigVersions(db, { modelConfigVersionId: null, config: { projectId } })
-      ).map(configRow);
     case 'task':
       return (
         await db.taskVersion.findMany({ where: { task: { projectId } }, include: { task: true } })
@@ -184,19 +165,6 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
         });
       });
     }
-    case 'profile':
-      return (
-        await db.behaviourProfileVersion.findMany({
-          where: { profile: { projectId } },
-          include: { profile: true },
-        })
-      ).map((v) =>
-        row(kind, v.profile, v, {
-          instructions: v.instructions,
-          seedMemoryVersionId: v.seedMemoryVersionId,
-          skillVersionIds: v.skillVersionIds,
-        }),
-      );
     case 'seed_memory':
       return (
         await db.seedMemoryVersion.findMany({

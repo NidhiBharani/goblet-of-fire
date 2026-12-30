@@ -6,7 +6,7 @@ import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 
 /** A part of a plan that the admin's limits or the platform's widest network policy do not allow. */
-export interface Misfit {
+interface Misfit {
   /** The config version or the task version. */
   versionId: string;
   text: string;

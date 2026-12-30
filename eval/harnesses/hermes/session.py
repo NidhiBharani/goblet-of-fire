@@ -15,7 +15,6 @@ from pydantic import TypeAdapter
 from contracts import (
     MemoryLoaded,
     MemoryWritten,
-    MessageEvent,
     Skill,
     SkillOffered,
     SkillUsed,
@@ -25,18 +24,12 @@ from contracts import (
 )
 from runner.adapter import SessionEvent
 from runner.gateway import find_gateway_error
-from runner.trial import now
+from runner.trial import message_event, now
 from runner.workspace import Workspace, install_skills
 
 
 def emit(event: SessionEvent) -> None:
     print(event.model_dump_json(), file=sys.__stdout__, flush=True)
-
-
-def message(
-    sender: Literal["assistant", "user", "system"], text: str, reasoning: str | None = None
-) -> None:
-    emit(MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=reasoning))
 
 
 _PURPOSES: dict[str, Literal["files", "terminal", "code_execution"]] = {
@@ -230,14 +223,14 @@ class Conversation:
             self._read_memory()
             for part in request["messages"]:
                 if part["role"] == "system":
-                    message("system", part["content"])
+                    emit(message_event("system", part["content"]))
                     if self.spec.skills.mode != "off":
                         self._skills.update(_offered(part["content"]))
             for name, version in self._versions.items():
                 if name in self._skills:
                     self._skills[name] = Skill(name=name, version=version)
             emit(SkillOffered(type="skill_offered", time=now(), skills=list(self._skills.values())))
-            message("user", self.spec.question)
+            emit(message_event("user", self.spec.question))
         else:
             self._rejections(request["messages"])
         try:
@@ -260,7 +253,7 @@ class Conversation:
         reply = response.choices[0].message
         self._reasoning = getattr(reply, "reasoning_content", None) or None
         if reply.tool_calls and (reply.content or self._reasoning):
-            message("assistant", reply.content or "", self._reasoning)
+            emit(message_event("assistant", reply.content or "", self._reasoning))
         return response
 
     def run(self) -> None:
@@ -276,7 +269,7 @@ class Conversation:
         if result.get("failed"):
             raise RuntimeError("Hermes could not finish the conversation")
         answer = result["final_response"]
-        message("assistant", answer, self._reasoning)
+        emit(message_event("assistant", answer, self._reasoning))
         self._end(answer)
 
     def _end(self, answer: str | None, **fault: object) -> None:

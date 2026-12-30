@@ -1,7 +1,6 @@
 import { addStarters } from '../profiles/starters.js';
 import { createModelConfig, createHarnessConfig } from '../configs/components.js';
 import { prepareModels, lockedModel } from '../models/versions.js';
-import { createConfig } from '../configs/create-config.js';
 import type { ModelEntry, Prisma } from '../generated/prisma/client.js';
 import { createTask } from '../tasks/task-content.js';
 import { readFirstHarness } from './harness-folder.js';
@@ -27,7 +26,7 @@ export async function prepareSampleProject(
   return createProjectToRun(database, 'Sample project', adminId, harnessesFolder, singleTask);
 }
 
-/** Only tests request a synthetic task and the older combined config. */
+/** Only tests ask for a single synthetic task, in place of the comparison model. */
 export async function createProjectToRun(
   database: Prisma.TransactionClient,
   name: string,
@@ -68,27 +67,11 @@ export async function createProjectToRun(
     });
     return project;
   }
-  // Combined fixtures exist only for older HTTP and runner tests.
-
-  const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };
-  await createConfig(database, {
-    ...bySetup,
-    name: 'House config',
-    harnessBuild,
-    modelEntry,
-    // The defaults on the Settings sheet.
-    settings: {
-      temperature: null,
-      memoryMode: 'on',
-      thinkingEffort: null,
-      maxOutputTokens: null,
-      stepBudget: 30,
-      tokenBudget: 200_000,
-    },
-  });
   // The canned model's default script answers it: "The total is 42."
   await createTask(database, {
-    ...bySetup,
+    projectId: project.id,
+    createdById: adminId,
+    note: reason,
     tags: { focus: 'File analysis', measures: 'control' },
     name: 'Order total',
     content: {

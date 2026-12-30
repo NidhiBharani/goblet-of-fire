@@ -6,20 +6,19 @@ import {
   differencesBetween,
   findingFor,
 } from '../configs/config-difference.js';
-import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import type {
+  ConfigVersionAnswer,
+  HarnessBuildSummary,
+  ModelEntrySummary,
+} from '../configs/config.schema.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import { opens } from '../experiment-limits/tidy-address.js';
 import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import { findOverLimits, overLimitSchema } from './over-limits.js';
-import { MAIN_TASKS_FOR_A_VERDICT, comparisonProblem, plannedPairs, type Plan } from './plan.js';
-import {
-  unavailableConfig,
-  offerPresets,
-  presetOfferSchema,
-  presetsNotHeld,
-  type PresetParts,
-} from './presets.js';
+import { MAIN_TASKS_FOR_A_VERDICT, plannedPairs, type Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
+import { unavailableConfig, offerPresets, presetOfferSchema, presetsNotHeld } from './presets.js';
 import { reviewSettings, settingsReviewSchema, type SettingsBasis } from './settings.js';
 
 export const comparisonSchema = z.object({
@@ -64,8 +63,12 @@ export const planReviewSchema = settingsReviewSchema.extend({
 });
 export type PlanReview = z.infer<typeof planReviewSchema>;
 
-/** What a plan's ids stand for, and all else in the project that a preset can pick. */
-export interface PlanParts extends PresetParts, SettingsBasis {
+/** What a plan's ids stand for, and what is available to it. */
+export interface PlanParts extends SettingsBasis {
+  configVersions: ConfigVersionAnswer[];
+  /** Those of one harness together, the oldest first. */
+  harnessBuilds: HarnessBuildSummary[];
+  modelEntries: ModelEntrySummary[];
   defaultJudgeId?: string | null | undefined;
   configProblems?: Record<string, string[]>;
   /** Tasks in the selected publication, in publication order. */
@@ -97,7 +100,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   ];
   return {
     ...reviewSettings(plan, parts),
-    presets: offerPresets(plan, parts),
+    presets: offerPresets(plan, parts.tasks),
     configCount,
     configProblems: parts.configProblems ?? {},
     mainTaskCount,
@@ -143,13 +146,7 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
     met ? { state: 'ready', text: ready } : { state: 'missing', text: missing };
   const availableTasks = new Set(parts.tasks.map((t) => t.versionId));
   const cap = plan.execution.spendingCap;
-  const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
-  const available = new Set(parts.configVersions.map((v) => v.versionId));
-  const unavailable = (name: string): ReadinessItem => ({
-    state: 'blocked',
-    text: name + ' is archived or deleted. Restore it or choose another config.',
-  });
-  const missing = plan.compared.filter((c) => !available.has(c.configVersionId));
+  const selected = new Set(plannedIds(plan));
   const unknown = parts.configVersions
     .filter((version) => selected.has(version.versionId) && !priceFor(plan.prices, version))
     .map((version) => version.model);
@@ -157,22 +154,14 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   if (judgeId && rubricCalls(plan, parts) && !plan.prices[judgeId])
     unknown.push(parts.modelEntries.find((m) => m.id === judgeId)?.name ?? 'the judge');
   const models = new Intl.ListFormat('en').format([...new Set(unknown)].sort());
-  const problem = comparisonProblem(plan);
   return [
-    ...(problem ? [{ state: 'blocked' as const, text: problem }] : []),
     item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),
-    plan.baselineId && !available.has(plan.baselineId)
-      ? unavailable('The baseline')
-      : item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
-    ...(missing.length
-      ? missing.map((c) => unavailable('Compared config ' + c.label))
-      : [
-          item(
-            plan.compared.length > 0,
-            'Compared configs chosen',
-            'No config to compare with the baseline',
-          ),
-        ]),
+    item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
+    item(
+      plan.compared.length > 0,
+      'Compared configs chosen',
+      'No config to compare with the baseline',
+    ),
     ...(parts.limits
       ? parts.configVersions.flatMap((v) => {
           if (!selected.has(v.versionId)) return [];

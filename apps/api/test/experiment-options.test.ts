@@ -1,5 +1,4 @@
 import { Database } from '../src/database/database.js';
-import { modelSchema } from '../src/models/models.schema.js';
 import { readCallTotals } from '../src/trials/call-totals.js';
 import { runUsage, traceCost } from '../src/reports/trace-cost.js';
 import { registryPrices } from '../src/experiments/registry-prices.js';
@@ -9,112 +8,48 @@ import { parseTraceEvent } from '@goblet/contracts';
 import { toJson } from '../src/database/to-json.js';
 
 import { containsRow } from './contains-row.js';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
-const testPassword = newPassword();
-let platform: Platform;
-let app: NestExpressApplication;
+import { newPassword, Visitor, type StartedApi, startApi } from './platform.js';
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
 let secondEngineer: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
-  secondEngineer = new Visitor(started.origin);
-  await secondEngineer.signIn('second-engineer@test.example', testPassword);
-  project = await sampleProject(engineer);
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword(), TEST_TASKS: '1' });
+  ({ admin, projectId: project } = api);
+  engineer = await api.signIn('engineer');
+  secondEngineer = await api.signIn('second-engineer');
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 const small = { main: ['Recall 01, second model only'] };
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
-  coverageSchema,
   modelConfigVersionSchema,
   harnessConfigVersionSchema,
-  configVersionListSchema,
 } from '../src/configs/config.schema.js';
 import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
 
 const path = () => `/api/projects/${project}`;
-const versions = async () =>
-  configVersionListSchema.parse((await engineer.call('GET', path() + '/config-versions')).body);
-test('a draft protects both configs and cannot start with an archived choice', async () => {
-  const address = await makeDraft(engineer, project, small, 'Keep both choices');
-  const draft = await readExperiment(engineer, address);
-  for (const id of [draft.plan.baselineId, draft.plan.compared[0]?.configVersionId]) {
-    const config = (await versions()).find((v) => v.versionId === id);
-    if (!config) throw new Error('Missing planned config');
-    const item = path() + '/items/config/' + config.configId;
-    expect((await admin.call('GET', path() + '/items?show=unused')).body).not.toContainEqual(
-      expect.objectContaining({ id: config.configId }),
-    );
-    const refused = await admin.call('DELETE', item);
-    expect(refused.status).toBe(409);
-    expect(refused.body).toMatchObject({
-      dependents: containsRow({ kind: 'experiment', id: draft.id, name: 'Keep both choices' }),
-    });
-    expect((await admin.call('POST', item + '/archive')).status).toBe(201);
-    try {
-      expect((await engineer.call('GET', address + '/copy-preview')).body).toMatchObject({
-        configs: containsRow({ versionId: id, misfits: ['This config is archived.'] }),
-      });
-      const coverage = coverageSchema.parse(
-        (await admin.call('GET', path() + '/config-coverage')).body,
-      );
-      expect(coverage.versions.find((v) => v.versionId === id)?.modelState).toBe('approved');
-      const blocked = await readExperiment(engineer, address);
-      expect(blocked.review.ready).toBe(false);
-      expect(blocked.review.readiness).toContainEqual({
-        state: 'blocked',
-        text:
-          (id === draft.plan.baselineId ? 'The baseline' : 'Compared config Second model') +
-          ' is archived or deleted. Restore it or choose another config.',
-      });
-      expect(blocked.estimate).toBeNull();
-      expect((await engineer.call('POST', address + '/start', {})).status).toBe(409);
-    } finally {
-      await admin.call('POST', item + '/restore');
-    }
-    expect((await readExperiment(engineer, address)).review.ready).toBe(true);
-  }
-  await admin.call('DELETE', path() + '/items/experiment/' + draft.id);
-});
-
-test('the old grid cannot preview or save library entries even from an existing standalone baseline', async () => {
-  const address = await makeDraft(engineer, project, small);
-  const { plan } = await readExperiment(engineer, address);
-  const before = await versions();
-  const base = before.find((v) => v.versionId === plan.baselineId);
-  if (!base) throw new Error('Missing baseline');
-  const grid = {
-    baselineId: base.versionId,
-    harnessBuildIds: [base.harnessBuildId],
-    modelEntryIds: [base.modelEntryId],
-    settings: { stepBudget: [41, 42] },
-  };
-  for (const path of ['/grid/preview', '/grid'])
-    expect((await engineer.call('POST', address + path, grid)).status).toBe(404);
-  expect(await versions()).toEqual(before);
-  expect((await readExperiment(engineer, address)).plan).toEqual(plan);
-});
+const libraryModel = async (name: string) => {
+  const model = modelConfigVersionSchema
+    .array()
+    .parse(await engineer.read('GET', path() + '/model-configs'))
+    .find((v) => v.name === name);
+  if (!model) throw new Error('Missing ' + name);
+  return model;
+};
+const pinModel = async (name: string, modelEntryVersionId: string) => {
+  const input = { name, modelEntryVersionId, reason: 'Pin this version' };
+  await admin.ok(201, 'POST', path() + '/model-configs', input);
+};
 
 test('a matrix previews without writing, excludes invalid settings and counts an equivalent baseline only once', async () => {
   const address = await makeDraft(engineer, project, small);
   const { plan } = await readExperiment(engineer, address);
-  const before = await versions();
   const saved = async (kind: string) =>
     (await engineer.call('GET', path() + '/' + kind + '-configs')).body;
   const models = modelConfigVersionSchema.array().parse(await saved('model'));
@@ -138,9 +73,7 @@ test('a matrix previews without writing, excludes invalid settings and counts an
     settings: { stepBudget: [30, 41, 42, -1, 30] },
   };
   const apply = async (suffix = '') =>
-    matrixAnswerSchema.parse(
-      (await engineer.call('POST', address + '/matrix' + suffix, matrix)).body,
-    );
+    matrixAnswerSchema.parse(await engineer.read('POST', address + '/matrix' + suffix, matrix));
   const preview = await apply('/preview');
   const omitted = preview.matrix.cells.filter((c) => c.reason !== null);
   expect(omitted).toHaveLength(4);
@@ -151,7 +84,6 @@ test('a matrix previews without writing, excludes invalid settings and counts an
   }
   expect(preview).toMatchObject({ runs: 12, trials: 12, plannedComparisons: 11 });
   expect(preview.estimate.costUsd).toBeCloseTo(1.2);
-  expect(await versions()).toEqual(before);
   expect((await readExperiment(engineer, address)).plan).toEqual({ ...plan, prices });
   const made = await apply();
   expect(made.estimate.costUsd).toBe(preview.estimate.costUsd);
@@ -167,7 +99,6 @@ test('a matrix previews without writing, excludes invalid settings and counts an
   expect(after.compared.map((c) => c.configVersionId)).toEqual(
     distinct.map((c) => c.configVersionId),
   );
-  expect(await versions()).toEqual(before);
   expect(await saved('model')).toEqual(models);
   expect(await saved('harness')).toEqual(allHarnesses);
 });
@@ -195,30 +126,31 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   const draft = await makeDraft(engineer, project, small);
   const { name, plan } = await readExperiment(engineer, draft);
   plan.execution.spendingCap = { unit: 'usd', amount: 10 };
-  for (const v of await versions())
-    plan.prices[v.modelEntryId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 1 };
+  for (const name of ['House model', 'Second model'])
+    plan.prices[(await libraryModel(name)).modelEntryId] = {
+      inputUsdPerMillion: 1,
+      outputUsdPerMillion: 1,
+    };
   expect((await set(8)).body).toMatchObject({ leftUsd: 8, alertAtUsd: 6.4 });
   expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
     entries: containsRow({ targetName: 'Project budget' }),
   });
-  expect((await engineer.call('PUT', draft, { name, plan })).status).toBe(409);
+  await engineer.ok(409, 'PUT', draft, { name, plan });
   await set(10);
-  expect((await engineer.call('PUT', draft, { name, plan })).status).toBe(200);
+  await engineer.ok(200, 'PUT', draft, { name, plan });
   await set(9);
-  expect((await engineer.call('POST', draft + '/start')).status).toBe(409);
+  await engineer.ok(409, 'POST', draft + '/start');
   await set(10);
-  expect((await engineer.call('POST', draft + '/start')).status).toBe(202);
-  expect(
-    (await engineer.call('PUT', draft + '/spending-cap', { unit: 'usd', amount: 11 })).status,
-  ).toBe(409);
+  await engineer.ok(202, 'POST', draft + '/start');
+  await engineer.ok(409, 'PUT', draft + '/spending-cap', { unit: 'usd', amount: 11 });
   const tokens = await makeDraft(engineer, project, small);
-  expect((await engineer.call('POST', tokens + '/start')).status).toBe(202);
+  await engineer.ok(202, 'POST', tokens + '/start');
   await set(0);
   expect((await readExperiment(admin, tokens)).pause?.reason).toBe('project_budget');
-  expect((await engineer.call('POST', tokens + '/resume')).status).toBe(409);
+  await engineer.ok(409, 'POST', tokens + '/resume');
   await set(20);
   expect((await readExperiment(admin, tokens)).state).toBe('running');
-  expect((await engineer.call('PUT', path() + '/budget', { amountUsd: null })).status).toBe(403);
+  await engineer.ok(403, 'PUT', path() + '/budget', { amountUsd: null });
   await set(0);
   expect((await readExperiment(admin, tokens)).pause?.reason).toBe('project_budget');
   await set(null);
@@ -226,7 +158,7 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
 });
 test('a draft has no verdict to follow up', async () => {
   const draft = await makeDraft(engineer, project, small);
-  expect((await engineer.call('POST', draft + '/follow-up', { gapPoints: 10 })).status).toBe(409);
+  await engineer.ok(409, 'POST', draft + '/follow-up', { gapPoints: 10 });
 });
 import { setupSchema } from '../src/experiments/options.schema.js';
 import { madeExperimentSchema } from '../src/experiments/experiment.schema.js';
@@ -235,57 +167,56 @@ test('a shared setup keeps the plan except the hypothesis and flags newly lowere
   const draft = await makeDraft(engineer, project, small);
   const { id: experimentId, plan } = await readExperiment(engineer, draft);
   const url = path() + '/saved-setups';
-  const save = () => engineer.call('POST', url, { experimentId, name: 'Recall' });
+  const save = () =>
+    engineer.call('POST', url, { experimentId, name: 'Recall', includeMatrix: true });
   const setup = setupSchema.parse((await save()).body);
   expect(setup.plan).not.toHaveProperty('hypothesis');
   expect((await save()).status).toBe(409);
   expect((await secondEngineer.call('GET', url)).body).toContainEqual(setup);
   const limitsUrl = '/api/experiment-limits';
-  const { limits } = limitsInForceSchema.parse((await admin.call('GET', limitsUrl)).body);
+  const { limits } = limitsInForceSchema.parse(await admin.read('GET', limitsUrl));
   try {
     await admin.call('POST', limitsUrl, { ...limits, concurrentTrials: 1 });
     const answer = madeExperimentSchema.parse(
-      (
-        await secondEngineer.call('POST', path() + '/experiments', {
-          name: 'Again',
-          savedSetupId: setup.id,
-        })
-      ).body,
+      await secondEngineer.read('POST', path() + '/experiments', {
+        name: 'Again',
+        savedSetupId: setup.id,
+      }),
     );
     expect(answer.notMatched).toMatchObject([{ name: 'concurrentTrials' }]);
-    expect(
-      (await readExperiment(secondEngineer, path() + '/experiments/' + answer.id)).plan,
-    ).toEqual({ ...plan, hypothesis: '' });
+    const again = await readExperiment(secondEngineer, path() + '/experiments/' + answer.id);
+    const { tasks, trialsPerTask, execution, analysis } = plan;
+    expect(again.plan).toMatchObject({
+      hypothesis: '',
+      tasks,
+      trialsPerTask,
+      execution,
+      analysis,
+      matrix: {
+        cells: plan.matrix?.cells.map(({ selection, selected }) => ({ selection, selected })),
+      },
+    });
   } finally {
     await admin.call('POST', limitsUrl, limits);
   }
-  expect((await secondEngineer.call('DELETE', url + '/' + setup.id)).status).toBe(403);
-  expect((await engineer.call('DELETE', url + '/' + setup.id)).status).toBe(204);
+  await secondEngineer.ok(403, 'DELETE', url + '/' + setup.id);
+  await engineer.ok(204, 'DELETE', url + '/' + setup.id);
 });
 
 import { defaultsSchema } from '../src/experiments/options.schema.js';
 import { z } from 'zod';
-test('project defaults reject retired task grouping and implicit profile selection', async () => {
-  const url = path() + '/defaults';
-  const { problems, ...input } = defaultsSchema.parse((await admin.call('GET', url)).body);
-  expect(problems).toEqual([]);
-  for (const update of [
-    { analysis: { ...input.analysis, groupBy: 'agent' } },
-    { settings: { profiles: { mode: 'each_agents_own', versions: [] } } },
-  ])
-    expect((await admin.call('PUT', url, { ...input, ...update })).status).toBe(400);
-});
+import { editModel } from './edit-model.js';
 test('project values become reset targets, task review starts there and a disabled model is flagged', async () => {
   const url = path() + '/defaults';
-  const { problems, ...original } = defaultsSchema.parse((await admin.call('GET', url)).body);
+  const { problems, ...original } = defaultsSchema.parse(await admin.read('GET', url));
   expect(problems).toEqual([]);
   const modelConfig = modelConfigVersionSchema
     .array()
-    .parse((await admin.call('GET', path() + '/model-config-versions')).body)
+    .parse(await admin.read('GET', path() + '/model-config-versions'))
     .find((v) => v.name === 'House model');
   const harness = harnessConfigVersionSchema
     .array()
-    .parse((await admin.call('GET', path() + '/harness-config-versions')).body)
+    .parse(await admin.read('GET', path() + '/harness-config-versions'))
     .find((v) => v.name === 'House harness');
   if (!modelConfig || !harness) throw new Error('No saved pair');
   const pair = {
@@ -299,7 +230,7 @@ test('project values become reset targets, task review starts there and a disabl
     analysis: { ...original.analysis, confidenceLevel: 90 },
     reviewMode: 'human_only',
   };
-  expect((await engineer.call('PUT', url, input)).status).toBe(403);
+  await engineer.ok(403, 'PUT', url, input);
   expect((await admin.call('PUT', url, input)).body).toMatchObject({ problems: [] });
   expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
     entries: containsRow({ targetName: 'Project defaults' }),
@@ -309,7 +240,7 @@ test('project values become reset targets, task review starts there and a disabl
   });
   const create = async () => {
     const { id } = madeExperimentSchema.parse(
-      (await engineer.call('POST', path() + '/experiments', { name: 'From defaults' })).body,
+      await engineer.read('POST', path() + '/experiments', { name: 'From defaults' }),
     );
     return readExperiment(engineer, path() + '/experiments/' + id);
   };
@@ -333,9 +264,6 @@ test('project values become reset targets, task review starts there and a disabl
     },
   ]);
   expect((await create()).plan.baselineId).not.toBe(first.plan.baselineId);
-  expect(await versions()).not.toContainEqual(
-    expect.objectContaining({ versionId: first.plan.baselineId }),
-  );
   first.plan.trialsPerTask.main = 8;
   const address = path() + '/experiments/' + first.id;
   await engineer.call('PUT', address, { name: first.name, plan: first.plan });
@@ -353,12 +281,12 @@ test('project values become reset targets, task review starts there and a disabl
   });
   const list = z
     .array(z.object({ key: z.string(), reviewMode: z.string() }))
-    .parse((await admin.call('GET', tasks)).body);
+    .parse(await admin.read('GET', tasks));
   expect(list.find((t) => t.key === 'DEFAULT-1')?.reviewMode).toBe('human_only');
   const model = '/api/model-entries/' + modelConfig.modelEntryId;
   await admin.call('POST', model + '/disable');
   try {
-    expect(defaultsSchema.parse((await engineer.call('GET', url)).body).problems).toMatchObject([
+    expect(defaultsSchema.parse(await engineer.read('GET', url)).problems).toMatchObject([
       { field: 'baseline' },
     ]);
     expect((await create()).plan.baselineId).toBeNull();
@@ -370,49 +298,33 @@ test('project values become reset targets, task review starts there and a disabl
 });
 
 test('an ordinary draft uses the dated model entry prices and keeps explicit prices', async () => {
-  const base = (await versions())[0];
-  if (!base) throw new Error('Missing baseline');
-  const model = '/api/model-entries/' + base.modelEntryId;
-  const version = async () =>
-    z
-      .object({
-        currentVersion: z.object({ id: z.string(), content: z.record(z.string(), z.unknown()) }),
-      })
-      .parse((await admin.call('GET', model)).body).currentVersion;
-  const original = await version();
-  const set = async (content: unknown) => {
-    expect(
-      (
-        await admin.call('POST', model + '/versions', {
-          baseVersionId: (await version()).id,
-          content,
-          reason: 'Plan prices',
-        })
-      ).status,
-    ).toBe(201);
-  };
+  const base = await libraryModel('House model');
+  const { change, restore } = await editModel(admin, base.modelEntryId);
   try {
-    await set({
-      ...original.content,
+    const pin = await change({
       inputPricePerMillion: 0.3,
       outputPricePerMillion: 1.2,
       priceDate: '2026-12-01',
     });
-    const address = await makeDraft(engineer, project, small);
+    await pinModel('Dated prices', pin);
+    const address = await makeDraft(engineer, project, {
+      ...small,
+      baseline: ['Dated prices', 'House harness'],
+    });
     const { plan, estimate, name } = await readExperiment(engineer, address);
-    expect(plan.prices[base.modelEntryId]).toEqual({
+    expect(plan.prices[pin]).toEqual({
       catalog: true,
       inputUsdPerMillion: 0.3,
       outputUsdPerMillion: 1.2,
     });
     expect(estimate?.configs[0]?.costUsd).toBeCloseTo(0.027);
     plan.prices[base.modelEntryId] = { inputUsdPerMillion: 2, outputUsdPerMillion: 3 };
-    expect((await engineer.call('PUT', address, { plan, name })).status).toBe(200);
+    await engineer.ok(200, 'PUT', address, { plan, name });
     expect((await readExperiment(engineer, address)).estimate?.configs[0]?.costUsd).toBeCloseTo(
       0.13,
     );
   } finally {
-    await set(original.content);
+    await restore();
   }
 });
 
@@ -425,50 +337,32 @@ test('archiving one of two tasks blocks the draft until restored', async () => {
   const task = z
     .object({ taskId: z.guid() })
     .parse(
-      (
-        await engineer.call(
-          'GET',
-          path() + '/task-versions/' + (plan.tasks[0]?.taskVersionId ?? ''),
-        )
-      ).body,
+      await engineer.read('GET', path() + '/task-versions/' + (plan.tasks[0]?.taskVersionId ?? '')),
     );
   const target = path() + '/items/task/' + task.taskId;
-  expect((await admin.call('POST', target + '/archive')).status).toBe(201);
+  await admin.ok(201, 'POST', target + '/archive');
   try {
     expect((await readExperiment(engineer, address)).review.ready).toBe(false);
-    expect((await engineer.call('POST', address + '/start')).status).toBe(409);
+    await engineer.ok(409, 'POST', address + '/start');
   } finally {
-    expect((await admin.call('POST', target + '/restore')).status).toBe(201);
+    await admin.ok(201, 'POST', target + '/restore');
   }
   expect((await readExperiment(engineer, address)).review.ready).toBe(true);
 });
 
 test('new experiments lock cache rates, preserve full token counts and prefer reported charges', async () => {
-  const db = app.get(Database);
-  const base = (await versions()).find((v) => v.name === 'House config');
-  if (!base) throw new Error('Missing test config');
-  const path = '/api/model-entries/' + base.modelEntryId;
-  const version = async () =>
-    modelSchema.parse((await admin.call('GET', path)).body).currentVersion;
-  const original = await version();
-  const save = async (content: typeof original.content) => {
-    const answer = await admin.call('POST', path + '/versions', {
-      baseVersionId: (await version()).id,
-      content,
-      reason: 'Cache pricing test',
-    });
-    expect(answer.status).toBe(201);
-  };
+  const db = api.app.get(Database);
+  const base = await libraryModel('House model');
+  const { path, change, restore } = await editModel(admin, base.modelEntryId);
   try {
     const unpriced = {
-      ...original.content,
       realModel: 'sample',
       inputPricePerMillion: null,
       outputPricePerMillion: null,
       cachedInputPricePerMillion: null,
     };
-    await save(unpriced);
-    const pin = (await version()).id;
+    const pin = await change(unpriced);
+    await pinModel('Cache rates', pin);
     const rates = {
       ...unpriced,
       priceUnpricedPins: true,
@@ -477,21 +371,26 @@ test('new experiments lock cache rates, preserve full token counts and prefer re
       cachedInputPricePerMillion: 0.0125,
       outputPricePerMillion: 0.3,
     };
-    await save(rates);
+    await change(rates);
     const estimate = path + '/estimate?inputTokens=1000&outputTokens=100&cachedInputTokens=';
     expect((await admin.call('GET', estimate + '600')).body).toEqual({ estimate: 0.0000795 });
-    expect((await admin.call('GET', estimate + '1001')).status).toBe(400);
+    await admin.ok(400, 'GET', estimate + '1001');
     expect((await registryPrices(db, {}, [pin]))[pin]).toEqual({
       catalog: true,
       inputUsdPerMillion: 0.105,
       cachedInputUsdPerMillion: 0.0125,
       outputUsdPerMillion: 0.3,
     });
-    const address = await makeDraft(engineer, project, small);
+    const address = await makeDraft(engineer, project, {
+      ...small,
+      baseline: ['Cache rates', 'House harness'],
+    });
+    const { baselineId } = (await readExperiment(engineer, address)).plan;
+    if (!baselineId) throw new Error('Missing baseline');
     const experimentId = address.split('/').at(-1) ?? '';
-    expect((await engineer.call('POST', address + '/start', {})).status).toBe(202);
+    await engineer.ok(202, 'POST', address + '/start', {});
     const trial = await db.trial.findFirstOrThrow({
-      where: { run: { experimentId, configVersionId: base.versionId } },
+      where: { run: { experimentId, configVersionId: baselineId } },
     });
     const attempt = await db.attempt.create({
       data: { trialId: trial.id, number: 1, state: 'completed', ending: 'passed' },
@@ -518,8 +417,10 @@ test('new experiments lock cache rates, preserve full token counts and prefer re
     if (event.type !== 'model_call' || !trial.runId) throw new Error('Missing trace or run');
     const key = { attemptId: attempt.id, position: 1 };
     await db.traceEvent.create({ data: { ...key, event: toJson(event) } });
-    await db.modelCall.create({ data: { ...key, ...describeCall(event) } });
-    await save({ ...rates, cachedInputPricePerMillion: 1 });
+    await db.modelCall.create({
+      data: { ...key, at: event.time, purpose: 'agent', ...describeCall(event) },
+    });
+    await change({ ...rates, cachedInputPricePerMillion: 1 });
     const usage = async () => (await readCallTotals(db, trial.id, experimentId)).ofTrial;
     const expected = (400 * 0.105 + 600 * 0.0125 + 100 * 0.3) / 1e6;
     expect(await usage()).toMatchObject({
@@ -543,6 +444,6 @@ test('new experiments lock cache rates, preserve full token counts and prefer re
     await db.modelCall.update({ where, data: { costUsd: 0.05 } });
     expect((await usage()).costUsd).toBe(0.05);
   } finally {
-    await save(original.content);
+    await restore();
   }
 });

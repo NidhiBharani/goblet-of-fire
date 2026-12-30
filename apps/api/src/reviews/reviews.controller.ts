@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
-import { Database } from '../database/database.js';
+import { Database, type Tx } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import type { TaskReview } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -53,7 +53,6 @@ import {
   publishState,
   reset,
   type Address,
-  type Db,
 } from './reviews.js';
 
 const editSuggestion = z.object({ replacement: z.string().optional() }).nullish();
@@ -76,6 +75,9 @@ export class ReviewsController {
     @Inject(Database) private readonly db: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
+  private notify(tx: Tx, r: TaskReview, accountId: string, intro: string) {
+    return notify(tx, this.settings.publicUrl, r, accountId, intro);
+  }
   @Get('tasks/:taskId/reviewers')
   @Needs('review.assign', taskOwner)
   async reviewers(
@@ -154,14 +156,7 @@ export class ReviewsController {
         ? await tx.taskReview.update({ where: { id: failed.id }, data })
         : await tx.taskReview.create({ data });
       await publishState(tx, r, record, 'in_review');
-      if (reviewerId)
-        await notify(
-          tx,
-          this.settings.publicUrl,
-          r,
-          reviewerId,
-          'A task is ready for your review.',
-        );
+      if (reviewerId) await this.notify(tx, r, reviewerId, 'A task is ready for your review.');
       return detail(tx, r, caller);
     });
   }
@@ -196,7 +191,7 @@ export class ReviewsController {
   private change(
     p: Address,
     caller: Caller,
-    edit: (r: TaskReview, record: ReviewRecord, tx: Db) => Promise<void> | void,
+    edit: (r: TaskReview, record: ReviewRecord, tx: Tx) => Promise<void> | void,
     assigning = false,
   ) {
     return this.db.$transaction(async (tx) => {
@@ -215,8 +210,7 @@ export class ReviewsController {
       if (['finished', 'withdrawn', 'advisory'].includes(r.state)) throw new ConflictException();
       r.state = 'withdrawn';
       await publishState(tx, r, record, 'draft');
-      if (r.reviewerId)
-        await notify(tx, this.settings.publicUrl, r, r.reviewerId, 'The review was withdrawn.');
+      if (r.reviewerId) await this.notify(tx, r, r.reviewerId, 'The review was withdrawn.');
     });
   }
   @Put('reviews/:reviewId/reviewer')
@@ -243,14 +237,8 @@ export class ReviewsController {
         reset(record);
         record.reassignedAt = new Date().toISOString();
         if (record.originalEvidence) alignment(readContent(v), record, record.originalEvidence);
-        if (old) await notify(tx, this.settings.publicUrl, r, old, 'The review was reassigned.');
-        await notify(
-          tx,
-          this.settings.publicUrl,
-          r,
-          reviewerId,
-          'The review is now assigned to you.',
-        );
+        if (old) await this.notify(tx, r, old, 'The review was reassigned.');
+        await this.notify(tx, r, reviewerId, 'The review is now assigned to you.');
       },
       true,
     );
@@ -266,13 +254,7 @@ export class ReviewsController {
       await open(tx, r, caller);
       r.state = 'declined';
       record.declineReason = input.reason;
-      await notify(
-        tx,
-        this.settings.publicUrl,
-        r,
-        r.authorId,
-        'Review declined. Choose another reviewer.',
-      );
+      await this.notify(tx, r, r.authorId, 'Review declined. Choose another reviewer.');
     });
   }
   @Put('reviews/:reviewId/answers/:check')

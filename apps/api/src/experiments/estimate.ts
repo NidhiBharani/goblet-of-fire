@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { Plan, Price } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 
 /** The storyboard's 60k tokens per trial and 640 trials in 190 minutes at four at once. */
 export const DEFAULT_TRIAL_AVERAGES = {
@@ -23,8 +24,8 @@ const figures = {
   seconds: z.number(),
 };
 
-export interface EstimateBasis {
-  tasks: { versionId: string; hasRubric?: boolean; rubricCount?: number | undefined }[];
+interface EstimateBasis {
+  tasks: { versionId: string; rubricCount: number }[];
   defaultJudgeId?: string | null | undefined;
   limits?: { workerLimit?: number | undefined } | null;
 }
@@ -41,9 +42,7 @@ export function judgeAllowance(calls: number, price?: Price) {
 }
 export function rubricCalls(plan: Plan, basis: EstimateBasis) {
   if (plan.oracle) return 0;
-  const counts = new Map(
-    basis.tasks.map((t) => [t.versionId, t.rubricCount ?? Number(!!t.hasRubric)]),
-  );
+  const counts = new Map(basis.tasks.map((t) => [t.versionId, t.rubricCount]));
   const perConfig = plan.tasks.reduce(
     (n, t) =>
       n + (counts.get(t.taskVersionId) ?? 0) * plan.trialsPerTask[t.main ? 'main' : 'other'],
@@ -65,7 +64,7 @@ export const estimateSchema = z.object({
     z.object({
       configVersionId: z.string(),
       modelEntryId: z.string(),
-      modelEntryVersionId: z.string().optional(),
+      modelEntryVersionId: z.string(),
       trials: z.number(),
       averages: averagesSchema,
       source: z.enum(['platform default', 'earlier trials']),
@@ -84,8 +83,7 @@ export type Estimate = z.infer<typeof estimateSchema>;
 export function draftEstimate(...args: Parameters<typeof estimatePlan>): Estimate | null {
   const [plan] = args;
   const estimate = estimatePlan(...args);
-  const selected = plan.compared.length + (plan.baselineId ? 1 : 0);
-  return estimate.configs.length === selected ? estimate : null;
+  return estimate.configs.length === plannedIds(plan).length ? estimate : null;
 }
 
 type ModelPin = Pick<ConfigVersionAnswer, 'modelEntryId' | 'modelEntryVersionId'>;
@@ -93,7 +91,6 @@ type ModelPin = Pick<ConfigVersionAnswer, 'modelEntryId' | 'modelEntryVersionId'
 /** A manual pin price overrides a shared manual rate, then the exact catalog version applies. */
 export function priceFor(prices: Plan['prices'], { modelEntryId, modelEntryVersionId }: ModelPin) {
   const shared = prices[modelEntryId];
-  if (!modelEntryVersionId) return shared;
   const pin = prices[modelEntryVersionId];
   return pin && !pin.catalog ? pin : shared && !shared.catalog ? shared : pin;
 }
@@ -111,10 +108,8 @@ export function estimatePlan(
   const trials = mains * main + others * other;
   const count = `(${String(mains)} × ${String(main)} + ${String(others)} × ${String(other)})`;
   const byId = new Map(versions.map((version) => [version.versionId, version]));
-  const ids = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
   const configs: Estimate['configs'] = [];
-  for (const configVersionId of ids) {
-    if (!configVersionId) continue;
+  for (const configVersionId of plannedIds(plan)) {
     const version = byId.get(configVersionId);
     if (!version) continue;
     const { modelEntryId, modelEntryVersionId } = version;
@@ -138,7 +133,7 @@ export function estimatePlan(
     configs.push({
       configVersionId,
       modelEntryId,
-      ...(modelEntryVersionId && { modelEntryVersionId }),
+      modelEntryVersionId,
       trials,
       averages,
       source: earlier[configVersionId] ? 'earlier trials' : 'platform default',
