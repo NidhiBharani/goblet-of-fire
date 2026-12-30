@@ -174,7 +174,7 @@ test('only versions of the project can be started', async () => {
   const post = async (body: object) =>
     (await admin.call('POST', `/api/projects/${project}/trials`, body)).status;
 
-  expect(await post({ ...versions, modelConfigVersionId: nothing })).toBe(404);
+  expect(await post({ ...versions, modelConfigVersionId: nothing })).toBe(400);
   expect(await post({ ...versions, taskVersionId: nothing })).toBe(404);
   expect(await post({ taskVersionId: versions.taskVersionId })).toBe(400);
   expect((await read(nothing)).status).toBe(404);
@@ -343,7 +343,7 @@ test('a standalone trial pins both chosen versions and rejects private snapshot 
   const {
     config: { versionId: configVersionId },
   } = z.object({ config: z.object({ versionId: z.guid() }) }).parse(trial.body);
-  expect((await post({ configVersionId })).status).toBe(404);
+  expect((await post({ configVersionId })).status).toBe(400);
   expect((await post({ ...pair, configVersionId })).status).toBe(400);
   expect((await post({ ...pair, overrides: { instructions: 'Private' } })).status).toBe(400);
   const next = await post(pair);

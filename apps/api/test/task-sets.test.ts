@@ -30,7 +30,7 @@ test('the first draft belongs to the chosen project set and its human author', a
     { id: taskSetId, taskIds: [draft.taskId] },
   ]);
   expect(await read(tasks + '?taskSetId=' + taskSetId)).toMatchObject([
-    { ...task, taskId: draft.taskId, taskSetId, agent: null, ownerId: account.id },
+    { ...task, taskId: draft.taskId, taskSetId, ownerId: account.id },
   ]);
   await admin.ok(409, 'POST', tasks, { ...task, taskSetId });
   const tags = { focus: 'Refunds', measures: 'skill' };

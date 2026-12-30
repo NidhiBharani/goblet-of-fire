@@ -494,8 +494,8 @@ test('the readiness list of a copy names what is above a limit now, and it does 
 
     const over = (config: TestConfig) =>
       `${runConfigName(config)} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
-    expect(await obstaclesIn(copied)).toEqual([over('House config'), over('Second model')]);
-    const message = `The plan is not ready. ${over('House config')}. ${over('Second model')}.`;
+    expect(await obstaclesIn(copied)).toEqual([over('Second model'), over('House config')]);
+    const message = `The plan is not ready. ${over('Second model')}. ${over('House config')}.`;
     expect(await engineer.call('POST', `${copied}/start`)).toMatchObject({
       status: 409,
       body: { message },

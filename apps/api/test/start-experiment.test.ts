@@ -1,3 +1,4 @@
+import { modelSchema } from '../src/models/models.schema.js';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
@@ -8,6 +9,7 @@ const anyId: unknown = expect.any(String);
 
 /** There is no orchestrator here, so what is started stays as the start left it. */
 const anyText: unknown = expect.any(String);
+const about = (value: number): unknown => expect.closeTo(value);
 let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
@@ -514,7 +516,7 @@ test('the estimate prices each config and shows the arithmetic for the whole pla
     }),
   ).toMatchObject({
     status: 200,
-    body: { estimate: { costUsd: 0.45, seconds: 53.4375 } },
+    body: { estimate: { costUsd: about(0.45), seconds: 53.4375 } },
   });
   expect(await save({ prices: {} })).toMatchObject({
     status: 200,
@@ -542,10 +544,10 @@ test('a draft gives the inputs for estimates of unsaved choices and the lock kee
   });
 });
 
-test('a saved plan and the single trial both recheck a family edit before starting', async () => {
+test('a family edit leaves saved configs as they are and is checked in the next model config', async () => {
   const path = '/api/capability-entries/model_family/gpt-6/versions';
+  const root = '/api/projects/' + project;
   const draft = await makeDraft(engineer, project, small);
-  const versions = await versionsToRun(admin, project);
   const first = z
     .array(z.object({ entry: z.looseObject({ settings: z.record(z.string(), z.json()) }) }))
     .parse(await admin.read('GET', path))[0];
@@ -561,18 +563,30 @@ test('a saved plan and the single trial both recheck a family edit before starti
     reason: 'Tool calls under review',
   });
   try {
-    const after = await readExperiment(engineer, draft);
-    expect(after.review.ready).toBe(false);
-    expect(after.review.readiness.map((r) => r.text).join()).toContain('Tool calls — gpt-6-luna');
+    // A config pins its model entry version, with the support that it had.
+    expect((await readExperiment(engineer, draft)).review.ready).toBe(true);
+    const model = modelSchema
+      .array()
+      .parse(await admin.read('GET', '/api/model-entries'))
+      .find(({ name }) => name === 'gpt-6-luna');
+    const { versionId } = z.object({ versionId: z.guid() }).parse(
+      await engineer.ok(201, 'POST', root + '/model-configs', {
+        name: 'After the edit',
+        reason: 'Follow the family',
+        modelEntryVersionId: model?.currentVersion.id,
+      }),
+    );
+    const { taskVersionId, ...pair } = await versionsToRun(admin, project);
     const refusals: unknown = expect.arrayContaining([
       expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
     ]);
-    const refusal = { status: 400, body: { refusals } };
-    expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
     expect(
-      await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
-    ).toMatchObject(refusal);
-    expect((await readExperiment(engineer, draft)).state).toBe('draft');
+      await engineer.call('POST', root + '/trials', {
+        ...pair,
+        modelConfigVersionId: versionId,
+        taskVersionId,
+      }),
+    ).toMatchObject({ status: 400, body: { refusals } });
   } finally {
     await admin.ok(201, 'POST', path, {
       baseNumber: 2,

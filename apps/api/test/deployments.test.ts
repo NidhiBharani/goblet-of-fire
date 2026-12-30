@@ -161,7 +161,7 @@ test('an API key names one deployment and cannot select a config, even on a disa
   await admin.ok(404, 'POST', wrongProject, input);
   await admin.ok(404, 'DELETE', wrongProject + '/' + appKey.id);
   const call = (deployment: string, input: object) =>
-    fetch(origin + '/api/v1/deployments/' + deployment + '/chat', {
+    fetch(started.origin + '/api/v1/deployments/' + deployment + '/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + appKey.key },
       body: JSON.stringify({ message: 'Hello', ...input }),

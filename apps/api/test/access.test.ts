@@ -852,7 +852,7 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/trials': {
     permission: 'experiment.run',
-    body: ({ configVersionId, taskVersionId }) => ({ configVersionId, taskVersionId }),
+    body: ({ channel, taskVersionId }) => ({ ...channel, taskVersionId }),
   },
   'PUT /api/projects/:projectId/trials/:trialId/category': {
     permission: 'trial.label',
@@ -1433,9 +1433,9 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
     if (!row) throw new Error(`${route} names ${access.permission}, which is not on the sheet`);
     const refused = { status: 403, body: { permission: access.permission } };
 
-    const expectAllowed = ({ status }: Answer) => {
+    const expectAllowed = ({ status, body }: Answer) => {
       if (access.refusedWith) expect(status, route).toBe(access.refusedWith);
-      else expect(status, route).toBeLessThan(400);
+      else expect(status, `${route} answered ${JSON.stringify(body)}`).toBeLessThan(400);
     };
 
     expect(await call(noRole, engineersProject), route).toMatchObject(refused);
@@ -2027,7 +2027,7 @@ test('publishing and archiving the same config cannot both succeed', async () =>
   const root = '/api/projects/' + engineersProject.id;
   const live = root + '/deployments';
   const { pair, model } = await channelPair(admin, root, 'Concurrent deployment');
-  const item = root + '/model-configs/' + model.configId;
+  const item = root + '/items/model_config/' + model.configId;
   const [published, archived] = await Promise.all([
     admin.call('POST', live, {
       name: 'Concurrent publication',

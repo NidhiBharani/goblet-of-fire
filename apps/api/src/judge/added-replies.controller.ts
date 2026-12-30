@@ -58,7 +58,6 @@ export class AddedRepliesController {
       where: {
         id: { notIn: used.map((r) => r.trialId), ...(trialId ? { equals: trialId } : {}) },
         project: { demo: false, archivedAt: null },
-        configVersion: { config: { archivedAt: null } },
         taskVersion: {
           task: { archivedAt: null, taskSet: { archivedAt: null } },
         },

@@ -233,6 +233,7 @@ test('a copy and a saved setup carry the cap and concurrency in use', async () =
   const setup = await engineer.call('POST', '/api/projects/' + project + '/saved-setups', {
     name: 'Revised',
     experimentId: id,
+    includeMatrix: true,
   });
   expect(setup.body).toMatchObject({ plan: { execution } });
 });
