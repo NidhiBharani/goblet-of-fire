@@ -263,6 +263,8 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await runs.locator('.scroll').evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
+  // The scale stays beside the last run. The page itself may be long above the chart.
+  await runs.locator('.scroll').scrollIntoViewIfNeeded();
   await expect(runs.getByText('50%', { exact: true })).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(runs.locator('.neutral').filter({ hasText: 'No verdict' }).last()).toBeVisible();
