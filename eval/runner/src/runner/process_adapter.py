@@ -20,6 +20,7 @@ from runner.adapter import (
     SessionEvent,
     Usage,
 )
+from runner.gateway import MODEL_CALL
 from runner.process import HarnessProcess
 
 _MAX_LINE = 20 * 1024 * 1024
@@ -69,7 +70,8 @@ class _Result(_Wire):
             case "harness" | "provider":
                 if not self.message or not self.message.strip():
                     raise _ProtocolError("A failed harness result requires a message.")
-                return Report(Failed(self.ending, "the harness process", self.message), usage)
+                where = MODEL_CALL if self.ending == "provider" else "the harness process"
+                return Report(Failed(self.ending, where, self.message), usage)
 
 
 _LINE = TypeAdapter[SessionEvent | _Result](SessionEvent | _Result)

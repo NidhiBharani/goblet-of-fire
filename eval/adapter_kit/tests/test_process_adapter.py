@@ -3,7 +3,7 @@
 import json
 import threading
 from pathlib import Path
-from typing import get_args
+from typing import Literal, get_args
 
 import pytest
 from jsonschema import validate
@@ -128,6 +128,20 @@ def test_a_failure_says_where_to_look(folder: Path, run: str, says: str) -> None
     adapter.prepare(spec(), folder, folder)
     list(adapter.run_session("question"))
     assert adapter.report().ending == Failed("harness", "the harness process", says)
+    adapter.clean_up()
+
+
+@pytest.mark.parametrize(
+    ("fault", "where"), [("harness", "the harness process"), ("provider", "a model call")]
+)
+def test_a_reported_failure_names_its_place(
+    folder: Path, fault: Literal["harness", "provider"], where: str
+) -> None:
+    result = {**json.loads(RESULT), "ending": fault, "message": "It is not there."}
+    adapter = script(folder, f"echo '{json.dumps(result)}'")()
+    adapter.prepare(spec(), folder, folder)
+    assert list(adapter.run_session("question")) == []
+    assert adapter.report().ending == Failed(fault, where, "It is not there.")
     adapter.clean_up()
 
 
