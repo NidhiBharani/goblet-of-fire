@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(import.meta.dirname, '../..');
 function git(...args: string[]) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
 }
@@ -93,7 +93,7 @@ function inputs(tasks: string) {
     seed: /^(compose.yaml|apps\/api\/test\/compose.yaml)/,
   };
   const common =
-    /^(Dockerfile|\.dockerignore|packages\/|package.json|pnpm-|tsconfig|apps\/[^/]+\/(package.json|tsconfig|prisma.config))/;
+    /^(Dockerfile|\.dockerignore|packages\/(contracts\/|testing\/package\.json)|package.json|pnpm-|tsconfig|apps\/[^/]+\/(package.json|tsconfig|prisma.config))/;
   const files = git('ls-files', '--cached', '--others', '--exclude-standard', '-z')
     .split('\0')
     .filter((f) => (f && !/(?:^|\/)(test|tests)\//.test(f)) || f === 'apps/api/test/compose.yaml')

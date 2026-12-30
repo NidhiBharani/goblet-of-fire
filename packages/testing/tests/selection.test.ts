@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolve } from 'node:path';
 import {
   isAdapterKit,
   harnessParts,
@@ -12,7 +13,9 @@ import {
   isSource,
   modules,
   roles,
-} from './test-map.js';
+} from '../selection.ts';
+
+process.chdir(resolve(import.meta.dirname, '../../..'));
 const files = execFileSync(
   'git',
   ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
@@ -21,14 +24,14 @@ const files = execFileSync(
   .split('\0')
   .filter(Boolean);
 const tests = inventory(files);
-test('the distribution leaves task data to the project', () => {
+await test('the distribution leaves task data to the project', () => {
   assert.deepEqual(
     files.filter((file) => file.startsWith('tasks/')),
     [],
   );
 });
 
-test('every source and test has a module or role', () => {
+await test('every source and test has a module or role', () => {
   assert.deepEqual(
     files.filter((file) => isSource(file) && !affected(file, tests)),
     [],
@@ -40,18 +43,23 @@ test('every source and test has a module or role', () => {
   for (const [file, { tags, part }] of tests) {
     assert.ok(existsSync(file), file);
     assert.ok(
-      tags.length && tags.every((tag) => (part === 'journeys' ? roles : modules).includes(tag)),
+      tags.length &&
+        tags.every((tag) =>
+          (part === 'checks' ? ['*'] : part === 'journeys' ? roles : modules).includes(tag),
+        ),
       file,
     );
   }
 });
-test('shared changes widen selection and unrelated paths have no inferred owner', () => {
+await test('shared changes widen selection and unrelated paths have no inferred owner', () => {
   for (const file of [
     'compose.yaml',
     'apps/web/src/ui/Table.vue',
     'apps/api/prisma/schema.prisma',
     'python/runner/src/runner/main.py',
     'packages/contracts/schema/Plan.json',
+    'packages/testing/runner.ts',
+    'packages/testing/tests/selection.test.ts',
     'e2e/sign-in.ts',
   ])
     assert.deepEqual(affected(file, tests), ['*']);
@@ -59,26 +67,43 @@ test('shared changes widen selection and unrelated paths have no inferred owner'
   assert.deepEqual(affected('apps/web/src/experiments/ResultsPage.vue', tests), ['results']);
 });
 
-function plan(...args) {
-  return execFileSync(process.execPath, ['tools/suite.js', ...args], {
+function plan(...args: string[]) {
+  return execFileSync(process.execPath, ['packages/testing/runner.ts', ...args], {
     encoding: 'utf8',
     env: { ...process.env, GOF_PLAN: '1' },
   });
 }
 
-test('each role runs its own journey and no module test', () => {
+await test('testing package checks run once and stay out of application test selections', () => {
+  const file = 'packages/testing/tests/selection.test.ts';
+  assert.equal(tests.get(file)?.part, 'checks');
+  assert.ok(plan('checks').includes(file));
+  assert.ok(!plan('tests').includes(file));
+  assert.ok(!plan('module', 'results').includes(file));
+  assert.ok(selectChanges([file], tests).checks);
+});
+
+await test('reuse keeps the browser and trial filters with the correct runner', () => {
+  assert.match(plan('reuse', 'browser', 'reports.spec.ts'), /playwright test reports\.spec\.ts/);
+  assert.match(
+    plan('reuse', 'trials', 'model-calls.test.ts'),
+    /vitest run --project trials .*model-calls\.test\.ts/,
+  );
+});
+
+await test('each role runs its own journey and no module test', () => {
   for (const role of roles) {
     const output = plan('journey', role);
     assert.deepEqual(output.match(/\S+\.spec\.ts/g), ['e2e/tests/' + role + '-journey.spec.ts']);
   }
 });
-test('results includes all three languages and leaves role journeys out', () => {
+await test('results includes all three languages and leaves role journeys out', () => {
   const output = plan('module', 'results');
   for (const name of ['trial.spec.ts', 'experiment-results.test.ts', 'test_compare.py'])
     assert.ok(output.includes(name));
   assert.doesNotMatch(output, /-journey\.spec\.ts|test_grade\.py|accounts\.spec\.ts/);
 });
-test('the release plan includes each file once, with one kit selection per installed harness', () => {
+await test('the release plan includes each file once, with one kit selection per installed harness', () => {
   const output = plan('all').split(/\s+/);
   for (const file of tests.keys())
     assert.equal(
@@ -93,7 +118,8 @@ test('the release plan includes each file once, with one kit selection per insta
     const selected = plan(part)
       .split('\n')
       .find((line) => line.startsWith(part + ' '));
-    assert.ok(selected?.split(' ').some(isAdapterKit));
+    assert.ok(selected);
+    assert.ok(selected.split(' ').some(isAdapterKit));
     assert.ok(together.includes(selected));
     for (const file of selected.split(' ').slice(1))
       assert.ok(isAdapterKit(file) || file.startsWith('python/harnesses/' + part.slice(8) + '/'));
@@ -101,7 +127,7 @@ test('the release plan includes each file once, with one kit selection per insta
   assert.doesNotMatch(plan('harness-kit'), /test_adapters\.py/);
 });
 
-test('one module omits journeys, crossing modules adds them and unknown paths include checks', () => {
+await test('one module omits journeys, crossing modules adds them and unknown paths include checks', () => {
   const trial = 'apps/api/src/trials/trial.schema.ts';
   const browser = 'e2e/tests/trial.spec.ts';
   assert.deepEqual(selectChanges([trial, browser], tests), { tags: ['results'], checks: false });
@@ -109,19 +135,19 @@ test('one module omits journeys, crossing modules adds them and unknown paths in
     tags: ['results', 'tasks', ...roles],
     checks: false,
   });
-  const why = [];
+  const why: string[] = [];
   for (const path of ['new/unknown', 'compose.yaml'])
     assert.deepEqual(
       selectChanges([path], tests, (...args) => why.push(args.join(' '))),
       { tags: [...modules, ...roles], checks: true },
     );
-  assert.match(why[0], /unknown, run everything/);
+  assert.match(why[0] ?? '', /unknown, run everything/);
   assert.deepEqual(selectChanges([], tests), { tags: [], checks: false });
 });
-test('the trials project and the named trials parts contain the same API tests', () => {
+await test('the trials project and the named trials parts contain the same API tests', () => {
   const list = readFileSync('apps/api/vitest.config.ts', 'utf8');
   const expected = [...list.matchAll(/['"](test\/[^'*"]+\.test\.ts)['"]/g)]
-    .map((match) => 'apps/api/' + match[1])
+    .map((match) => 'apps/api/' + match[0].slice(1, -1))
     .sort();
   assert.deepEqual(
     [...tests.values()]
@@ -132,7 +158,7 @@ test('the trials project and the named trials parts contain the same API tests',
   );
 });
 
-test('workers and shared experiment code select the modules they serve', () => {
+await test('workers and shared experiment code select the modules they serve', () => {
   for (const [file, tags] of [
     ['apps/api/src/orchestrator/chat-worker.ts', ['chat']],
     ['apps/api/src/orchestrator/task-work.ts', ['tasks', 'reviews']],
@@ -140,6 +166,6 @@ test('workers and shared experiment code select the modules they serve', () => {
     ['apps/web/src/experiments/SettingsAppliedCard.vue', ['results']],
     ['apps/web/src/experiments/SpendingCapField.vue', ['experiments']],
     ['apps/api/src/judge/score-versions.ts', ['reviews', 'results', 'reports']],
-  ])
+  ] satisfies [string, string[]][])
     assert.deepEqual(affected(file, tests), tags);
 });

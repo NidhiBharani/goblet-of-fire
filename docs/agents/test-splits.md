@@ -4,7 +4,7 @@
 
 Historical split by original test block. Each block includes helpers and loops. Unlisted tests stayed in place. The author, reviewer and decision-maker journeys added coverage.
 
-Use [the test map](../../tools/test-map.js) for current selection.
+Use [the test map](../../packages/testing/selection.ts) for current selection.
 
 <details>
 <summary>Browser · startup, cleanup, engineer and calibration</summary>

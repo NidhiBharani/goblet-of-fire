@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { reusablePlatform } from '../tools/platform.js';
+import { reusablePlatform } from '@goblet/testing/platform';
 import { expect } from '@playwright/test';
 import { leftBehind, publishedAddress, query } from './compose.js';
 import { startPlatform } from './start-platform.js';

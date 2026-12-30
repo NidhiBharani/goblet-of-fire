@@ -1,5 +1,5 @@
 import { measure, record } from './test-clock.js';
-import { reusablePlatform } from '../../../tools/platform.js';
+import { reusablePlatform } from '@goblet/testing/platform';
 import { execFile } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
 import { resolve } from 'node:path';

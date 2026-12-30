@@ -1,4 +1,4 @@
-import { timed } from '../tools/platform.js';
+import { timed } from '@goblet/testing/platform';
 import { randomBytes } from 'node:crypto';
 import { compose, publishedAddress, removeRunnerImages, removeTrials } from './compose.js';
 

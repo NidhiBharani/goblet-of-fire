@@ -20,10 +20,10 @@ import {
   modules,
   roles,
   isTest,
-} from './test-map.js';
+} from './selection.ts';
 
-process.chdir(resolve(import.meta.dirname, '..'));
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
+process.chdir(resolve(import.meta.dirname, '../..'));
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
 const commit = git('rev-parse', 'HEAD');
 const clean = () => git('rev-parse', 'HEAD') === commit && !git('status', '--porcelain');
 const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard')
@@ -34,39 +34,68 @@ const harnesses = harnessParts(files);
 const entries = [...tests.values()].flatMap((test) =>
   test.part === 'harness' ? harnesses.map((part) => ({ ...test, part })) : [test],
 );
-const parts = ['checks', ...new Set(entries.map((test) => test.part))];
+const parts = [...new Set(['checks', ...entries.map((test) => test.part)])];
 const store = join(process.env.GOF_RESULTS ?? '.scratch/results', commit);
 const [mode = 'all', ...args] = process.argv.slice(2);
 const preview = process.env.GOF_PLAN === '1';
-function filesOf(part) {
+type Command = [string, ...string[]];
+type Status = 'running' | 'failed' | 'passed';
+interface Result {
+  commit: string;
+  part: string;
+  files: string[];
+  status: Status;
+  seconds: number;
+  queued?: number;
+}
+
+function filesOf(part: string) {
   return entries.filter((t) => t.part === part).map((t) => t.file);
 }
 // A focused pass must never clear the failure of a wider selection.
-function resultPath(part, files) {
+function resultPath(part: string, files: string[]) {
   const subset =
     files.length === filesOf(part).length
       ? ''
       : '-' + createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 16);
   return join(store, part + subset + '.json');
 }
-function records() {
+function records(): Result[] {
   if (!existsSync(store)) return [];
   return readdirSync(store)
     .filter((f) => f.endsWith('.json'))
     .map((name) => {
-      const value = JSON.parse(readFileSync(join(store, name), 'utf8'));
+      const value: unknown = JSON.parse(readFileSync(join(store, name), 'utf8'));
       if (
-        !parts.includes(value.part) ||
+        !isResult(value) ||
         value.commit !== commit ||
-        !Array.isArray(value.files) ||
+        !parts.includes(value.part) ||
         value.files.some((file) => !filesOf(value.part).includes(file))
       )
         throw Error('Invalid result ' + name);
       return value;
     });
 }
+function isResult(value: unknown): value is Result {
+  if (!value || typeof value !== 'object') return false;
+  return (
+    'part' in value &&
+    typeof value.part === 'string' &&
+    'commit' in value &&
+    typeof value.commit === 'string' &&
+    'files' in value &&
+    Array.isArray(value.files) &&
+    value.files.every((file) => typeof file === 'string') &&
+    'status' in value &&
+    (value.status === 'running' || value.status === 'passed' || value.status === 'failed') &&
+    'seconds' in value &&
+    typeof value.seconds === 'number' &&
+    (!('queued' in value) || typeof value.queued === 'number')
+  );
+}
+
 function select() {
-  const tags = new Set();
+  const tags = new Set<string>();
   let checks = false;
   if (mode === 'module' || mode === 'journey') {
     const choices = mode === 'module' ? modules : roles;
@@ -123,20 +152,23 @@ function select() {
     .map((part) => ({
       part,
       files: entries
-        .filter((t) => t.part === part && t.tags.some((tag) => tags.has(tag)))
+        .filter(
+          (t) =>
+            t.part === part && (part === 'checks' ? checks : t.tags.some((tag) => tags.has(tag))),
+        )
         .map((t) => t.file),
     }))
     .filter((item) => item.files.length || (checks && item.part === 'checks'));
 }
-function commands(part, files) {
-  const pnpm = (...args) => ['pnpm', ...args];
+function commands(part: string, files: string[]): Command[] {
+  const pnpm = (...args: string[]): Command => ['pnpm', ...args];
+  if (!files.length) throw Error('No files in ' + part);
   if (part === 'checks')
     return [
-      ['node', '--test', 'tools/map.test.js'],
+      ['node', '--test', ...files],
       ...['contracts:check', 'format:check', 'lint', 'types'].map((cmd) => pnpm(cmd)),
       pnpm('-r', 'build'),
     ];
-  if (!files.length) throw Error('No files in ' + part);
   if (isPythonPart(part))
     return [
       [
@@ -153,8 +185,13 @@ function commands(part, files) {
         ...files.map((f) => f.slice(7)),
       ],
     ];
-  if (part === 'node')
-    return [...new Set(files.map((f) => f.split('/')[1]))].map((name) =>
+  if (part === 'node') {
+    const project = (file: string) => {
+      const name = file.split('/')[1];
+      if (!name) throw Error('Missing test project for ' + file);
+      return name;
+    };
+    return [...new Set(files.map(project))].map((name) =>
       pnpm(
         '--filter',
         '@goblet/' + name,
@@ -164,9 +201,10 @@ function commands(part, files) {
         '--reporter=verbose',
         '--maxWorkers',
         '2',
-        ...files.filter((file) => file.split('/')[1] === name).map((file) => resolve(file)),
+        ...files.filter((file) => project(file) === name).map((file) => resolve(file)),
       ),
     );
+  }
   if (part.startsWith('browser') || part === 'journeys') {
     return [
       pnpm(
@@ -180,7 +218,7 @@ function commands(part, files) {
       ),
     ];
   }
-  const api = (...args) => pnpm('--filter', '@goblet/api', ...args);
+  const api = (...args: string[]) => pnpm('--filter', '@goblet/api', ...args);
   const trials = part.startsWith('trials');
   return [
     ...(trials ? [] : [api('build')]),
@@ -208,8 +246,8 @@ function summary() {
       console.log(
         part,
         status,
-        seconds + 's',
-        queued === undefined ? '' : '(queued ' + queued + 's)',
+        `${String(seconds)}s`,
+        queued === undefined ? '' : `(queued ${String(queued)}s)`,
         files.length === filesOf(part).length ? 'full' : 'selection ' + files.join(', '),
       );
     }
@@ -217,7 +255,7 @@ function summary() {
 }
 
 // This subprocess holds one lane across all commands of a part.
-function execute(part, files) {
+function execute(part: string, files: string[]) {
   // Each trials part owns a new platform. A fresh database and service state
   // separate files. The interruption test owns its image and volume lifecycle.
   const reuse = part.startsWith('trials') && !files.includes('apps/api/test/interrupted.test.ts');
@@ -228,7 +266,7 @@ function execute(part, files) {
     if (scope) reusablePlatform('down', {}, scope);
   }
 }
-function executeCommands(part, files, scope) {
+function executeCommands(part: string, files: string[], scope: string) {
   for (const [exe, ...argv] of commands(part, files)) {
     const result = spawnSync(exe, argv, {
       stdio: 'inherit',
@@ -245,11 +283,46 @@ function executeCommands(part, files, scope) {
   }
   return true;
 }
+function reusePlatform([kind, ...args]: string[]) {
+  if (!kind || !['browser', 'trials'].includes(kind) || !args.length)
+    throw Error('Choose browser or trials and give a test filter');
+  const command =
+    kind === 'browser'
+      ? ['@goblet/e2e', 'exec', 'playwright', 'test']
+      : [
+          '@goblet/api',
+          'exec',
+          'vitest',
+          'run',
+          '--project',
+          'trials',
+          '--maxWorkers',
+          '1',
+          '--reporter=verbose',
+        ];
+  if (preview) {
+    console.log('pnpm --filter', ...command, ...args);
+    return;
+  }
+  const result = spawnSync('pnpm', ['--filter', ...command, ...args], {
+    stdio: 'inherit',
+    env: { ...process.env, GOF_REUSE: '1', GOF_TIMES: '1' },
+  });
+  process.exitCode = result.status ?? 1;
+}
+
 function run() {
-  if (mode === 'summary') return summary();
+  if (mode === 'reuse') {
+    reusePlatform(args);
+    return;
+  }
+  if (mode === 'summary') {
+    summary();
+    return;
+  }
   if (mode === '--execute') {
     const [part, ...selection] = args;
-    if (!parts.includes(part) || selection.some((file) => !filesOf(part).includes(file)))
+    if (!part || !parts.includes(part) || selection.some((file) => !filesOf(part).includes(file)))
       throw Error('Invalid selection');
     // The gate inherits this pipe from the parent. Report acquisition time
     // separately from the time spent actually running this part.
@@ -267,16 +340,17 @@ function run() {
   for (const { part, files } of plan) console.log(part, files.join(' '));
   if (preview) return;
   const missing = files.filter((file) => isTest(file) && !tests.has(file));
-  if (missing.length) throw Error('Add tests to tools/test-map.js: ' + missing.join(', '));
+  if (missing.length)
+    throw Error('Add tests to packages/testing/selection.ts: ' + missing.join(', '));
   const record = clean();
   if (!record) console.log('Dirty tree, results will not be recorded.');
   for (const { part, files } of plan) {
     const requested = Date.now();
     let start = requested;
-    function save(status) {
+    function save(status: Status) {
       const seconds = Math.round((Date.now() - start) / 100) / 10;
       const queued = Math.round((start - requested) / 100) / 10;
-      console.log(part, status, seconds + 's', '(queued ' + queued + 's)');
+      console.log(part, status, `${String(seconds)}s`, `(queued ${String(queued)}s)`);
       if (!record || !clean()) return;
       mkdirSync(store, { recursive: true });
       const path = resultPath(part, files);
@@ -291,7 +365,7 @@ function run() {
             if (oldPath !== path) rmSync(oldPath, { force: true });
           }
         }
-      const temp = path + '.' + process.pid;
+      const temp = `${path}.${String(process.pid)}`;
       writeFileSync(temp, JSON.stringify({ commit, part, files, status, seconds, queued }));
       renameSync(temp, path);
     }
@@ -300,13 +374,14 @@ function run() {
     if (gate) {
       const child = spawnSync(
         gate,
-        ['--lane', part, process.execPath, process.argv[1], '--execute', part, ...files],
+        ['--lane', part, process.execPath, import.meta.filename, '--execute', part, ...files],
         {
           stdio: ['inherit', 'inherit', 'inherit', 'pipe'],
           env: { ...process.env, GOF_LANE_CLOCK: '1' },
         },
       );
-      start = Number(child.output?.[3]?.toString()) || Date.now();
+      if (child.error) console.error(child.error.message);
+      else start = Number(child.output[3]?.toString()) || Date.now();
       ok = child.status === 0;
     } else ok = execute(part, files);
     save(ok ? 'passed' : 'failed');

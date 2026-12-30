@@ -56,7 +56,9 @@ pnpm --filter @goblet/e2e exec playwright install chromium
 | `pnpm test:summary` · `pnpm test:failed` | Inspect results or retry failures. Only unchanged clean commits get records in `.scratch/results`. A focused pass leaves broader failures open. |
 | `pnpm check` | All parts on clean platforms, including static checks. `pnpm test` skips static checks. |
 
-Update [the test map](../../tools/test-map.js) for every new source folder or test. The `checks` part verifies both directions. Multiple tags run a file once. Cross-module changes include role journeys. Shared `*` sources select all modules and unknown paths warn and run everything.
+The [runner](../../packages/testing/runner.ts) and [Docker fixtures](../../packages/testing/platform.ts) live in `@goblet/testing`. Only test code imports that package. Runtime types and validators stay in [`@goblet/contracts`](../../packages/contracts).
+
+Update [the test map](../../packages/testing/selection.ts) for every new source folder or test. The `checks` part verifies both directions. Multiple tags run a file once. Cross-module changes include role journeys. Shared `*` sources select all modules and unknown paths warn and run everything.
 
 <details>
 <summary>Modules, parts and recordings</summary>

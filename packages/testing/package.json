@@ -1,0 +1,16 @@
+{
+  "name": "@goblet/testing",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./platform": "./platform.ts"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "types": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.3"
+  }
+}

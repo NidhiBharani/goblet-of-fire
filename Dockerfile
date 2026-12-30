@@ -15,9 +15,10 @@ COPY apps/egress-proxy/package.json apps/egress-proxy/
 COPY apps/canned-model/package.json apps/canned-model/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
+COPY packages/testing/package.json packages/testing/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
-COPY packages packages
+COPY packages/contracts packages/contracts
 COPY apps apps
 RUN pnpm --recursive build \
   && pnpm --filter @goblet/api deploy --legacy --prod /out/api \

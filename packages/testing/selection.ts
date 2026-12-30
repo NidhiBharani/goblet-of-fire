@@ -14,7 +14,7 @@ export const modules = [
 export const roles = ['admin', 'engineer', 'author', 'reviewer', 'decision-maker'];
 
 // First matching rule wins. More specific entries precede shared directories.
-const sources = [
+const sources: [RegExp, string][] = [
   [/^apps\/api\/src\/mcp\//, 'platform reviews tasks results reports'],
   [/^apps\/api\/src\/orchestrator\/chat-worker\./, 'chat'],
   [/^apps\/api\/src\/orchestrator\/task-work\./, 'tasks reviews'],
@@ -89,7 +89,7 @@ const sources = [
   [/^python\/grading\//, 'experiments results tasks reviews'],
   [/^python\/(adapter_kit|harnesses)\//, 'models experiments results tasks chat platform'],
   [
-    /^(python\/(runner|contracts)\/|packages\/contracts\/|apps\/api\/prisma\/|apps\/api\/test\/|e2e\/|tools\/|.*compose[^/]*\.ya?ml$)/,
+    /^(python\/(runner|contracts)\/|packages\/contracts\/|apps\/api\/prisma\/|apps\/api\/test\/|e2e\/|packages\/testing\/|.*compose[^/]*\.ya?ml$)/,
     '*',
   ],
   [
@@ -99,7 +99,7 @@ const sources = [
 ];
 
 // Part, module tags, files. Names are relative to the seam's directory, without extensions.
-const rows = [
+const rows: [string, string, string][] = [
   [
     'api',
     'experiments',
@@ -156,9 +156,11 @@ const rows = [
   ['python', 'reviews', 'judge'],
   ['python', 'tasks', 'grade health'],
 ];
-export function inventory(files) {
-  const tests = new Map();
-  function add(file, part, tags) {
+type Inventory = Map<string, { file: string; part: string; tags: string[] }>;
+
+export function inventory(files: string[]) {
+  const tests: Inventory = new Map();
+  function add(file: string, part: string, tags: string) {
     if (tests.has(file)) throw Error('Duplicate test file ' + file);
     tests.set(file, { file, part, tags: tags.split(' ') });
   }
@@ -174,10 +176,11 @@ export function inventory(files) {
   for (const role of roles) add('e2e/tests/' + role + '-journey.spec.ts', 'journeys', role);
   add('e2e/clean-clone/first-start.spec.ts', 'browser-clean', 'platform');
   for (const file of files) {
+    if (/^packages\/testing\/tests\/.*\.test\.ts$/.test(file)) add(file, 'checks', '*');
     if (/^python\/adapter_kit\/tests\/test_.*\.py$/.test(file))
       add(file, isAdapterKit(file) ? 'harness' : 'harness-kit', 'models');
     const specific = /^python\/harnesses\/([^/]+)\/tests\/test_.*\.py$/.exec(file);
-    if (specific) add(file, 'harness-' + specific[1], 'models');
+    if (specific?.[1]) add(file, 'harness-' + specific[1], 'models');
     if (/^(python\/harnesses\/[^/]+\/tests|apps\/api\/test)\/trial-api.test.ts$/.test(file))
       add(file, 'trials-5', 'models');
     if (/^apps\/(gateway|canned-model)\/test\/.*\.test.ts$/.test(file)) add(file, 'node', 'models');
@@ -186,22 +189,26 @@ export function inventory(files) {
   }
   return tests;
 }
-export function affected(file, tests) {
+export function affected(file: string, tests: Inventory) {
   return tests.get(file)?.tags ?? sources.find(([pattern]) => pattern.test(file))?.[1].split(' ');
 }
-export function isTest(file) {
+export function isTest(file: string) {
   return /^(apps|packages|python|e2e)\/.*(\.(test|spec)\.[cm]?[jt]sx?$|\/(test_[^/]+|[^/]+_test)\.py$)/.test(
     file,
   );
 }
-export function isSource(file) {
+export function isSource(file: string) {
   return /^(apps|packages)\/[^/]+\/src\/|^python\/[^/]+\/src\/|^python\/harnesses\/[^/]+\//.test(
     file,
   );
 }
 
-export function selectChanges(paths, tests, explain = () => {}) {
-  const tags = new Set();
+export function selectChanges(
+  paths: Iterable<string>,
+  tests: Inventory,
+  explain: (...args: string[]) => void = () => {},
+) {
+  const tags = new Set<string>();
   let checks = false;
   for (const file of paths) {
     if (!file) continue;
@@ -228,15 +235,15 @@ export function selectChanges(paths, tests, explain = () => {}) {
 
 // The kit parametrizes these cases over every release of the chosen harness.
 // The install check adds its own real folder and runs separately.
-export function isAdapterKit(file) {
+export function isAdapterKit(file: string) {
   return file === 'python/adapter_kit/tests/test_adapters.py';
 }
-export function isPythonPart(part) {
+export function isPythonPart(part: string) {
   return part === 'python' || part.startsWith('harness-');
 }
-export function harnessParts(files) {
+export function harnessParts(files: string[]) {
   return files
     .filter((file) => /^python\/harnesses\/[^/]+\/manifest\.json$/.test(file))
-    .map((file) => 'harness-' + file.split('/')[2])
+    .map((file) => 'harness-' + file.slice('python/harnesses/'.length, -'/manifest.json'.length))
     .sort();
 }
