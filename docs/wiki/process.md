@@ -81,7 +81,7 @@ Post `model` from `spec.settings`, `messages` and any `tools` to `<gateway_addre
 - **Waiting** · The gateway retries and waits out rate limits itself. Do not retry, and set no timeout of your own. Many HTTP clients have a default one.
 - **No answer** · A gateway that cannot be reached ends the session with `provider`.
 
-When the gateway refuses a call, its [error code](../../packages/contracts/examples/GatewayError.json) decides the ending: `step_budget_reached` is `steps`, `token_budget_reached` is `tokens` and any other code is `provider` with its message.
+When the gateway refuses a call, its [error code](../../packages/contracts/examples/GatewayError.json) decides the ending: `step_budget_reached` is `steps`, `token_budget_reached` is `tokens` and the other three are `provider` with their message. Without one of these codes, a status from 400 to 499 other than 408 and 429 means that the request was wrong, so end with `harness`. End with `provider` for the rest.
 
 ## Test an implementation
 
