@@ -688,22 +688,27 @@ test('deployment evidence follows the exact settings that ran, including private
 });
 
 test('a locked option and a refused deployment switch give the same reason', async () => {
-  await admin.call('POST', '/api/model-entries/' + savedEntry + '/disable', {});
-  const preview = await admin.call('POST', root + '/chat-options', saved);
-  const reason = z.object({ message: z.string() }).parse(preview.body).message;
-  expect(reason).toContain('disabled');
-  expect(
-    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
-  ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
-  expect(
-    await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
-      ...house,
-      confirmed: true,
-    }),
-  ).toMatchObject({
-    status: 409,
-    body: { code: 'config_cannot_run', message: reason },
-  });
+  const model = '/api/model-entries/' + savedEntry;
+  await admin.call('POST', model + '/disable', {});
+  try {
+    const preview = await admin.call('POST', root + '/chat-options', saved);
+    const reason = z.object({ message: z.string() }).parse(preview.body).message;
+    expect(reason).toContain('disabled');
+    expect(
+      await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
+    ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
+    expect(
+      await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+        ...house,
+        confirmed: true,
+      }),
+    ).toMatchObject({
+      status: 409,
+      body: { code: 'config_cannot_run', message: reason },
+    });
+  } finally {
+    await admin.call('POST', model + '/approve', {});
+  }
 });
 
 test('Playground replay stops before the next turn when its selected harness is archived', async () => {
