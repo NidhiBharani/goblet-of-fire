@@ -731,7 +731,7 @@ test('Playground replay stops before the next turn when its selected harness is 
     replayOf: id.parse(before).id,
     overrides: { stepBudget: 12 },
   });
-  const path = root + '/harness-configs/' + harness.configId;
+  const path = root + '/items/harness_config/' + harness.configId;
   try {
     // Admission reserves the first reply only. The next one must check the same pair again.
     await admin.ok(201, 'POST', path + '/archive');
