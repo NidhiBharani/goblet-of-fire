@@ -17,3 +17,12 @@ export async function expectExperimentScreen(page: Page, title: string, state?: 
   );
   expect(decorations).toEqual([]);
 }
+
+/** Makes a draft on the Experiments page, from a saved setup when one is named. */
+export async function createDraft(page: Page, name: string, setup?: string) {
+  await page.getByRole('button', { name: 'New experiment', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  if (setup) await dialog.getByLabel('Saved setup').selectOption({ label: setup });
+  await dialog.getByLabel('Name', { exact: true }).fill(name);
+  await dialog.getByRole('button', { name: 'Create draft', exact: true }).click();
+}

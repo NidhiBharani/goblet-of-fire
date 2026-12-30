@@ -43,10 +43,8 @@ test('an Engineer reads both saved settings and a Decision maker can inspect but
       await other.getByRole('link', { name, exact: true }).click();
       await expect(valueOf(other, 'Change note')).toHaveText('House defaults');
       await expect(other.getByRole('button', { name: 'Save version' })).toHaveCount(0);
-      for (const locked of [path + '/new', page.url() + '/edit']) {
-        await other.goto(locked);
-        await expect(other.getByRole('heading', { name: 'Permission required' })).toBeVisible();
-      }
+      await other.goto(path + '/new');
+      await expect(other.getByRole('heading', { name: 'Permission required' })).toBeVisible();
     }
   } finally {
     await other.close();

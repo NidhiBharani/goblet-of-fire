@@ -1,9 +1,10 @@
 import { matrixChoices, openMatrix } from '../choose-matrix.js';
 import { primaryBuild } from '../adapter-fixtures.js';
-import { startExperiment } from '../start-experiment.js';
+import { recallTasks, startExperiment } from '../start-experiment.js';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { openExperiments, region, waitForVerdict } from '../results-page.js';
+import { createDraft } from '../experiment-screen.js';
 test.setTimeout(300_000);
 test.beforeEach(({ page }) => {
   page.setDefaultTimeout(15000);
@@ -15,10 +16,7 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   const choices = await matrixChoices(page, 'Matrix');
   const { address } = await startExperiment(page, 'Grid experiment', {
     draft: true,
-    main: Array.from(
-      { length: 10 },
-      (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
-    ),
+    main: recallTasks(10),
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address);
@@ -85,10 +83,7 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   await button('Save setup').click();
   await expect(page.getByText('Setup saved · Step budgets')).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await button('New experiment').click();
-  await page.getByLabel('Saved setup').selectOption({ label: 'Step budgets' });
-  await page.getByLabel('Name', { exact: true }).fill('Equal outcomes');
-  await button('Create draft').click();
+  await createDraft(page, 'Equal outcomes', 'Step budgets');
   await expect(page.getByLabel('Expected outcome')).toHaveValue('');
   await expect(configs.getByRole('row').nth(1)).toContainText('Step budget 41');
   await expect(configs.getByRole('row').last()).toContainText('Step budget 30');
@@ -188,9 +183,7 @@ test('skill combinations, instructions, tools and seed memory remain private and
   }
   const before = await library();
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button('New experiment').click();
-  await page.getByLabel('Name', { exact: true }).fill('Skill combinations');
-  await button('Create draft').click();
+  await createDraft(page, 'Skill combinations');
   const dialog = await openMatrix(page, [choices.model], [choices.harness]);
   await dialog.getByText('Settings to vary').click();
   const checkbox = (group: string, name: string) =>
@@ -261,9 +254,7 @@ test('large comparison lists page through the saved choices and keep private ove
   await openExperiments(page);
   const choices = await matrixChoices(page, 'Many pairs');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button('New experiment').click();
-  await page.getByLabel('Name', { exact: true }).fill('Many comparisons');
-  await button('Create draft').click();
+  await createDraft(page, 'Many comparisons');
   const dialog = await openMatrix(page, [choices.model], [choices.harness]);
   await dialog.getByText('Settings to vary').click();
   await dialog.getByLabel('Step budget').fill('10,11,12,13,14,15,16,17,18,19,20,21,22,23,24');

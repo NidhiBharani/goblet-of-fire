@@ -3,6 +3,7 @@ import { startExperiment } from '../start-experiment.js';
 import { compose } from '../compose.js';
 import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 /** Each run uses real trials. */
 test.setTimeout(180_000);
@@ -21,11 +22,7 @@ async function saveDraft(page: Page, draft: RunDraft) {
   const { compared, tasks: names, trials } = draft;
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page
-    .getByLabel('Name')
-    .fill(draft.cap ? 'Plan for a spending cap' : 'Plan for ' + draft.name);
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, draft.cap ? 'Plan for a spending cap' : 'Plan for ' + draft.name);
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 
   const configs = region(page, 'Configs');

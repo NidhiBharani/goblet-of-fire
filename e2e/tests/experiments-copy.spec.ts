@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { matrixChoices, chooseMatrix } from '../choose-matrix.js';
 import { query } from '../compose.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 const [kept, taken] = ['Recall 03, second model only', 'Recall 04, second model only'];
 
@@ -54,9 +55,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   const navigation = page.getByRole('navigation', { name: 'Main' });
   await navigation.getByText('Experiments').click();
   const choices = await matrixChoices(page, 'Copy');
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Memory pilot');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Memory pilot');
   const configs = region(page, 'Configs');
   await chooseMatrix(page, [choices.model, choices.other], [choices.harness]);
   await configs.getByLabel('Label').fill('Second model');

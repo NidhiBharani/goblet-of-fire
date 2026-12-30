@@ -56,7 +56,7 @@ const sources: [RegExp, string][] = [
   [/^apps\/(api|web)\/src\/(experiments|experiment-limits)\//, 'experiments'],
   [/^apps\/(api|web)\/src\/trials\//, 'results'],
   [/^apps\/api\/src\/orchestrator\//, 'results experiments'],
-  [/^apps\/(api|web)\/src\/(agents|configs|profiles)\//, 'configs'],
+  [/^apps\/(api|web)\/src\/(configs|profiles)\//, 'configs'],
   [/^apps\/(api|web)\/src\/(adapters|capabilities|models)\//, 'models'],
   [
     /^apps\/web\/src\/tasks\/(Judge|judges|Calibration|Rubric|ReplyMarks|Disagreement|SendReview)/,
@@ -115,7 +115,7 @@ const rows: [string, string, string][] = [
   ['api', 'reports', 'trail mcp-report-decision'],
   ['api', 'reports results', 'run-usage'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
-  ['api', 'platform', 'projects demo health sample-project seeded-project start-up status upgrade'],
+  ['api', 'platform', 'projects demo health sample-project seeded-project start-up status'],
   ['trials-1', 'experiments', 'experiment-run'],
   ['trials-10', 'results', 'run-calibration'],
   ['trials-11', 'experiments', 'run-control'],
@@ -136,7 +136,7 @@ const rows: [string, string, string][] = [
   [
     'browser-1',
     'experiments',
-    'calibration-plan recall-plan experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
+    'recall-plan experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
   ],
   ['browser-2', 'results', 'experiment-results'],
   ['browser-6', 'reports', 'run-history reports'],
@@ -188,6 +188,12 @@ export function inventory(files: string[]) {
     if (file === 'eval/contracts/tests/test_contracts.py') add(file, 'eval', 'platform');
   }
   return tests;
+}
+/** The test files of every part. The kit's shared checks run once for each installed harness. */
+export function testsOfParts(tests: Inventory, harnesses: string[]) {
+  return [...tests.values()].flatMap((test) =>
+    test.part === 'harness' ? harnesses.map((part) => ({ ...test, part })) : [test],
+  );
 }
 export function affected(file: string, tests: Inventory) {
   return tests.get(file)?.tags ?? sources.find(([pattern]) => pattern.test(file))?.[1].split(' ');

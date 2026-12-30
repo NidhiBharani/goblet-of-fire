@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { expectExperimentScreen } from '../experiment-screen.js';
-import { startExperiment } from '../start-experiment.js';
+import { recallTasks, startExperiment } from '../start-experiment.js';
 test('an Engineer follows a changed task from a completed comparison to a failed trial and back', async ({
   page,
 }) => {
@@ -10,16 +10,8 @@ test('an Engineer follows a changed task from a completed comparison to a failed
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   const region = (name: string) => page.getByRole('region', { name });
   const filter = page.getByRole('group', { name: 'Awaiting diagnosis' });
-  const main = Array.from(
-    { length: 12 },
-    (_, index) =>
-      'Recall ' +
-      String(index + 1).padStart(2, '0') +
-      ', ' +
-      (index < 10 ? 'second model only' : 'both models'),
-  );
   const { address } = await startExperiment(page, 'Customer recall', {
-    main,
+    main: recallTasks(12),
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address + '/run');

@@ -1,18 +1,9 @@
 import { type APIRequestContext } from '@playwright/test';
+import { z } from 'zod';
+import { answer, named, withId, withVersionId } from './answers.js';
 import { leftBehind, query, publishedAddress } from './compose.js';
 
-function text(value: unknown, key: string) {
-  if (value && typeof value === 'object') {
-    for (const [field, item] of Object.entries(value))
-      if (field === key && typeof item === 'string') return item;
-  }
-  throw Error('Missing ' + key);
-}
-function item(list: unknown, name: string) {
-  if (!Array.isArray(list)) throw Error('Missing list');
-  const entry: unknown = list.find((one: unknown) => text(one, 'name') === name);
-  return entry;
-}
+const configs = z.array(withVersionId.extend({ name: z.string() }));
 
 // A cleanup check must include a real attempt, even when selected alone.
 // Start one only when there is no evidence to inspect yet.
@@ -26,45 +17,33 @@ export async function cleanupProbe(
   if (query('SELECT "id" FROM "Attempt" LIMIT 1').length) return leftBehind;
   await prepare?.();
   const url = publishedAddress() + '/api';
-  const call = async (path: string, data?: object): Promise<unknown> => {
-    const response = data
-      ? await request.post(url + path, { data })
-      : await request.get(url + path);
-    if (!response.ok())
-      throw Error('Cleanup setup failed at ' + path + ' (' + String(response.status()) + ')');
-    return response.status() === 204 ? undefined : response.json();
-  };
-  await call('/session', { email, password });
-  const session = await call('/session');
-  if (
-    !session ||
-    typeof session !== 'object' ||
-    !('projects' in session) ||
-    !Array.isArray(session.projects)
-  )
-    throw Error('Missing projects');
-  const project = '/projects/' + text(session.projects[0], 'id');
-  const taskVersionId = text(item(await call(project + '/tasks'), task), 'versionId');
-  const modelConfigVersionId = text(
-    item(await call(project + '/model-configs'), 'House model'),
-    'versionId',
+  const signedIn = await request.post(url + '/session', { data: { email, password } });
+  if (!signedIn.ok()) throw Error('Sign in failed (' + String(signedIn.status()) + ')');
+  const { projects } = await answer(
+    await request.get(url + '/session'),
+    z.object({ projects: z.array(withId) }),
   );
-  const harnessConfigVersionId = text(
-    item(await call(project + '/harness-configs'), 'House harness'),
-    'versionId',
-  );
-  const id = text(
-    await call(project + '/trials', {
-      taskVersionId,
-      modelConfigVersionId,
-      harnessConfigVersionId,
+  const [first] = projects;
+  if (!first) throw Error('Missing project');
+  const project = url + '/projects/' + first.id;
+  const find = async (kind: string, name: string) =>
+    named(await answer(await request.get(project + '/' + kind), configs), name).versionId;
+  const { id } = await answer(
+    await request.post(project + '/trials', {
+      data: {
+        taskVersionId: await find('tasks', task),
+        modelConfigVersionId: await find('model-configs', 'House model'),
+        harnessConfigVersionId: await find('harness-configs', 'House harness'),
+      },
     }),
-    'id',
+    withId,
   );
   return async () => {
-    const trial = await call(project + '/trials/' + id);
-    if (!trial || typeof trial !== 'object' || !('result' in trial) || !trial.result)
-      return ['Trial still running'];
+    const { result } = await answer(
+      await request.get(project + '/trials/' + id),
+      z.object({ result: z.string().nullable() }),
+    );
+    if (!result) return ['Trial still running'];
     return leftBehind();
   };
 }

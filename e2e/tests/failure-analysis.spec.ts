@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { resultOf } from '../trial-page.js';
 import { filter, openExperiments, region, waitForVerdict } from '../results-page.js';
+import { assignJudge } from '../project-setup.js';
 test.setTimeout(300_000);
 test('a Reviewer inspects and corrects an Oracle diagnosis without opening experiments', async ({
   page,
@@ -210,18 +211,7 @@ test('a suggestion remains separate from the failure category until accepted', a
   await signIn(page, 'admin');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
-  const models: unknown = await (await page.request.get('/api/judges')).json();
-  if (!Array.isArray(models)) throw new Error('Expected models');
-  const model: unknown = models.find(
-    (entry: unknown) =>
-      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'mistral-5-nano',
-  );
-  if (!model || typeof model !== 'object' || !('modelEntryId' in model))
-    throw new Error('Missing canned model');
-  const assignment = await page.request.put('/api/model-assignments/default_model', {
-    data: { modelEntryId: model.modelEntryId },
-  });
-  expect(assignment.ok()).toBe(true);
+  await assignJudge(page, 'default_model');
   const { address } = await startExperiment(page, 'Failure suggestions', {
     scripts: true,
     main: ['Suggestion evidence'],

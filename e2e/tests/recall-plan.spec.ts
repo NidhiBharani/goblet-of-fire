@@ -1,15 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
-import { expectExperimentScreen } from '../experiment-screen.js';
+import { createDraft, expectExperimentScreen } from '../experiment-screen.js';
 import { compose } from '../compose.js';
 test('an Engineer saves and locks a 24-trial model comparison from a preset', async ({ page }) => {
   test.setTimeout(300_000);
   await signIn(page, 'engineer');
   const region = (name: string) => page.getByRole('region', { name });
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Customer recall plan');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Customer recall plan');
   const tasks = region('Tasks');
   const useAll = tasks.getByLabel('Use all shown');
   // Hold the real preview in transit. An edit before the preset arrives would be lost.

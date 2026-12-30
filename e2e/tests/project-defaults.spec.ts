@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { matrixChoices, openMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 test('an admin sets a project budget and defaults, then changes and resets a draft', async ({
   page,
@@ -40,9 +41,7 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await expect(defaults).toContainText('Experiment defaults saved.');
   await expect(defaults).toContainText('All defaults are current');
   await link('Experiments').click();
-  await button('New experiment').click();
-  await page.getByLabel('Name', { exact: true }).fill('Project values');
-  await button('Create draft').click();
+  await createDraft(page, 'Project values');
   const configs = page.getByRole('region', { name: 'Configs', exact: true });
   const projectPair = versions.other + ' / ' + versions.fewer;
   await expect(configs).toContainText(projectPair);
@@ -91,10 +90,7 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await button('Save budget').click();
   await expect(budget).toContainText('$25.00 left');
   await link('Experiments').click();
-  await button('New experiment').click();
-  await page.getByLabel('Saved setup').selectOption({ label: 'Priced setup' });
-  await page.getByLabel('Name', { exact: true }).fill('Old cap');
-  await button('Create draft').click();
+  await createDraft(page, 'Old cap', 'Priced setup');
   await expect(page.getByText(/Spending cap: Above the remaining project budget/)).toBeVisible();
   await expect(button('Save draft')).toBeDisabled();
 });

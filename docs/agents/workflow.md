@@ -73,7 +73,7 @@ Update [the test map](../../packages/testing/selection.ts) for every new source 
 
 Parts include `checks`, `api`, `api-size`, `node`, `eval`, `harness`, `trials-1`–`trials-16`, `browser-1`–`browser-7`, `browser-clean` and `journeys`.
 
-- `harness` runs `harness-kit` plus each installed harness part, such as `harness-pi`. Each part runs all real releases via `--harness` and the folder’s tests.
+- `harness` runs `harness-kit` plus each installed harness part, such as `harness-pi`. Each part runs all real releases via `--harness` and any tests in the folder. A harness in any language needs only its [manifest and canned scripts](../wiki/process.md) to get a part.
 - Clean-clone checks follow the README in a temporary copy. Platform verifies the recording. Only `pnpm --filter @goblet/api record:demo` writes it.
 
 </details>
@@ -104,7 +104,7 @@ pnpm --filter @goblet/api exec vitest run test/model-calls.test.ts -t 'a trial g
 | Lead’s `gate-parts.sh` | Accepts `changed [BASE]`, `module NAME`, `journey ROLE`, named parts, `failed`, `summary` or `all`. Checks RAM, disk and load before each part. |
 | Concurrency | One part per invocation, two Docker parts across invocations, three lanes total. API uses at most two workers. Trials and browser parts use one. |
 | Second lane | Database-only API checks and Node packages. Trials require ≥12 GB available and one-minute load below 9. Browsers reserve both platform locks during Docker network changes. |
-| Isolation | Each trials part starts clean and restores the seed and services before each file. Interruption tests own their images. Browser parts check containers, networks, gateway tokens and egress rules before teardown. |
+| Isolation | Each trials part starts clean and restores the seed and services before each file. Interruption tests own their images. Browser parts check containers, networks, gateway tokens and egress rules of trials and chats before teardown. |
 | Records | Check the build folder’s `parts` summary by commit for unrun parts after interruptions. Queue and execution times are separate. |
 | Timing | Browser and API report sign-in, waits and remaining milliseconds. Browser startup is per invocation. API includes build, startup or reset and polling. File totals include hooks. Overlaps count once. Python separates setup, call and teardown. Use `GOF_TIMES=1` and verbose Vitest outside parts. |
 
@@ -131,8 +131,8 @@ Behaviour tests use these four boundaries. See the [assertion map](test-splits.m
 | `trial.spec.ts`, `experiment-results.spec.ts` | Contract fixtures add every event type and cover uncommon verdicts, rules and cancellation after a real verdict. |
 | `navigation.spec.ts` | Browser simulates missing assets, long project names and a failed experiment read. |
 | Sign-in | Helpers use the API. The admin journey uses the single-use link and sign-in screen. |
+| `experiments.test.ts`, `deployments.test.ts` | Direct SQL adds a publication without a review, and dated model calls to a chat reply. The API shows what follows from them. |
 | `trials.test.ts`, `email.test.ts` | Direct SQL checks version and activity immutability. Only admin item deletion can remove versions via a transaction-local setting. |
-| `trial-recovery.test.ts` | Clear one trial’s terms directly to reproduce legacy data and observe through the API. |
 | `orchestrator.test.ts` | Lock rows to overlap grading and reading. The test relies on attempt-first writes and trial-first reads. Other cases reorder physical trace storage and send invalid JSON on Redis `trial-changes`. |
 | `model-calls.test.ts` | Compare stored rows and trace events before and after redeployment. The API exposes totals. |
 

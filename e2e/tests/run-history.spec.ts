@@ -1,7 +1,19 @@
 import { primaryLabel } from '../adapter-fixtures.js';
-import { startExperiment } from '../start-experiment.js';
+import { recallTasks, startExperiment } from '../start-experiment.js';
 import { expect, test } from '@playwright/test';
+import { z } from 'zod';
 import { filter, openExperiments, region, waitForVerdict } from '../results-page.js';
+
+const trail = z.looseObject({
+  entries: z.array(
+    z.looseObject({
+      kind: z.string(),
+      number: z.number().nullish(),
+      differences: z.array(z.unknown()),
+    }),
+  ),
+});
+
 test('the trail distinguishes a harness release from a change to its supported settings', async ({
   page,
 }) => {
@@ -22,29 +34,15 @@ test('the trail distinguishes a harness release from a change to its supported s
   // The shipped releases have identical settings. Also show a release that added a setting.
   await page.route('**/trail?changed=harness', async (route) => {
     const response = await route.fetch();
-    const data: unknown = await response.json();
-    if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries))
-      throw new Error('Missing trail entries');
-    const entries: unknown[] = data.entries;
-    for (const entry of entries) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        'kind' in entry &&
-        entry.kind === 'harness_build' &&
-        'number' in entry &&
-        entry.number === 2 &&
-        'differences' in entry &&
-        Array.isArray(entry.differences)
-      ) {
+    const data = trail.parse(await response.json());
+    for (const entry of data.entries)
+      if (entry.kind === 'harness_build' && entry.number === 2)
         entry.differences.push({
           part: 'harness',
           name: 'settings',
           before: JSON.stringify({ settings: {} }),
           after: JSON.stringify({ settings: { temperature: { support: 'yes' } } }),
         });
-      }
-    }
     await route.fulfill({ response, json: data });
   });
   await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -64,10 +62,7 @@ test('run comparisons show the locked versions, filters and report for a planned
   await openExperiments(page);
   const name = 'Recall report';
   const { address } = await startExperiment(page, name, {
-    main: Array.from(
-      { length: 10 },
-      (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
-    ),
+    main: recallTasks(10),
     secondBuild: true,
     trialsPerTask: { main: 1, other: 1 },
   });

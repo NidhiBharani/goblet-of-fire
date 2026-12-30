@@ -1,9 +1,11 @@
 import { primaryBuild } from '../adapter-fixtures.js';
-import { startExperiment } from '../start-experiment.js';
+import { recallTasks, startExperiment } from '../start-experiment.js';
 import { expect, test } from '@playwright/test';
-import { mailText } from '../mail.js';
+import { z } from 'zod';
+import { mailIds, mailText } from '../mail.js';
 import { signIn } from '../sign-in.js';
 import { openExperiments, region, waitForVerdict } from '../results-page.js';
+import { answer, withId } from '../answers.js';
 test('an Engineer publishes two versions and shares the first with a Decision maker', async ({
   page,
 }) => {
@@ -99,9 +101,10 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   if (!id) throw new Error('Decision maker missing');
   await dialog.getByLabel('Recipient').selectOption(id);
   await dialog.getByLabel('Message').fill('Read the recall report.');
+  const earlier = await mailIds(recipient, 'Page shared with you');
   await dialog.getByRole('button', { name: 'Send email' }).click();
   await expect(dialog).toContainText('Email sent.', { timeout: 30000 });
-  const text = await mailText(recipient, 'Page shared with you');
+  const text = await mailText(recipient, 'Page shared with you', earlier);
   expect(text).toContain('Read the recall report.');
   expect(text).not.toContain('Keep the second model');
   expect(text).not.toContain('100 points');
@@ -194,22 +197,17 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   const build = primaryBuild.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const name = 'Decision evidence';
   const { address, comparedPair } = await startExperiment(page, name, {
-    main: Array.from(
-      { length: 10 },
-      (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
-    ),
+    main: recallTasks(10),
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address + '/results');
   await waitForVerdict(page, 560_000);
   const report = '/api' + address + '/report';
-  const response: unknown = await (await page.request.get('/api' + address + '/trials')).json();
-  if (!Array.isArray(response)) throw Error('Expected report trials');
-  const chosenTrialIds = response.slice(0, 2).map((trial: unknown) => {
-    if (!trial || typeof trial !== 'object' || !('id' in trial) || typeof trial.id !== 'string')
-      throw Error('Missing trial id');
-    return trial.id;
-  });
+  const trials = await answer(
+    await page.request.get('/api' + address + '/trials'),
+    z.array(withId),
+  );
+  const chosenTrialIds = trials.slice(0, 2).map(({ id }) => id);
   for (const recommendation of ['Keep the second model', 'Repeat the experiment']) {
     const data = {
       recommendation,

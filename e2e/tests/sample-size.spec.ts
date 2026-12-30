@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
 import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 // Simulated runs take some seconds each, and more on a busy machine.
 const answered = { timeout: 60_000 };
@@ -22,9 +23,7 @@ async function requiredIn(sampleSize: Locator): Promise<number> {
 async function newDraft(page: Page, name: string): Promise<void> {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, name);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await sizeMatrix(page);
 }

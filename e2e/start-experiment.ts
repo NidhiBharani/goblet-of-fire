@@ -1,18 +1,23 @@
-import { expect, type Page } from '@playwright/test';
-/** An entry of the API's lists of configs and of tasks, as far as it is read here. */
-interface Named {
-  versionId: string;
-  name: string;
-}
+import { type Page } from '@playwright/test';
+import { z } from 'zod';
+import { answer, named, withId } from './answers.js';
 
-function isNamedList(answer: unknown): answer is Named[] {
-  return (
-    Array.isArray(answer) && answer.every((one: object) => 'versionId' in one && 'name' in one)
+const version = z.object({ versionId: z.string(), name: z.string() });
+const cell = z.object({
+  key: z.string(),
+  configVersionId: z.string().nullable(),
+  equivalentTo: z.string().nullable(),
+  selection: z.object({ modelConfigVersionId: z.string(), harnessConfigVersionId: z.string() }),
+});
+const withMatrix = z.object({ matrix: z.object({ cells: z.array(cell) }) });
+
+/** The first recall tasks of the set. Only the second model passes ten, and both pass the last two. */
+export function recallTasks(count: number): string[] {
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      `Recall ${String(index + 1).padStart(2, '0')}, ${index < 10 ? 'second model only' : 'both models'}`,
   );
-}
-
-function hasId(answer: unknown): answer is { id: string } {
-  return typeof answer === 'object' && answer !== null && 'id' in answer;
 }
 
 /** Plans an experiment through the API. The default matrix changes only the model. */
@@ -52,38 +57,33 @@ export async function startExperiment(
   },
 ) {
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
-  const call = async (method: string, path: string, data?: object): Promise<unknown> => {
-    const answer = await page.request.fetch(`/api${project}/${path}`, {
-      method,
-      ...(data ? { data } : {}),
-    });
-    expect(answer.ok(), await answer.text()).toBe(true);
-    return answer.json();
-  };
-  const find = async (kind: string, names: string[]): Promise<Named[]> => {
-    const all = await call('GET', kind);
-    if (!isNamedList(all)) throw new Error(`The API answered no list of ${kind}`);
-    const found = all.filter((one) => names.includes(one.name));
-    expect(found).toHaveLength(names.length);
-    return found.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+  const call = async <T>(method: string, path: string, schema: z.ZodType<T>, data?: object) =>
+    answer(
+      await page.request.fetch(`/api${project}/${path}`, { method, ...(data ? { data } : {}) }),
+      schema,
+    );
+  /** The entries with these names, in this order. */
+  const find = async <T extends { name: string }>(
+    path: string,
+    entry: z.ZodType<T>,
+    names: string[],
+  ) => {
+    const entries = await call('GET', path, z.array(entry));
+    return names.map((name) => named(entries, name));
   };
 
   const buildOnly = comparedName === 'Second build';
   const withBuild = buildOnly || secondBuild || compareSecondBuild;
   const models = await find(
     'model-configs',
+    version.extend({ modelEntryId: z.string() }),
     compareHarnesses || buildOnly ? ['House model'] : ['House model', 'Second model'],
   );
-  const harnesses = await find('harness-configs', [
+  const harnesses = await find('harness-configs', version, [
     scripts ? 'Script tools' : 'House harness',
     ...(compareHarnesses ? ['Focused business', 'File analysis'] : []),
     ...(withBuild ? ['Second build'] : []),
   ]);
-  function named(versions: Named[], name: string) {
-    const version = versions.find((v) => v.name === name);
-    if (!version) throw new Error('Missing ' + name);
-    return version;
-  }
   const house = named(models, 'House model');
   const second = models.find((v) => v.name === 'Second model');
   const harness = named(harnesses, scripts ? 'Script tools' : 'House harness');
@@ -98,28 +98,21 @@ export async function startExperiment(
   };
   const prices: Record<string, NonNullable<typeof baselinePrice>> = {};
   if (baselinePrice) {
-    if (!('modelEntryId' in house) || typeof house.modelEntryId !== 'string')
-      throw new Error('Missing baseline model');
     prices[house.modelEntryId] = baselinePrice;
   }
-  const made = await call('POST', 'experiments', { name });
-  if (!hasId(made)) throw new Error('The API made no experiment');
-  const { id } = made;
-  const created = await call('GET', 'experiments/' + id);
-  if (
-    !created ||
-    typeof created !== 'object' ||
-    !('taskSetVersion' in created) ||
-    !hasId(created.taskSetVersion)
-  )
-    throw new Error('Expected a published task set version');
-  const taskSetVersionId = created.taskSetVersion.id;
-  const tasks = await find('task-versions?taskSetVersionId=' + taskSetVersionId, [
+  const { id } = await call('POST', 'experiments', withId, { name });
+  const { taskSetVersion } = await call(
+    'GET',
+    'experiments/' + id,
+    z.object({ taskSetVersion: withId }),
+  );
+  const taskSetVersionId = taskSetVersion.id;
+  const tasks = await find('task-versions?taskSetVersionId=' + taskSetVersionId, version, [
     ...main,
     ...other,
   ]);
   const matrixPath = 'experiments/' + id + '/matrix';
-  const preview = cells(await call('POST', matrixPath + '/preview', choices));
+  const preview = (await call('POST', matrixPath + '/preview', withMatrix, choices)).matrix.cells;
   const included = preview.filter(
     (c) =>
       c.selection.modelConfigVersionId === house.versionId ||
@@ -135,16 +128,15 @@ export async function startExperiment(
     (c) => c.selection.harnessConfigVersionId !== harness.versionId,
   );
   if (!baseline) throw Error('Missing baseline');
-  const applied = cells(
-    await call('POST', matrixPath, {
-      ...choices,
-      selected: included.map((c) => c.key),
-      baseline: baseline.key,
-      ...(compareSecondBuild &&
-        reference &&
-        changedBuild && { pairs: [{ reference: reference.key, compared: changedBuild.key }] }),
-    }),
-  );
+  const { matrix } = await call('POST', matrixPath, withMatrix, {
+    ...choices,
+    selected: included.map((c) => c.key),
+    baseline: baseline.key,
+    ...(compareSecondBuild &&
+      reference &&
+      changedBuild && { pairs: [{ reference: reference.key, compared: changedBuild.key }] }),
+  });
+  const applied = matrix.cells;
   const baselineId = applied.find((c) => c.key === baseline.key)?.configVersionId;
   const compared = applied.flatMap(({ selection, configVersionId, equivalentTo }) => {
     if (!configVersionId || configVersionId === baselineId || equivalentTo) return [];
@@ -156,7 +148,7 @@ export async function startExperiment(
   });
   const comparedId = compared[0]?.configVersionId;
   if (!baselineId || !comparedId) throw Error('Missing runs');
-  await call('PUT', `experiments/${id}`, {
+  await call('PUT', `experiments/${id}`, z.unknown(), {
     name,
     plan: {
       baselineId,
@@ -178,54 +170,11 @@ export async function startExperiment(
   const choice = applied.find((c) => c.configVersionId === comparedId)?.selection;
   if (!choice) throw Error('Missing compared selection');
   const { modelConfigVersionId, harnessConfigVersionId } = choice;
-  if (!draft) await call('POST', `experiments/${id}/start`, {});
+  if (!draft) await call('POST', `experiments/${id}/start`, z.unknown(), {});
   return {
     address: `${project}/experiments/${id}`,
     baselineId,
     comparedId,
     comparedPair: { modelConfigVersionId, harnessConfigVersionId },
   };
-}
-
-interface Cell {
-  key: string;
-  configVersionId: string | null;
-  equivalentTo: string | null;
-  selection: { modelConfigVersionId: string; harnessConfigVersionId: string };
-}
-
-function cells(answer: unknown) {
-  if (
-    !answer ||
-    typeof answer !== 'object' ||
-    !('matrix' in answer) ||
-    !answer.matrix ||
-    typeof answer.matrix !== 'object' ||
-    !('cells' in answer.matrix) ||
-    !Array.isArray(answer.matrix.cells)
-  )
-    throw Error('Missing matrix');
-  const list: unknown[] = answer.matrix.cells;
-  if (
-    !list.every(
-      (c): c is Cell =>
-        !!c &&
-        typeof c === 'object' &&
-        'key' in c &&
-        typeof c.key === 'string' &&
-        'configVersionId' in c &&
-        (typeof c.configVersionId === 'string' || c.configVersionId === null) &&
-        'equivalentTo' in c &&
-        (typeof c.equivalentTo === 'string' || c.equivalentTo === null) &&
-        'selection' in c &&
-        !!c.selection &&
-        typeof c.selection === 'object' &&
-        'modelConfigVersionId' in c.selection &&
-        typeof c.selection.modelConfigVersionId === 'string' &&
-        'harnessConfigVersionId' in c.selection &&
-        typeof c.selection.harnessConfigVersionId === 'string',
-    )
-  )
-    throw Error('Invalid cell');
-  return list;
 }

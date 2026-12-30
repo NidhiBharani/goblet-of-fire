@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { mailText } from '../mail.js';
+import { mailIds, mailText } from '../mail.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 test.use({ trace: 'off' });
 test.setTimeout(90000);
@@ -17,8 +18,8 @@ const request = (page: Page, email: string) =>
     .getByRole('listitem')
     .filter({ hasText: email });
 
-async function mailPath(address: string, subject: string, path: string) {
-  const text = await mailText(address, subject);
+async function mailPath(address: string, subject: string, path: string, earlier?: string[]) {
+  const text = await mailText(address, subject, earlier);
   const found = new RegExp('/' + path + '/[\\w-]+').exec(text);
   if (!found) throw new Error('Missing page link');
   return found[0];
@@ -101,6 +102,18 @@ test('confirmed sign-up waits for approval, then changes personal details and re
   await updated.getByRole('button', { name: 'Reactivate' }).click();
   await expect(updated.getByRole('button', { name: 'Deactivate' })).toBeVisible();
   await admin.close();
+});
+
+test('an invitation reaches only the address it was sent to', async ({ page }) => {
+  const email = 'mailbox@test.example';
+  await openPeople(page);
+  for (const to of [email, 'second-' + email]) {
+    await invite(page, to, 'Author');
+    await button(page, 'Close').click();
+  }
+  // The later one has the first address as its ending.
+  await page.goto(await mailPath(email, 'Invitation to Goblet of Fire', 'invitation'));
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email);
 });
 
 for (const role of ['Author', 'Reviewer', 'Decision maker']) {
@@ -187,12 +200,18 @@ test('a shared task opens at its exact version after sign-in', async ({ page }) 
   const option = page.getByRole('option').filter({ hasText: recipient });
   await page.getByLabel('Recipient').selectOption((await option.getAttribute('value')) ?? '');
   await page.getByLabel('Message').fill('Check the task wording.');
+  const earlier = await mailIds(recipient, 'Page shared with you');
   await button(page, 'Send email').click();
   await expect(page.getByRole('dialog')).toContainText('Email sent.');
   await button(page, 'Close').click();
   await button(page, 'Sign out').click();
   await expect(heading(page, 'Sign in')).toBeVisible();
-  const shared = await mailPath(recipient, 'Page shared with you', 'projects/[\\w-]+/tasks');
+  const shared = await mailPath(
+    recipient,
+    'Page shared with you',
+    'projects/[\\w-]+/tasks',
+    earlier,
+  );
   expect(shared).toBe(path);
   await page.goto(shared);
   await page.getByLabel('Email').fill(recipient);
@@ -313,9 +332,7 @@ test('an admin edits roles and hands an experiment over before deactivation', as
   await member.getByLabel('New password').fill(password());
   await button(member, 'Save and continue').click();
   await link(member, 'Experiments').click();
-  await button(member, 'New experiment').click();
-  await member.getByLabel('Name').fill('Hand-over draft');
-  await button(member, 'Create draft').click();
+  await createDraft(member, 'Hand-over draft');
   await expect(heading(member, 'Hand-over draft')).toBeVisible();
   await button(page, 'Close').click();
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Other project' });

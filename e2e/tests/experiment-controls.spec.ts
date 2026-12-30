@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { compose } from '../compose.js';
 import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
 
 /** Real trials, one at a time. */
 test.setTimeout(240_000);
@@ -28,9 +29,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
 
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Controlled run');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'Controlled run');
   const configs = region('Configs');
   await chooseMatrix(page, ['House model v1', 'Second model v1'], ['Script tools v1']);
   await configs.getByLabel('Label').fill('Second model');

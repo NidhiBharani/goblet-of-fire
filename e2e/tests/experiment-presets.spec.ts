@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { primaryBuild } from '../adapter-fixtures.js';
 import { matrixChoices } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
+import { createDraft } from '../experiment-screen.js';
+import { named } from '../answers.js';
+import { harnessBuilds } from '../catalogue.js';
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
 
@@ -13,17 +16,12 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await matrixChoices(page, 'Preset');
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0];
   if (!project) throw new Error('Missing project');
-  const builds: unknown = await (await page.request.get('/api/harness-builds')).json();
-  if (!Array.isArray(builds)) throw new Error('Missing harnesses');
-  const other: unknown = builds.find((b: { name: string }) => b.name === 'opencode');
-  if (!other || typeof other !== 'object' || !('id' in other)) throw new Error('Missing OpenCode');
+  const other = named(await harnessBuilds(page), 'opencode');
   const saved = await page.request.post('/api' + project + '/harness-configs', {
     data: { name: 'Preset scripts', reason: 'Compare harnesses', harnessBuildId: other.id },
   });
   expect(saved.ok(), await saved.text()).toBe(true);
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('From a preset');
-  await page.getByRole('button', { name: 'Create draft' }).click();
+  await createDraft(page, 'From a preset');
   const publication = page.getByLabel('Task set version', { exact: true });
   await publication.selectOption({ label: 'Project tasks v56' });
   await expect(region(page, 'Tasks')).toContainText('56 tasks shown, 0 used, 0 main');
