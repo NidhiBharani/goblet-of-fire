@@ -104,8 +104,22 @@ Create `eval/harnesses/<name>/`. Discovery reads the manifest. Adding a release 
 | `manifest.json` | Folder name, release, image base and optional executable. Use `other_versions` for older builds. |
 | `capabilities.json` | The only declaration of supported settings, who applies them and release-specific limits. [Example](../../eval/harnesses/hermes/capabilities.json) |
 | `normalization.json` (optional) | Map release versions or `*` to [settings that execute identically](../../eval/harnesses/opencode/normalization.json). |
-| `Dockerfile` | Install `HARNESS_VERSION`. In the final `FROM runner` stage, copy one manifest, its capabilities and its adapter under `/app/harnesses/<name>/`. Put non-Python source in `process/`. |
-| `scripts/` and `tests/scripts/` | Exercise the program’s own tools, cancellation, faults, profiles and supported memory. [Second adapter test](../../eval/adapter_kit/tests/test_second_adapter.py) |
+| `Dockerfile` | Install `HARNESS_VERSION`. In the final `FROM runner` stage, copy one manifest, its capabilities and its adapter under `/app/harnesses/<name>/`. A process harness has no adapter to copy. Put its source and tests in `process/`. |
+| `scripts/` and `tests/scripts/` | The [canned scripts](#canned-scripts) the kit needs. |
+
+### Canned scripts
+
+Scripts call the program's own tools by name, so each folder brings these. Name them `<name>-<script>.json`. Every harness's scripts share one namespace. The kit reads both folders. The platform's canned model has only `scripts/`.
+
+| Script | Replies |
+| --- | --- |
+| `plant` | Two successful calls to `files` tools that leave `planted.txt` holding `planted in the workspace` and a line break, then any text. |
+| `crash` | A command that kills the program, such as `kill -KILL $PPID`. |
+| `wait` | A command that outlasts the test, such as `sleep 3600`. |
+| `profile` | When the system prompt contains `Report the quantity.`, open the skill `total`, then answer `Profile applied.` List the terminal and code tools in `forbidden_tools`. |
+| `save-reference` | Only with memory: save `Reference is blue.` to `MEMORY.md`, then any text. |
+
+[Example scripts](../../eval/harnesses/hermes/scripts) · [Example profile](../../eval/harnesses/hermes/tests/scripts/hermes-profile.json) · [Script format](../../apps/canned-model/README.md#scripts) · [Second adapter test](../../eval/adapter_kit/tests/test_second_adapter.py)
 
 ### Verify and install
 
