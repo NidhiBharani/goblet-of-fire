@@ -55,6 +55,8 @@ pnpm goblet access  # Single-use link, private terminal only
 
 Named volumes are the default. To use local directories, set `POSTGRES_DATA=./data/postgres` and `REDIS_DATA=./data/redis` before first start. Changing paths does not migrate data. Keep `.env` and `data/` private.
 
+Before an upgrade, back up PostgreSQL, pause running experiments and let their current trials finish.
+
 On a clean, compatible deployment run `git pull --ff-only origin main`, then repeat `pnpm goblet up -d --build --wait`. If the migration stops at older records, see [below](#older-records).
 
 For a lost first-admin link use `pnpm goblet run --rm migrate node dist/setup.js --new-link`. The default expiry is 24 hours. Keep setup logs and expanded Compose settings private.
