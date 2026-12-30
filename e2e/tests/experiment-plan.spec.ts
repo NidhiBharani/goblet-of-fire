@@ -83,9 +83,9 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(estimate).toContainText('9 trials ×');
   await estimate.getByLabel('Cap unit').selectOption('usd');
   await estimate.getByLabel('Spending cap in dollars').fill('15');
-  await estimate.getByLabel('Input').fill('2');
+  await estimate.getByLabel('Input, $ per million', { exact: true }).fill('2');
   await expect(region(page, 'Readiness checks')).toContainText('or accept a cap in tokens');
-  await estimate.getByLabel('Output').fill('5');
+  await estimate.getByLabel('Output, $ per million', { exact: true }).fill('5');
   await expect(estimate).not.toContainText('Cost unknown');
   await expect(estimate).toContainText('of $15.00 cap');
   await expect(estimate).toContainText('× $5.00) per million =');
@@ -119,8 +119,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(configs.getByRole('row').nth(1)).toContainText('Plan model v1 / Plan harness v1');
   await expect(configs.getByRole('row').last()).toContainText(choices.fewer);
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
-  await expect(estimate.getByLabel('Input')).toHaveValue('2');
-  await expect(estimate.getByLabel('Output')).toHaveValue('5');
+  await expect(estimate.getByLabel('Input, $ per million', { exact: true })).toHaveValue('2');
+  await expect(estimate.getByLabel('Output, $ per million', { exact: true })).toHaveValue('5');
   await expect(page.getByLabel('Expected outcome')).toHaveValue('Twenty steps are enough.');
   await expect(publication).toHaveValue(selected);
   await expect(used('Order total')).toBeChecked();
