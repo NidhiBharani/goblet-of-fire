@@ -1,5 +1,5 @@
-"""PLT-07 and ADR-0001: everything in `python/` is Python and every other source is TypeScript, and
-the two sides meet only at the contracts generated from one JSON Schema source: the trial spec, the
+"""PLT-07 and ADR-0001: the API coordinates, and the runner executes isolated harnesses.
+The two sides meet only at the contracts generated from one JSON Schema source: the trial spec, the
 trace event stream and the grading service's HTTP calls. So no code of one side imports or starts
 code of the other, and no Python reaches the queue or the database.
 
@@ -106,6 +106,9 @@ def language_of(file: str, text: str) -> str | None:
 
 def problems(file: str, text: str) -> list[str]:
     """What breaks the split in one file, or nothing."""
+    # A process adapter may target any runtime inside its own image.
+    if re.fullmatch(r"python/harnesses/[^/]+/process/.+", file):
+        return []
     # Only task and numbered TaskStep inputs, reference files and graders are task data.
     if re.fullmatch(
         r"tasks/[^/]+/(?:steps/[1-9][0-9]*/)?(?:files|solution/files|graders)/.+", file
@@ -311,6 +314,7 @@ def test_finds_python_at_the_queue_or_the_database(file: str, text: str) -> None
         ("tasks/SUM-1/steps/2/graders/test_add.py", "assert 40 + 2 == 42"),
         ("tasks/SUM-1/steps/12/solution/files/src/add.py", "print(42)"),
         ("apps/web/src/tasks/draft.ts", "{ command: 'pytest' }"),
+        ("python/harnesses/new/process/adapter.mjs", "import fs from 'node:fs'"),
         ("python/harnesses/new/adapter.py", "provider = {'npm': 'sdk'}"),
         (GENERATOR, "execFileSync('uv', ['run', 'datamodel-codegen'])"),
     ],

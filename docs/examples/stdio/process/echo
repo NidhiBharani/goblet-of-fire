@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// A protocol probe. Echo the prompt without contacting a provider.
+import { readFileSync } from 'node:fs';
+const request = JSON.parse(readFileSync(0, 'utf8'));
+const emit = (value) => console.log(JSON.stringify(value));
+if (request.protocol !== 1) process.exit(1);
+
+if (request.op === 'describe') {
+  const settings = ['memory_mode', 'skills', 'tools', 'step_budget', 'temperature',
+    'thinking_effort', 'max_output_tokens'];
+  const unsupported = { supported: false, applied_by: null, reason: 'Offline echo' };
+  const capabilities = Object.fromEntries(settings.map((name) => [name, unsupported]));
+  emit({ type: 'description', version: '1.0.0', capabilities });
+} else if (request.op === 'run') {
+  const answer = request.spec.question;
+  emit({ type: 'message', time: new Date().toISOString(), sender: 'assistant',
+    text: answer, reasoning: null });
+  emit({ type: 'result', ending: 'finished', answer,
+    usage: { steps: 0, input_tokens: 0, output_tokens: 0 } });
+} else {
+  process.exit(1);
+}

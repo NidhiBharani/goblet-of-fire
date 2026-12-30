@@ -1,0 +1,6 @@
+{
+  "name": "stdio",
+  "version": "1.0.0",
+  "image": "goblet-runner-stdio",
+  "command": ["/app/harnesses/stdio/process/echo"]
+}

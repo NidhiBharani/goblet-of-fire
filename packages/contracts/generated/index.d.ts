@@ -1799,6 +1799,12 @@ export interface HarnessManifest {
    * Its runner image, without a tag.
    */
   image: string;
+  /**
+   * Executable and arguments for process protocol v1. Omit to load the in-process adapter.
+   *
+   * @minItems 1
+   */
+  command?: string[] | null;
 }
 export interface JudgeRequest {
   timeout_seconds?: number;

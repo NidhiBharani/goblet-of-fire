@@ -1276,6 +1276,10 @@ class OtherVersion(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
+class CommandItem(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class HarnessManifest(Contract):
     """
     What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.
@@ -1303,6 +1307,10 @@ class HarnessManifest(Contract):
     image: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._/-]*$")]
     """
     Its runner image, without a tag.
+    """
+    command: Annotated[list[CommandItem] | None, Field(min_length=1)] = None
+    """
+    Executable and arguments for process protocol v1. Omit to load the in-process adapter.
     """
 
 

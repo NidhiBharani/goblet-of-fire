@@ -2929,6 +2929,13 @@
           "description": "Its runner image, without a tag.",
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9._/-]*$"
+        },
+        "command": {
+          "description": "Executable and arguments for process protocol v1. Omit to load the in-process adapter.",
+          "type": ["array", "null"],
+          "default": null,
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     },

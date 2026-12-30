@@ -15,6 +15,10 @@ def find_harness() -> tuple[HarnessManifest, AdapterFactory]:
     if len(files) != 1:
         raise LookupError(f"This image must have one harness in {HARNESSES}, not {len(files)}.")
     manifest = HarnessManifest.model_validate_json(files[0].read_text())
+    if manifest.command is not None:
+        from runner.process_adapter import ProcessAdapter
+
+        return manifest, lambda: ProcessAdapter(manifest, files[0].parent)
     return manifest, _load(files[0].with_name("adapter.py"))
 
 

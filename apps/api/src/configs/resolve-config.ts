@@ -33,7 +33,7 @@ export async function resolveConfig(
   const modelSettings = modelSettingsSchema.strip().parse({ ...model.settings, ...overrides });
   const requested = harnessSettingsSchema.strip().parse({ ...harness.settings, ...overrides });
   await checkHarness(tx, projectId, harnessBuildId, requested);
-  const harnessSettings = effectiveHarnessSettings(harness.harness, requested);
+  const harnessSettings = effectiveHarnessSettings(requested, harness.normalization);
   const settings = configSettingsSchema.strip().parse({ ...modelSettings, ...harnessSettings });
   const checked = await inspectConfig(tx, {
     harnessBuildId,

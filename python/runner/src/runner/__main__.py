@@ -11,6 +11,7 @@ import time
 from contracts import TrialSpec
 from runner import HOME, OUTPUT_FILE, SPEC_FILE, WORKSPACE
 from runner.harnesses import find_harness
+from runner.process import own_children
 from runner.trial import Trial, reset_session
 
 
@@ -19,6 +20,7 @@ def main() -> int:
     arguments.add_argument("--capabilities", action="store_true")
     asked = arguments.parse_args()
 
+    own_children()
     manifest, make_adapter = find_harness()
     if asked.capabilities:
         settings = make_adapter().capabilities().items()

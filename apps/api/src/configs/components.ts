@@ -1,4 +1,5 @@
 import { checkHarness, checkModel } from './component-support.js';
+import { normalizationFor } from './normalization.js';
 import { inProject, newest, versionFields } from '../profiles/versions.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { sameRealModel } from '../models/versions.js';
@@ -90,6 +91,7 @@ function describeHarness(row: HarnessRow): HarnessConfigVersion {
     ...describe(row),
     harnessBuildId: row.harnessBuildId,
     harness: { name, version },
+    normalization: normalizationFor(name, version),
     settings,
     warning: !available(status)
       ? 'This build is unavailable. Save a new version with an installed build.'

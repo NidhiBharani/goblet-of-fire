@@ -1,0 +1,8 @@
+{
+  "*": { "toolsAsSet": true },
+  "1.19.6": {
+    "toolsAsSet": true,
+    "defaultTools": ["files", "terminal"],
+    "emptyProfileDisablesSkills": true
+  }
+}

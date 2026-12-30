@@ -171,7 +171,7 @@ export function savedPairOf(config: ConfigVersionAnswer, library: Library) {
   );
   const harness = library.harnesses.filter((v) => {
     if (v.harnessBuildId !== config.harnessBuildId) return false;
-    const settings = effectiveHarnessSettings(v.harness, v.settings);
+    const settings = effectiveHarnessSettings(v.settings, v.normalization);
     return JSON.stringify(settings) === JSON.stringify(config.harnessSettings);
   });
   const m = model.find((v) => v.versionId === config.modelConfigVersionId) ?? model[0];

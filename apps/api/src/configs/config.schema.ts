@@ -77,26 +77,37 @@ export const harnessSettingsSchema = z.strictObject({
 });
 export type HarnessSettings = z.infer<typeof harnessSettingsSchema>;
 
+/** Equivalences declared by the adapter for a particular release. */
+export const normalizationSchema = z.strictObject({
+  toolsAsSet: z.boolean().optional(),
+  defaultTools: fields.tools.unwrap().unwrap().optional(),
+  emptyProfileDisablesSkills: z.boolean().optional(),
+});
+
 // Keep requested values in the library and matrix. Use the same execution settings
 // for run identity, deployment evidence and finding an evaluated pair in the library.
 export function effectiveHarnessSettings(
-  build: { name: string; version: string },
   requested: HarnessSettings,
+  rules?: z.infer<typeof normalizationSchema>,
 ): HarnessSettings {
   const settings = { ...requested };
-  if (settings.tools && (build.name === 'pi' || build.name === 'opencode'))
-    settings.tools = [...new Set(settings.tools)].sort();
-  // This OpenCode release removes tools by exclusion and denies an empty skill list.
-  if (build.name === 'opencode' && build.version === '1.19.6') {
+  if (settings.tools && rules?.toolsAsSet) settings.tools = [...new Set(settings.tools)].sort();
+  if (settings.tools && rules?.defaultTools) {
+    const defaults = rules.toolsAsSet
+      ? [...new Set(rules.defaultTools)].sort()
+      : rules.defaultTools;
     if (
-      settings.tools?.length === 2 &&
-      settings.tools[0] === 'files' &&
-      settings.tools[1] === 'terminal'
+      settings.tools.length === defaults.length &&
+      settings.tools.every((v, i) => v === defaults[i])
     )
       settings.tools = null;
-    if (settings.skills === 'profile_only' && !settings.skillVersionIds.length)
-      settings.skills = 'off';
   }
+  if (
+    rules?.emptyProfileDisablesSkills &&
+    settings.skills === 'profile_only' &&
+    !settings.skillVersionIds.length
+  )
+    settings.skills = 'off';
   if (settings.skills === 'off') settings.skillVersionIds = [];
   if (!['on_from_seed', 'shared'].includes(settings.memoryMode))
     settings.seedMemoryVersionId = null;
@@ -146,6 +157,7 @@ export type ModelConfigVersion = z.infer<typeof modelConfigVersionSchema>;
 export const harnessConfigVersionSchema = versionInfo.extend({
   harnessBuildId: id,
   harness: buildLabel,
+  normalization: normalizationSchema.optional(),
   settings: harnessSettingsSchema,
 });
 export type HarnessConfigVersion = z.infer<typeof harnessConfigVersionSchema>;

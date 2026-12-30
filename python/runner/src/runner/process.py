@@ -8,13 +8,24 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 _PR_SET_CHILD_SUBREAPER = 36
 _SECONDS_TO_END = 3.0
 """How long a harness gets to end by itself. Well inside the grace period of a container."""
+
+_owns_children = False
+
+
+def own_children() -> None:
+    """Only the dedicated Linux runner can claim and reap every orphan in its container."""
+    global _owns_children
+    if sys.platform == "linux":
+        ctypes.CDLL(None).prctl(_PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+        _owns_children = True
 
 
 class HarnessProcess:
@@ -31,29 +42,52 @@ class HarnessProcess:
         return self._process.returncode if self._process else None
 
     def lines(
-        self, command: Sequence[str], *, env: Mapping[str, str], cwd: Path, stdin: str
-    ) -> Iterator[bytes]:
+        self,
+        command: Sequence[str],
+        *,
+        env: Mapping[str, str],
+        cwd: Path,
+        stdin: str,
+        max_line_bytes: int | None = None,
+        protocol: bool = False,
+    ) -> Generator[bytes]:
         """Starts it and yields each line of its standard output, until it has ended."""
-        # A process whose parent has ended then becomes a child of this one, so none is lost.
-        ctypes.CDLL(None).prctl(_PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+        # A host-side caller may have unrelated children. Stop only this process group.
+        own_group = not _owns_children
         with self._lock:
             if self._stopped:
                 return
             process = self._process = subprocess.Popen(  # noqa: S603
-                command, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+                command,
+                env=env,
+                cwd=cwd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL if protocol else None,
+                start_new_session=own_group,
             )
         # What it started may hold the output open after it has ended, so this does not wait for it.
-        watcher = threading.Thread(target=_end_all_after, args=[process])
+        watcher = threading.Thread(target=_end_all_after, args=[process, own_group])
         watcher.start()
         assert process.stdin  # noqa: S101
         assert process.stdout  # noqa: S101
         try:
-            process.stdin.write(stdin.encode())
-            process.stdin.close()
-        except BrokenPipeError:
-            pass  # It ended before it read its input. Its exit status says more.
-        yield from process.stdout
-        watcher.join()
+            with suppress(BrokenPipeError), process.stdin:
+                process.stdin.write(stdin.encode())
+            with process.stdout:
+                if max_line_bytes is None:
+                    yield from process.stdout
+                else:
+                    while line := process.stdout.readline(max_line_bytes + 1):
+                        if len(line) > max_line_bytes or not line.endswith(b"\n"):
+                            raise ValueError("Invalid harness protocol line.")
+                        yield line
+            watcher.join()
+        finally:
+            # A parser may reject a frame before the program closes stdout.
+            if watcher.is_alive():
+                self.stop()
+                watcher.join()
 
     def stop(self) -> None:
         """Asks it to end, then ends it. Returns when it has."""
@@ -87,8 +121,13 @@ def read_json_lines(lines: Iterable[bytes]) -> Iterator[dict[str, Any]]:
         yield value
 
 
-def _end_all_after(process: subprocess.Popen[bytes]) -> None:
+def _end_all_after(process: subprocess.Popen[bytes], own_group: bool) -> None:
     process.wait()
+    # Release inherited pipes, including on development hosts without /proc.
+    if own_group:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        return
     while descendants := _descendants(os.getpid()):
         for pid in descendants:
             try:

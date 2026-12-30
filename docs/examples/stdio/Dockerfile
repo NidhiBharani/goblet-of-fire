@@ -1,0 +1,9 @@
+FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
+FROM runner
+USER root
+RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 libstdc++6 \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
+COPY manifest.json /app/harnesses/stdio/
+COPY --chmod=755 process/echo /app/harnesses/stdio/process/echo
+USER agent

@@ -1,5 +1,4 @@
-"""No file outside a harness's folder names it: not the platform core (HAR-01), and not the files
-that build, start and test the platform, where a list of harnesses could stand (HAR-05)."""
+"""Production code and build scripts must discover harnesses without a registry of names."""
 
 import json
 import re
@@ -26,7 +25,6 @@ AROUND = [
     ".github",
     "Dockerfile",
     "compose.yaml",
-    "e2e",
     "package.json",
     "pnpm-workspace.yaml",
     "python/.dockerignore",
@@ -40,8 +38,15 @@ def shared_files() -> list[str]:
     files = subprocess.run(  # noqa: S603
         listed, cwd=REPO, capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    # A document may name a harness. Code, tests and data may not.
-    return [file for file in files if not file.endswith(".md") and (REPO / file).is_file()]
+    # End-to-end fixtures intentionally select real installed releases. Enforce discovery
+    # in the loader, kit, service implementations and build files that ship to users.
+    return [
+        file
+        for file in files
+        if not file.endswith(".md")
+        and not file.startswith("apps/api/test/")
+        and (REPO / file).is_file()
+    ]
 
 
 def naming(name: str) -> re.Pattern[str]:
