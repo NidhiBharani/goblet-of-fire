@@ -24,6 +24,8 @@ interface SetupOptions {
 
 /** Any fixed number: setup holds this PostgreSQL lock, so two starts at once take turns. */
 const SETUP_LOCK = 4_160;
+/** Enough for a first start on a slow machine, and for a start that waits for another to finish. */
+const SETUP_LIMITS = { timeout: 120_000 };
 
 /** Prepares the platform's data. It runs on every start and changes nothing that is already there. */
 export async function setUp(
@@ -56,7 +58,7 @@ export async function setUp(
         harnessesFolder,
       });
       return [...admin.lines, ...lines];
-    });
+    }, SETUP_LIMITS);
     // Only after the change is saved, so the log never holds a link that does not exist.
     for (const line of lines) write(line);
   } finally {

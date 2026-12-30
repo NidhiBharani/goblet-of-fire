@@ -1,6 +1,5 @@
 -- A group of tasks has figures and no verdict. Every plan without agents gave each group the same
 -- constant: No verdict, not planned. Remove it from the stored results (ADR-0021).
-BEGIN;
 
 -- Refuse to discard a verdict that a group really had. Nothing is changed then.
 DO $$
@@ -51,5 +50,3 @@ ALTER TABLE "ReportVersion" DISABLE TRIGGER insert_only;
 UPDATE "ReportVersion" SET snapshot = pg_temp.without_group_verdicts(snapshot::jsonb)::json;
 ALTER TABLE "ReportVersion" ENABLE TRIGGER insert_only;
 DROP FUNCTION pg_temp.without_group_verdicts(jsonb);
-
-COMMIT;

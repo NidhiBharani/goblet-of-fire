@@ -66,10 +66,10 @@ For a lost first-admin link use `pnpm goblet run --rm migrate node dist/setup.js
 The platform [reads only the records it writes today](../adr/0021-current-records-only.md). A migration that finds older ones names them, changes nothing and keeps the platform from starting.
 
 - **Start again.** Copy out what you need, then start with an empty database. This is the only way when it names live configs, deployment changes, combined configs or reports, because those tables refuse deletion.
-- **Continue.** For any other kind, move or delete the named records in PostgreSQL. Then mark the attempt as rolled back and start the platform again:
+- **Continue.** For any other kind, move or delete the named records in PostgreSQL. Then mark the attempt as rolled back, with the migration name from the setup log, and start the platform again:
 
 ```sh
-pnpm goblet run --rm migrate node_modules/.bin/prisma migrate resolve --rolled-back 20261230050000_remove_legacy
+pnpm goblet run --rm migrate node_modules/.bin/prisma migrate resolve --rolled-back MIGRATION
 pnpm goblet up -d --build --wait
 ```
 
