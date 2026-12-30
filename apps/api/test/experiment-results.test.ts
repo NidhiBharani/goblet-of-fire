@@ -1,3 +1,4 @@
+import type { Plan } from '../src/experiments/plan.js';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { exploratoryResultsSchema } from '../src/experiments/results.schema.js';
@@ -158,6 +159,10 @@ test('exploring a pair outside the plan leaves the recorded verdicts intact', as
   });
 });
 
+/** The selected configs of a plan, without the ids of its private copies. */
+const cellsOf = ({ matrix }: Plan) =>
+  matrix?.cells.map(({ key, selected, resolved }) => ({ key, selected, resolved }));
+
 test('a config that passes less is worse, and one that passes the same is inconclusive', async () => {
   // The report compares this attempt to previous use of the same task and model change.
   await waitForResults(await start({ main: ['Recall 01, second model only'] }));
@@ -223,11 +228,13 @@ test('a config that passes less is worse, and one that passes the same is inconc
     ],
     plan: {
       hypothesis: first.plan.hypothesis,
-      baselineId: first.plan.baselineId,
       tasks: first.plan.tasks,
-      compared: first.plan.compared,
+      compared: first.plan.compared.map(({ label }) => ({ label })),
     },
   });
+  // The same configs, in private copies of its own (ADR-0016).
+  expect(cellsOf(followUp.plan)).toEqual(cellsOf(first.plan));
+  expect(followUp.plan.baselineId).not.toBe(first.plan.baselineId);
   expect(followUp.plan.sampleSize?.request.trials).toBe(followUp.plan.trialsPerTask.main);
   expect(followUp.plan.sampleSize?.request.expected_pass_rate).toBe(0.95);
   const followUpReport = await admin.call('GET', address.replace(first.id, next.id) + '/report');
