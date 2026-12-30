@@ -78,13 +78,14 @@ function zip(extra?: { name: string; text: string; link?: boolean }) {
   form.append('zip', new Blob([new Uint8Array(data)]), 'tasks.zip');
   return form;
 }
-test('folder, archive and shipped tasks use one atomic import and keep prior versions', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'goblet-import-'));
+test('folder, archive and private server imports use one atomic import and keep prior versions', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'goblet-import-'));
+  const root = join(directory, 'private');
   const platform = await Platform.start({ TASKS_FOLDER: root });
   const { app, origin } = await platform.startApi();
   try {
     const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp(), newPassword());
+    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
     const project =
       z
         .object({ projects: z.array(z.object({ id: z.string() })) })
@@ -94,13 +95,23 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
     const other = await admin.call('POST', base + '/task-sets', { name: 'Arithmetic' });
     const { id: taskSetId } = z.object({ id: z.guid() }).parse(other.body);
     const target = path + '?taskSetId=' + taskSetId;
+    const serverFolder = path + '/shipped?taskSetId=' + taskSetId;
+    expect(await admin.call('POST', serverFolder)).toMatchObject({
+      status: 422,
+      body: { problems: [{ message: 'Cannot read the configured task import folder.' }] },
+    });
+    mkdirSync(root);
+    expect(await admin.call('POST', serverFolder)).toMatchObject({
+      status: 201,
+      body: { items: [] },
+    });
     const agents = await admin.call('GET', base + '/agents');
     const preview = await admin.upload(target, folder());
     expect(preview.body).toMatchObject({
       taskSetId,
       items: [{ action: 'create', key: 'SUM-01', name: 'Add three amounts' }],
     });
-    expect((await admin.call('GET', base + '/tasks')).body).toHaveLength(1);
+    expect((await admin.call('GET', base + '/tasks')).body).toEqual([]);
     expect((await admin.upload(path, folder())).status).toBe(400);
     const foreign = await admin.call('POST', '/api/projects', { name: 'Elsewhere' });
     const foreignId = z.object({ id: z.guid() }).parse(foreign.body).id;
@@ -124,7 +135,7 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
     ]) {
       expect((await admin.upload(target, zip(extra))).status).toBe(422);
     }
-    expect((await admin.call('GET', base + '/tasks')).body).toHaveLength(1);
+    expect((await admin.call('GET', base + '/tasks')).body).toEqual([]);
     const confirm = '&confirm=' + importPreviewSchema.parse(preview.body).token;
     const draft = privateDraftSchema
       .array()
@@ -153,13 +164,15 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
     mkdirSync(join(root, 'SUM-01/solution'), { recursive: true });
     for (const [name, text] of Object.entries(files))
       writeFileSync(join(root, 'SUM-01', name), text);
-    const samples = path + '/shipped?taskSetId=' + taskSetId;
-    const repeat = importPreviewSchema.parse((await admin.call('POST', samples)).body);
+    const before = await list();
+    await platform.setUp({ samples: true });
+    expect(await list()).toEqual(before);
+    const repeat = importPreviewSchema.parse((await admin.call('POST', serverFolder)).body);
     expect(repeat.items).toMatchObject([
       { action: 'update', taskId: draft?.taskId, hasDraft: true },
     ]);
-    expect(await admin.call('POST', samples + '&confirm=' + repeat.token)).toMatchObject({
-      body: [{ source: 'shipped', basedOnVersionId: versionId }],
+    expect(await admin.call('POST', serverFolder + '&confirm=' + repeat.token)).toMatchObject({
+      body: [{ source: 'imported', basedOnVersionId: versionId }],
     });
     expect((await admin.call('GET', versions)).body).toHaveLength(1);
     const sameKey = path + '?taskSetId=' + project;
@@ -207,11 +220,11 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
       content: { reasoning: 'Keep this edit' },
     });
     symlinkSync(root, join(root, 'link'));
-    expect((await admin.call('POST', samples)).status).toBe(422);
+    expect((await admin.call('POST', serverFolder)).status).toBe(422);
   } finally {
     await app.close();
     await platform.stop();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

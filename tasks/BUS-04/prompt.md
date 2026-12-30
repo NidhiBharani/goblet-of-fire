@@ -1,1 +1,0 @@
-Prepare a one-page weekly brief in brief.txt using orders.csv, returns.csv and complaints.csv. Give total orders, return rate as a percentage of orders and the leading complaint with count. Reply only with the three totals in orders/returns/complaints order, separated by slashes.

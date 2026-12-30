@@ -1,1 +1,0 @@
-Extend label.py with --copies N to print the label on N lines. Default to one. Describe the number of copies in --help. Reject nonpositive counts with exit 2 and an error mentioning that copies must be positive.

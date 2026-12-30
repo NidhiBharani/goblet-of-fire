@@ -1,1 +1,0 @@
-Combine east.csv and west.csv into clients.csv. Match on email ignoring case, prefer eastern spellings, lowercase emails and sort by email. Preserve the column order, include the header and end each row with LF.

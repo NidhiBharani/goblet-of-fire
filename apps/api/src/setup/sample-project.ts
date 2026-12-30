@@ -15,7 +15,7 @@ export async function prepareSampleProject(
   database: Prisma.TransactionClient,
   adminId: string,
   harnessesFolder: string,
-  singleTask = true,
+  singleTask = false,
 ): Promise<{ id: string }> {
   // The sample predates all user-created projects and may have been renamed.
   const first = await database.project.findFirst({
@@ -27,13 +27,13 @@ export async function prepareSampleProject(
   return createProjectToRun(database, 'Sample project', adminId, harnessesFolder, singleTask);
 }
 
-/** The single-task fixture keeps earlier tests independent of the sample catalogue. */
+/** Only tests request a synthetic task and the older combined config. */
 export async function createProjectToRun(
   database: Prisma.TransactionClient,
   name: string,
   adminId: string,
   harnessesFolder: string,
-  singleTask = true,
+  singleTask = false,
 ): Promise<{ id: string }> {
   const { name: harness, version } = readFirstHarness(harnessesFolder).manifest;
   const harnessBuild = await database.harnessBuild.findUniqueOrThrow({

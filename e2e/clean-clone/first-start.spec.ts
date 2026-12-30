@@ -1,10 +1,11 @@
+import { named, text } from '../response-fields.js';
 import { openMatrix } from '../choose-matrix.js';
 import { region, waitForVerdict } from '../results-page.js';
 import { cleanupProbe } from '../cleanup-probe.js';
 import { setPassword } from '../sign-in.js';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { compose, publishedAddress, services, setupLog } from '../compose.js';
 
 /** Real trials, tried again after each provider fault. */
@@ -34,9 +35,61 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
-async function runSeededTrial(page: Page, result: string): Promise<void> {
+// A clean installation has no tasks. Each filtered test can prepare the same example independently.
+async function publishExample(request: APIRequestContext) {
+  const url = publishedAddress() + '/api';
+  const session: unknown = await (await request.get(url + '/session')).json();
+  if (!session || typeof session !== 'object' || !('projects' in session))
+    throw Error('Missing session');
+  const project = text(named(session.projects, 'Sample project'), 'id');
+  const base = url + '/projects/' + project;
+  const tasks: unknown = await (await request.get(base + '/tasks')).json();
+  if (named(tasks, 'Add three amounts')) return;
+  const created = await request.post(base + '/tasks', {
+    data: {
+      key: 'SUM-01',
+      name: 'Add three amounts',
+      taskSetId: project,
+      reviewMode: 'none',
+      tags: { focus: 'Arithmetic', measures: 'control' },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const task = base + '/tasks/' + text(await created.json(), 'taskId');
+  const draft = await request.put(task + '/draft', {
+    data: {
+      steps: [
+        {
+          prompt: 'Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.',
+          checks: [{ name: 'Total', type: 'final_answer_equals', expected: 'The total is 42.' }],
+          answer: { finalAnswer: 'The total is 42.' },
+        },
+      ],
+    },
+  });
+  expect(draft.ok(), await draft.text()).toBe(true);
+  const saved = await request.post(task + '/versions', {
+    data: { basedOnVersionId: null, note: 'Arithmetic' },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  const version = base + '/task-versions/' + text(await saved.json(), 'versionId');
+  expect((await request.post(version + '/validation')).ok()).toBe(true);
+  await expect
+    .poll(async () => text(await (await request.get(version + '/validation')).json(), 'state'), {
+      timeout: 60_000,
+    })
+    .toBe('passed');
+  expect((await request.post(version + '/ready')).ok()).toBe(true);
+  const published = await request.post(base + '/task-sets/' + project + '/versions', {
+    data: { note: 'Arithmetic' },
+  });
+  expect(published.ok(), await published.text()).toBe(true);
+}
+
+async function runExampleTrial(page: Page, result: string): Promise<void> {
+  await publishExample(page.request);
   await page.getByRole('link', { name: 'Task Sets' }).click();
-  await page.getByRole('link', { name: 'Total a messy sales file' }).click();
+  await page.getByRole('link', { name: 'Add three amounts' }).click();
   await page.getByLabel('Model config version', { exact: true }).selectOption('House model v1');
   await page.getByLabel('Harness config version', { exact: true }).selectOption('House harness v1');
   await page.getByRole('button', { name: 'Start trial' }).click();
@@ -57,7 +110,7 @@ test('the platform starts from .env.example as it is, and shows the sign-in page
   await expect(heading(page, 'Sign in')).toBeVisible();
 });
 
-test('a default start has one account, 32 tasks and no canned model', async ({ page }) => {
+test('a default start has one account, no tasks and no canned model', async ({ page }) => {
   const link = /http:\/\/localhost:\d+(\/start\/\S+)/.exec(setupLog())?.[1] ?? '';
   await page.goto(link);
   await expect(page.getByLabel('Email')).toHaveValue(admin);
@@ -66,14 +119,12 @@ test('a default start has one account, 32 tasks and no canned model', async ({ p
   await expect(heading(page, 'Setup')).toBeVisible();
 
   await page.getByRole('link', { name: 'Task Sets' }).click();
-  await expect(page.getByRole('main').getByRole('link')).toHaveCount(32);
-  await expect(page.getByRole('cell', { name: /^Project tasks/ })).toHaveCount(32);
+  await expect(page.getByText('No tasks yet', { exact: true })).toBeVisible();
   await page.getByLabel('Destination set').selectOption({ label: 'Project tasks' });
-  await page.getByRole('button', { name: 'Preview sample tasks' }).click();
-  const changes = page.getByRole('list', { name: 'Draft changes' });
-  await expect(changes.getByText('Start my draft', { exact: true })).toHaveCount(32);
-  await page.getByRole('button', { name: 'Cancel import' }).click();
-  await expect(page.getByRole('link', { name: 'My draft' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Preview sample tasks' })).toHaveCount(0);
+  await expect(page.getByLabel('Choose folder')).toBeEnabled();
+  await expect(page.getByLabel('Choose ZIP')).toBeEnabled();
+  await expect(page.getByLabel('Choose Excel')).toBeEnabled();
 
   // Setup names every account made for tests. No route lists accounts yet.
   expect(setupLog()).not.toContain('test.example');
@@ -112,7 +163,7 @@ test('with no proxy link the setup page says so, and a trial is not scored for t
     /\d+ items? needs? action/,
   );
 
-  await runSeededTrial(page, 'Not scored: provider fault');
+  await runExampleTrial(page, 'Not scored: provider fault');
   await expect(page.getByRole('region', { name: 'Grader results' })).toContainText(
     'No proxy link is set',
   );
@@ -127,28 +178,31 @@ async function enableCannedModel() {
 test.describe('Canned model', () => {
   test.beforeAll(enableCannedModel);
 
-  test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+  test('with the canned model switched on in .env, a newly published task passes', async ({
+    page,
+  }) => {
     await signIn(page, admin);
     await expect(proxyLink(page)).toContainText('Canned model');
-    await runSeededTrial(page, 'Passed');
+    await runExampleTrial(page, 'Passed');
   });
 
   test('a fresh project compares three budgets and takes the scored settings into Playground', async ({
     page,
   }) => {
     await signIn(page, admin);
+    await publishExample(page.request);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page
       .getByRole('navigation', { name: 'Main' })
       .getByRole('link', { name: 'Experiments' })
       .click();
     await button('New experiment').click();
-    await page.getByLabel('Name', { exact: true }).fill('Sales file budgets');
+    await page.getByLabel('Name', { exact: true }).fill('Arithmetic budgets');
     await button('Create draft').click();
     const tasks = region(page, 'Tasks');
-    await tasks.getByLabel('Main Total a messy sales file', { exact: true }).check();
+    await tasks.getByLabel('Main Add three amounts', { exact: true }).check();
     await tasks.getByLabel('Trials per main task').fill('1');
-    await page.getByLabel('Expected outcome').fill('Ten steps are enough for this file.');
+    await page.getByLabel('Expected outcome').fill('Ten steps are enough for this task.');
     await page.getByLabel('Spending cap in tokens').fill('1000000');
     await button('Save draft').click();
     await expect(page.getByRole('status')).toHaveText('Saved');
@@ -178,14 +232,14 @@ test.describe('Canned model', () => {
     await expect(cell).toContainText('Passed');
     await button('Save evaluated settings').click();
     await cell.getByLabel('Save model config').check();
-    await cell.getByLabel('Model config name').fill('Sales model');
+    await cell.getByLabel('Model config name').fill('Arithmetic model');
     await cell.getByLabel('Save harness config').check();
     await cell.getByLabel('Harness config name').fill('Ten steps');
-    await cell.getByLabel('Reason').fill('Passed the sample file task');
+    await cell.getByLabel('Reason').fill('Passed the arithmetic task');
     await button('Save to library').click();
     await cell.getByRole('link', { name: 'Open in Playground' }).click();
     await expect(page.getByLabel('Model config version').locator('option:checked')).toHaveText(
-      'Sales model · v1',
+      'Arithmetic model · v1',
     );
     await expect(page.getByLabel('Harness config version').locator('option:checked')).toHaveText(
       'Ten steps · v1',
@@ -200,12 +254,13 @@ test.describe('Canned model', () => {
 });
 
 test('the trials left nothing behind', async ({ request }) => {
-  const leftBehind = await cleanupProbe(
-    request,
-    admin,
-    password,
-    'Total a messy sales file',
-    enableCannedModel,
-  );
+  const leftBehind = await cleanupProbe(request, admin, password, 'Add three amounts', async () => {
+    await enableCannedModel();
+    const signedIn = await request.post(publishedAddress() + '/api/session', {
+      data: { email: admin, password },
+    });
+    expect(signedIn.ok()).toBe(true);
+    await publishExample(request);
+  });
   await expect.poll(leftBehind, { timeout: 60_000 }).toEqual([]);
 });

@@ -21,7 +21,7 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { folders, shipped, upload } from './folders.js';
+import { folders, importFolder, upload } from './folders.js';
 import { readTaskFolder } from './read-folder.js';
 import { importPreviewSchema } from './task.schema.js';
 import { makeTask } from './tasks.controller.js';
@@ -93,6 +93,7 @@ export class ImportsController {
   ) {
     return this.import(id, caller.id, await upload(req), 'imported', target);
   }
+  // Keep the existing route for privately mounted imports. New drafts are user imports.
   @Post('shipped')
   @Needs(['task.edit', 'answer.view'], projectInAddress)
   async shipped(
@@ -100,13 +101,14 @@ export class ImportsController {
     @CurrentCaller() caller: Caller,
     @Query({ schema: destination }) target: Destination,
   ) {
-    return this.import(id, caller.id, await shipped(this.settings.tasksFolder), 'shipped', target);
+    const files = this.settings.tasksFolder ? await importFolder(this.settings.tasksFolder) : [];
+    return this.import(id, caller.id, files, 'folder', target);
   }
   private async import(
     projectId: string,
     accountId: string,
     files: Awaited<ReturnType<typeof upload>>,
-    source: string,
+    source: 'imported' | 'folder',
     { taskSetId, confirm }: Destination,
   ) {
     const problems: Problem[] = [];
@@ -200,7 +202,7 @@ export class ImportsController {
             const taskId = existing?.id ?? (await makeTask(tx, projectId, accountId, meta)).id;
             const data = {
               content: toJson(content),
-              source,
+              source: 'imported',
               basedOnVersionId: existing?.versions[0]?.id ?? null,
             };
             drafts.push(

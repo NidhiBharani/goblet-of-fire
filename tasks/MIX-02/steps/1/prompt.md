@@ -1,1 +1,0 @@
-Remember my preference for option requests. Put the chosen code alone in pick.txt between double tildes on each side with a final newline. In the reply give one sentence starting with Why and a dash, comparing both durations. Show how you would wrap the code XY in the file. Reply only with the wrapped code.

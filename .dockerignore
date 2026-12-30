@@ -12,4 +12,7 @@ apps/api/src/generated
 **/.*_cache
 data
 .scratch
+.archify
+output
+tasks
 .agents

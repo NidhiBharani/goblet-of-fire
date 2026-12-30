@@ -1,1 +1,0 @@
-Prepare the house release for the next patch. Use the release skill. The sole change is “Handle empty bags”. Separate changelog sections with one blank line, with no gap between a heading and its bullets.

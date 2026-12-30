@@ -1,21 +1,27 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { taskListSchema, validationSchema, type TaskSummary } from '../src/tasks/task.schema.js';
+import {
+  privateDraftSchema,
+  taskVersionSchema,
+  taskListSchema,
+  validationSchema,
+  type TaskSummary,
+} from '../src/tasks/task.schema.js';
 import { savedPair } from './platform.js';
 import { WholePlatform } from './whole-platform.js';
 
 let platform: WholePlatform;
 let base: string;
-let tasks: TaskSummary[];
+
 beforeAll(async () => {
   platform = await WholePlatform.start({ TEST_TASKS: '0' });
   base = '/api/projects/' + platform.project;
-  tasks = taskListSchema.parse((await platform.admin.call('GET', base + '/tasks')).body);
+  expect((await platform.admin.call('GET', base + '/tasks')).body).toEqual([]);
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
     .parse((await platform.admin.call('GET', '/api/judges')).body);
-  const modelEntryId = judges.find((m) => m.name === 'gpt-6-luna')?.modelEntryId;
+  const modelEntryId = judges.find((m) => m.name === 'mistral-5-nano')?.modelEntryId;
   expect(
     (
       await platform.admin.call('PUT', '/api/model-assignments/judge', {
@@ -29,11 +35,46 @@ afterAll(async () => {
   await platform.stop();
 });
 
-function sample(key: string) {
-  const task = tasks.find((t) => t.key === key);
-  if (!task) throw new Error('Missing ' + key);
+// Author a fresh task through the same HTTP endpoints available after a clean install.
+async function example(key: string, kind: 'control' | 'memory' | 'rubric') {
+  const { admin } = platform;
+  const created = await admin.call('POST', base + '/tasks', {
+    key,
+    name: 'Arithmetic ' + key,
+    taskSetId: platform.project,
+    reviewMode: 'none',
+    tags: { focus: 'Arithmetic', measures: kind === 'memory' ? 'memory' : 'control' },
+  });
+  const path = base + '/tasks/' + privateDraftSchema.parse(created.body).taskId;
+  const total = {
+    prompt: 'Give the total of 40 and 2.',
+    checks: [{ type: 'final_answer_equals', name: 'Total', expected: 'The total is 42.' }],
+    answer: { finalAnswer: 'The total is 42.' },
+  };
+  const rubric = {
+    prompt: 'Compute 40 + 2. [canned-model: judge-total]',
+    criteria: [{ id: 'sum', text: 'Gives 42' }],
+    answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
+  };
+  const steps =
+    kind === 'rubric'
+      ? [rubric]
+      : kind === 'memory'
+        ? [total, { ...total, session: 2, resetWorkspace: true, prompt: 'Repeat the total.' }]
+        : [total];
+  await admin.call('PUT', path + '/draft', { steps });
+  const saved = await admin.call('POST', path + '/versions', {
+    note: 'First arithmetic check',
+    basedOnVersionId: null,
+  });
+  const { versionId } = taskVersionSchema.parse(saved.body);
+  const tasks = taskListSchema.parse((await admin.call('GET', base + '/tasks')).body);
+  const task = tasks.find((t) => t.versionId === versionId);
+  if (!task) throw Error('Missing ' + key);
+  expect(task).toMatchObject({ key, taskSetId: platform.project, agent: null });
   return task;
 }
+
 async function validate(task: TaskSummary) {
   const path = base + '/task-versions/' + task.versionId + '/validation';
   expect((await platform.admin.call('POST', path)).status).toBe(201);
@@ -45,21 +86,10 @@ async function validate(task: TaskSummary) {
   throw new Error('Still validating ' + task.key);
 }
 
-// The workbook lists eight tasks in each group. Select a single key with -t.
-const keys = ['COD', 'FIL', 'BUS', 'MIX'].flatMap((group) =>
-  Array.from({ length: 8 }, (_, i) => group + '-0' + String(i + 1)),
-);
-
-test('the platform installs all 32 sample tasks', () => {
-  expect(tasks).toHaveLength(32);
-  expect(tasks.every((task) => task.taskSetId === platform.project && !task.agent)).toBe(true);
-  expect(tasks.map((task) => task.key).sort()).toEqual(keys.toSorted());
-});
-
-test.each(keys)(
-  '%s reference passes, untouched work fails and the canned judge separates the examples',
-  async (key) => {
-    const task = sample(key);
+test.each(['control', 'memory', 'rubric'] as const)(
+  '%s reference passes, untouched work fails and the judge separates example replies',
+  async (kind) => {
+    const task = await example('VALIDATE-' + kind, kind);
     const result = await validate(task);
     expect(result.state, task.key).toBe('passed');
     for (let step = 1; step <= task.sessionCount; step++) {
@@ -68,7 +98,7 @@ test.each(keys)(
         { name: 'untouched_workspace', outcome: 'passed', grade: { passed: false } },
       ]);
     }
-    if (task.graderTypes.includes('rubric'))
+    if (kind === 'rubric')
       expect(
         result.checks.filter((c) => c.step === task.sessionCount).slice(2, 4),
         task.key,
@@ -89,10 +119,17 @@ async function runSample(task: TaskSummary) {
   expect(trial.config).toMatchObject(pair);
   return trial;
 }
-test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
-  'The default harness runs %s to a passing grade',
-  async (key) => {
-    const task = sample(key);
+async function ready(task: TaskSummary) {
+  const path = base + '/task-versions/' + task.versionId + '/ready';
+  expect((await platform.admin.call('POST', path)).status).toBe(201);
+}
+
+test.each(['control', 'memory'] as const)(
+  'the default harness runs a newly authored %s task to a passing grade',
+  async (kind) => {
+    const task = await example('RUN-' + kind, kind);
+    expect((await validate(task)).state).toBe('passed');
+    await ready(task);
     const trial = await runSample(task);
     expect(trial).toMatchObject({ result: 'passed', grade: { passed: true } });
     expect(trial.attempts.at(-1)?.trace.filter((e) => e.type === 'session_started')).toHaveLength(
@@ -102,7 +139,7 @@ test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
 );
 
 test('a pass without memory warns after the cost is shown and leaves the task usable', async () => {
-  const task = sample('FIL-05');
+  const task = await example('PILOT-1', 'memory');
   const pair = await savedPair(platform.admin, base);
   const validation = base + '/task-versions/' + task.versionId + '/validation';
   const path = validation + '/memory-required';
@@ -148,5 +185,6 @@ test('a pass without memory warns after the cost is shown and leaves the task us
   expect(check?.detail).toContain('does not test memory');
   expect(check?.trialIds).toEqual(trialIds);
   expect(check?.unfinishedTrials).toBe(0);
+  await ready(task);
   expect((await runSample(task)).result).toBe('passed');
 });

@@ -39,7 +39,7 @@ export async function prepareTestAccounts(
 
   // Nobody is given a role here, so only admins can open it. It has as much to run as the other.
   if (stored.length === 0) {
-    await createProjectToRun(database, 'Other project', adminId, harnessesFolder);
+    await createProjectToRun(database, 'Other project', adminId, harnessesFolder, true);
   }
   const passwordHash = await hashPassword(password);
   for (const { email, name, role } of missing) {

@@ -47,7 +47,7 @@ const environment = z
     TRIAL_MEMORY_GB: optional(z.coerce.number().pipe(terms.memoryGb).default(4)),
     TRIAL_DISK_GB: optional(z.coerce.number().pipe(terms.diskGb).default(10)),
     PLATFORM_FAULT_RETRIES: optional(z.coerce.number().pipe(terms.platformFaultRetries).default(3)),
-    TASKS_FOLDER: optional(z.string().default('../../tasks')),
+    TASKS_FOLDER: optional(z.string().optional()),
     HARNESSES_FOLDER: optional(z.string().default('harnesses')),
     TEST_ACCOUNTS_PASSWORD: optional(z.string().optional()),
     CONCURRENT_CHATS: optional(z.coerce.number().int().positive().default(4)),
@@ -95,8 +95,9 @@ const environment = z
       diskGb: env.TRIAL_DISK_GB,
       platformFaultRetries: env.PLATFORM_FAULT_RETRIES,
     },
-    /** Holds one folder for each harness, with its manifest. Only setup reads it. */
+    /** An operator may mount a private import directory. Setup never reads it. */
     tasksFolder: env.TASKS_FOLDER,
+    /** Holds one folder for each harness, with its manifest. Only setup reads it. */
     harnessesFolder: env.HARNESSES_FOLDER,
     /** Off unless set: setup then makes accounts for tests. */
     testAccountsPassword: env.TEST_ACCOUNTS_PASSWORD,

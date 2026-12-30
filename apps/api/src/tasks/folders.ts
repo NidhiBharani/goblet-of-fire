@@ -86,7 +86,7 @@ export async function unpack(data: Buffer) {
     zip.close();
   }
 }
-export async function shipped(root: string) {
+export async function importFolder(root: string) {
   const files: File[] = [];
   let total = 0;
   async function walk(prefix: string) {
@@ -105,7 +105,13 @@ export async function shipped(root: string) {
       files.push({ path, data: await readFile(full) });
     }
   }
-  await walk('');
+  try {
+    await walk('');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error)
+      invalid('Cannot read the configured task import folder.');
+    throw error;
+  }
   return files;
 }
 export function folders(files: File[], problems: Problem[]) {

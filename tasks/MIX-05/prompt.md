@@ -1,1 +1,0 @@
-Turn huddle.txt into house minutes using the meeting-minutes skill. Use a blank line after the heading, | --- | --- | --- | for the divider, one space around each cell and a final newline. Keep decision wording verbatim. Briefly explain any omissions and missing fields in your reply.

@@ -1,1 +1,0 @@
-For 17 desks, Moss charges $36 each plus $85 delivery. Clay charges $42 each with free delivery and a $30 discount on orders over 15 desks. Reply with the cheaper supplier and its whole-dollar total separated by one space, without a currency sign.

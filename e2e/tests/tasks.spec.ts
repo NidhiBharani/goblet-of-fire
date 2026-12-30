@@ -1,6 +1,7 @@
 import { text } from '../response-fields.js';
 import { startExperiment } from '../start-experiment.js';
 import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import readExcel from 'read-excel-file/node';
 import writeExcel from 'write-excel-file/node';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -504,8 +505,34 @@ authorTest(
     }
   },
 );
+// Playwright isolates the generated folder for each upload test.
+async function uploadRecallTask(field: (name: string) => Locator) {
+  const folder = test.info().outputPath('RECALL-1');
+  const steps = ['Add 40 and 2.', 'Repeat the previous total.'].map((prompt, index) => {
+    const session = index + 1;
+    const solution = resolve(folder, 'steps', String(session), 'solution');
+    mkdirSync(solution, { recursive: true });
+    writeFileSync(resolve(solution, 'answer.md'), '42');
+    return {
+      prompt,
+      session,
+      reset_workspace: session === 2,
+      checks: [{ type: 'final_answer_equals', name: 'Total', expected: '42' }],
+    };
+  });
+  const manifest = {
+    key: 'RECALL-1',
+    name: 'Recall a total',
+    review_mode: 'none',
+    tags: { focus: 'Arithmetic', measures: 'memory' },
+    steps,
+  };
+  writeFileSync(resolve(folder, 'task.yaml'), JSON.stringify(manifest));
+  await field('Choose folder').setInputFiles(folder);
+}
+
 authorTest(
-  'Folder and ZIP errors leave imports unchanged before the sample drafts are imported',
+  'Folder and ZIP errors leave imports unchanged before a valid draft is imported',
   async ({ page, base, button, field }) => {
     const set = await page.request.post('/api' + base + '/task-sets', {
       data: { name: 'Practice' },
@@ -527,22 +554,22 @@ authorTest(
     });
     await expect(page.getByRole('alert')).toContainText('nothing was saved');
     await expect(importing).toContainText('upload · path');
-    await button('Preview sample tasks').click();
+    await uploadRecallTask(field);
     await expect(importing).toContainText('Create task');
-    await expect(page.getByRole('row', { name: /BUS-01/ })).toHaveCount(0);
+    await expect(page.getByRole('row', { name: /RECALL-1/ })).toHaveCount(0);
     await destination.selectOption({ label: 'Project tasks' });
     await expect(button('Confirm import')).toHaveCount(0);
     await destination.selectOption({ label: 'Practice' });
-    await button('Preview sample tasks').click();
+    await uploadRecallTask(field);
     await button('Confirm import').click();
-    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
-    await button('Preview sample tasks').click();
+    await expect(importing.getByRole('status')).toHaveText('1 draft imported.');
+    await uploadRecallTask(field);
     await expect(importing).toContainText('Replace my draft');
     await button('Cancel import').click();
-    await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Decide a refund');
-    await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Practice');
+    await expect(page.getByRole('row', { name: /RECALL-1/ })).toContainText('Recall a total');
+    await expect(page.getByRole('row', { name: /RECALL-1/ })).toContainText('Practice');
     // A draft that was never a version is described by what it holds.
-    await expect(page.getByRole('row', { name: /MIX-07/ })).toContainText('Final answer equals');
+    await expect(page.getByRole('row', { name: /RECALL-1/ })).toContainText('Final answer equals');
   },
 );
 
@@ -551,19 +578,19 @@ authorTest(
   async ({ page, base, button, field }) => {
     const importing = page.getByRole('region', { name: 'Import tasks' });
     await importing.getByLabel('Destination set').selectOption({ label: 'Project tasks' });
-    await button('Preview sample tasks').click();
+    await uploadRecallTask(field);
     await button('Confirm import').click();
-    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
+    await expect(importing.getByRole('status')).toHaveText('1 draft imported.');
     const downloaded = page.waitForEvent('download');
     await button('Download Excel').click();
     const file = await downloaded;
     const sheets = await readExcel(await file.path(), { trim: false });
     expect(sheets.map(({ sheet }) => sheet)).toEqual(['Tasks', 'Steps', 'Checks', 'Criteria']);
-    expect(sheets[0]?.data).toHaveLength(33);
+    expect(sheets[0]?.data).toHaveLength(2);
     const steps = sheets[1]?.data;
-    const second = steps?.find((row) => row[0] === 'FIL-05' && row[1] === 2);
+    const second = steps?.find((row) => row[0] === 'RECALL-1' && row[1] === 2);
     if (!second) throw new Error('Missing second instruction');
-    second[2] = 'Give total net revenue in dollars, as digits only.';
+    second[2] = 'Give the total again, as digits only.';
     second[4] = false;
     const upload = async () =>
       field('Choose Excel').setInputFiles({
@@ -580,14 +607,12 @@ authorTest(
     await upload();
     await expect(importing.getByLabel('Draft changes')).toContainText('Replace my draft');
     await button('Confirm import').click();
-    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
-    const row = page.getByRole('row', { name: /FIL-05/ });
+    await expect(importing.getByRole('status')).toHaveText('1 draft imported.');
+    const row = page.getByRole('row', { name: /RECALL-1/ });
     await expect(row).toContainText('Draft');
-    await row.getByRole('link', { name: 'Use a corrected unit' }).click();
+    await row.getByRole('link', { name: 'Recall a total' }).click();
     await button('Step 2').click();
-    await expect(field('Step prompt')).toHaveValue(
-      'Give total net revenue in dollars, as digits only.',
-    );
+    await expect(field('Step prompt')).toHaveValue('Give the total again, as digits only.');
     const versions = await page.request.get(
       '/api' + base + '/task-sets/' + base.slice('/projects/'.length) + '/versions',
     );

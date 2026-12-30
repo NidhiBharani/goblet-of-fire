@@ -1,5 +1,4 @@
 import { installDemo } from '../platform/demo.js';
-import { installSamples } from './samples.js';
 import { prepareModels } from '../models/versions.js';
 import { importCapabilities } from '../capabilities/entries.js';
 import { writePasswordLink } from '../accounts/password-links.js';
@@ -40,7 +39,6 @@ export async function setUp(
       const fixture = singleTaskFixture || settings.testTasks;
       const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder, fixture);
       if (singleTaskFixture) await prepareTestProfiles(transaction, sample.id);
-      if (!fixture) await installSamples(transaction, sample.id, admin.id, settings);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
         await prepareTestConfigs(transaction, sample.id, admin.id);

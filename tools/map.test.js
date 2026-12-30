@@ -21,6 +21,13 @@ const files = execFileSync(
   .split('\0')
   .filter(Boolean);
 const tests = inventory(files);
+test('the distribution leaves task data to the project', () => {
+  assert.deepEqual(
+    files.filter((file) => file.startsWith('tasks/')),
+    [],
+  );
+});
+
 test('every source and test has a module or role', () => {
   assert.deepEqual(
     files.filter((file) => isSource(file) && !affected(file, tests)),

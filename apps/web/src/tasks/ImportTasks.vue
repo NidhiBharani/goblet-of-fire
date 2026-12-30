@@ -30,7 +30,7 @@ const destination = computed(() => sets.value?.find((set) => set.id === taskSetI
 const disabled = computed(() => busy.value || !destination.value);
 const pending = shallowRef<{
   preview: ReturnType<typeof importPreviewSchema.parse>;
-  files: ImportFile[] | undefined;
+  files: ImportFile[];
 }>();
 
 watch(
@@ -71,16 +71,16 @@ async function download() {
 }
 
 /** A second request confirms the preview with the same files and destination. */
-async function send(files?: ImportFile[], token?: string): Promise<string | undefined> {
+async function send(files: ImportFile[], token?: string): Promise<string | undefined> {
   const set = destination.value;
   if (!set) return;
   refused.value = undefined;
   exportIssue.value = undefined;
   pending.value = undefined;
   const body = new FormData();
-  for (const [path, file] of files ?? []) body.append(path, file);
-  const path = props.base + '/task-imports' + (files ? '' : '/shipped') + '?taskSetId=' + set.id;
-  const options = { body: files ? body : undefined, limitMs: 60000 };
+  for (const [path, file] of files) body.append(path, file);
+  const path = props.base + '/task-imports?taskSetId=' + set.id;
+  const options = { body, limitMs: 60000 };
   try {
     if (!token) {
       const preview = await callApi('POST', path, { ...options, answer: importPreviewSchema });
@@ -96,7 +96,7 @@ async function send(files?: ImportFile[], token?: string): Promise<string | unde
   } catch (error) {
     if (!(error instanceof Refusal && error.problems)) throw error;
     refused.value = {
-      name: files ? nameOf(files) : 'The sample tasks',
+      name: nameOf(files),
       problems: error.problems,
     };
     return undefined;
@@ -153,9 +153,6 @@ function drop({ dataTransfer }: DragEvent) {
         <FileButton label="Choose ZIP" accept=".zip" :disabled @choose="choose" />
       </div>
     </div>
-    <button v-if="mayViewAnswers" class="link" :disabled @click="run(() => send())">
-      Preview sample tasks
-    </button>
     <template v-if="pending">
       <p>
         <b>Import preview · {{ destination?.name }}</b>

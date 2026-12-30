@@ -90,7 +90,7 @@ function inputs(tasks: string) {
     'canned-model': /^(apps\/canned-model\/|python\/harnesses\/[^/]+\/scripts\/)/,
     grading: /^python\/(grading\/|contracts\/|Dockerfile|pyproject.toml|uv.lock|.dockerignore)/,
     'test-runner': /^python\/(Dockerfile|run_checks\.py|\.dockerignore)$/,
-    seed: /^(tasks\/|compose.yaml|apps\/api\/test\/compose.yaml)/,
+    seed: /^(compose.yaml|apps\/api\/test\/compose.yaml)/,
   };
   const common =
     /^(Dockerfile|\.dockerignore|packages\/|package.json|pnpm-|tsconfig|apps\/[^/]+\/(package.json|tsconfig|prisma.config))/;

@@ -1,5 +1,0 @@
-08:31 DNS retry
-08:32 connected
-08:33 dispatch(batch=[])
-08:33 ZeroDivisionError in dispatch
-08:33 worker stopped

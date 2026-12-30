@@ -1,5 +1,0 @@
-- 412 passenger sailings
-- 23 late departures
-- $3,840 refunded
-- 821 tonnes delivered
-- 15,620 litres consumed

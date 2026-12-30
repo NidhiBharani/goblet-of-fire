@@ -1,2 +1,0 @@
-C1 Final passenger count was 59.
-C2 Capacity was 70 seats.

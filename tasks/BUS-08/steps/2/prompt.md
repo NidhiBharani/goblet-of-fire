@@ -1,1 +1,0 @@
-A customer claims $780 for damage to a cabinet. Route the complaint by writing the current handler's full name, a comma and the queue code to route.csv. Use one line with a final newline and no header.

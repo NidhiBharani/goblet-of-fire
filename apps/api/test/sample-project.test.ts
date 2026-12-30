@@ -1,226 +1,86 @@
 import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { containsRow } from './contains-row.js';
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import {
   taskListSchema,
-  importPreviewSchema,
-  taskVersionSchema,
   taskSetVersionSchema,
   privateDraftSchema,
 } from '../src/tasks/task.schema.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
 
-test.each([false, true])('setup publishes the samples once, upgrade=%s', async (upgrade) => {
+test('normal setup starts with an empty task set and never publishes tasks on restart', async () => {
   const platform = await Platform.start();
   const { app, origin } = await platform.startApi();
   try {
     const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp({ samples: !upgrade }), newPassword());
-    const project =
-      z
-        .object({ projects: z.array(z.object({ id: z.string() })) })
-        .parse((await admin.call('GET', '/api/session')).body).projects[0]?.id ?? '';
+    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
+    const project = await sampleProject(admin);
     const base = '/api/projects/' + project;
     const get = async (path: string) => (await admin.call('GET', base + path)).body;
-    const list = async () => taskListSchema.parse(await get('/tasks?taskSetId=' + project));
-    const original = await list();
-    expect(original).toHaveLength(upgrade ? 1 : 32);
-    if (upgrade) {
-      const other = await admin.call('POST', base + '/task-sets', { name: 'Training' });
-      const { id: taskSetId } = z.object({ id: z.guid() }).parse(other.body);
-      const created = await admin.call('POST', base + '/tasks', {
-        taskSetId,
-        key: 'COD-01',
-        name: 'My own exercise',
-        tags: { focus: 'Training', measures: 'control' },
-      });
-      expect(created.status).toBe(201);
+    expect(platform.settings().tasksFolder).toBeUndefined();
+    for (let i = 0; i < 2; i++) {
+      if (i) await platform.setUp({ samples: true });
+      expect(await get('/tasks')).toEqual([]);
+      expect(await get('/task-sets/' + project + '/versions')).toEqual([]);
+      expect(
+        await admin.call('POST', base + '/task-imports/shipped?taskSetId=' + project),
+      ).toMatchObject({ status: 201, body: { taskSetId: project, items: [] } });
     }
-    await platform.setUp({ samples: true });
-    const tasks = await list();
-    expect(tasks).toHaveLength(upgrade ? 33 : 32);
-    expect(tasks).toEqual(expect.arrayContaining(original));
-    const publications = await get('/task-sets/' + project + '/versions');
-    const sets = taskSetVersionSchema.array().parse(publications);
-    expect(sets).toHaveLength(upgrade ? 2 : 1);
-    expect(sets[0]?.taskVersionIds.toSorted()).toEqual(tasks.map((t) => t.versionId).sort());
-    const published = original[0];
-    if (!published) throw new Error('Missing published sample');
-    const item = '/items/task/' + published.taskId;
-    const removed = await admin.call('DELETE', base + item);
-    expect(removed.status).toBe(409);
-    expect(removed.body).toMatchObject({
-      dependents: containsRow({
-        kind: 'task_set',
-        id: sets.at(-1)?.id,
-        openAt: base.slice(4) + '/tasks',
-      }),
-    });
-    expect(await get('/items?show=unused')).not.toContainEqual(
-      expect.objectContaining({ kind: 'task', id: published.taskId }),
-    );
-    expect(await get('/task-versions/' + published.versionId)).toMatchObject({
-      versionId: published.versionId,
-    });
-    if (upgrade) {
-      const all = taskListSchema.parse(await get('/tasks'));
-      expect(all.filter((task) => task.key === 'COD-01')).toMatchObject([
-        { name: 'My own exercise', hasMyDraft: true, number: 0 },
-        { taskSetId: project, name: 'Fix a failing function', number: 1 },
-      ]);
-      return;
-    }
-    expect(await get('/model-configs')).toMatchObject([{ name: 'House model', number: 1 }]);
+    expect(await get('/model-configs')).toMatchObject([
+      { name: 'House model', model: 'gpt-6-luna', number: 1 },
+      { name: 'Mistral 5 Nano', model: 'mistral-5-nano', number: 1 },
+    ]);
     expect(await get('/harness-configs')).toHaveLength(5);
     expect(await get('/profiles')).toEqual([]);
     expect(await get('/configs')).toEqual([]);
-    const earlierFacts: Record<string, string[]> = {
-      'COD-04': ['dune_', 'test_dry'],
-      'COD-07': ['K7|'],
-      'COD-08': ['QH/'],
-      'FIL-05': ['thousands'],
-      'FIL-07': ['Cedar branch accidentally'],
-      'FIL-08': ['three purchases'],
-      'BUS-03': ['137'],
-      'BUS-07': ['12%', '$17'],
-      'BUS-08': ['Inez Park', 'LP7'],
-      'MIX-02': ['double tildes'],
-      'MIX-03': ['NAR6', 'B19'],
-      'MIX-04': ['D83'],
-    };
-    const table = readFileSync('../../docs/prd/sample-tasks.md', 'utf8')
-      .split('\n')
-      .filter((line) => /^\| [A-Z]{3}-\d\d /.test(line));
-    expect(table).toHaveLength(32);
-    for (const line of table) {
-      const [, key, focus, name, , grader, measure, review, sessions] = line
-        .split('|')
-        .map((x) => x.trim());
-      const row = tasks.find((t) => t.key === key);
-      const mode =
-        review === 'AI only'
-          ? 'ai_only'
-          : review === 'Human only'
-            ? 'human_only'
-            : review === 'No review'
-              ? 'none'
-              : 'ai_and_human';
-      const state = key === 'BUS-08' ? 'not_reviewed' : 'accepted';
-      expect(row).toMatchObject({
-        name,
-        taskSetId: project,
-        agent: null,
-        tags: { focus, measures: measure?.toLowerCase() },
-        sessionCount: Number(sessions),
-        reviewMode: mode,
-        state,
-        networkPolicy: 'no_internet',
-        hasMyDraft: false,
-      });
-      const version = taskVersionSchema.parse(
-        await get('/task-versions/' + (row?.versionId ?? '')),
-      );
-      expect(version.source).toBe('shipped');
-      expect(version.review).toEqual({
-        label: 'came with the platform',
-        state,
-        mode,
-        dismissed: [],
-      });
-      expect(version.inUseVersionId).toBe(version.versionId);
-      expect(version.steps).toHaveLength(Number(sessions));
-      for (const [index, step] of version.steps.entries()) {
-        expect(step.session).toBe(index + 1);
-        if (index) expect(step.resetWorkspace).toBe(true);
-        expect(step.checks.length + step.criteria.length).toBeGreaterThan(0);
-        expect(step.answer?.finalAnswer || step.answer?.files.length).toBeTruthy();
-      }
-      const final = version.steps.at(-1);
-      if (!final) throw new Error('Missing sample step');
-      expect(final.reasoning.length).toBeGreaterThan(0);
-      expect(Object.values(version.limits).every(Boolean)).toBe(true);
-      const types = [
-        ...final.checks.map((c) => c.type),
-        ...(final.criteria.length ? ['rubric'] : []),
-      ].map((t) =>
-        t === 'final_answer_equals'
-          ? 'exact match'
-          : t === 'unit_tests'
-            ? 'unit tests'
-            : t === 'rubric'
-              ? 'rubric'
-              : 'file check',
-      );
-      expect([...new Set(types)].sort()).toEqual(grader?.toLowerCase().split(', ').sort());
-      const visible = JSON.stringify([version.sessions.at(-1), version.startingFiles]);
-      if (version.sessionCount > 1) {
-        const facts = earlierFacts[version.key] ?? [];
-        expect(facts.length).toBeGreaterThan(0);
-        for (const fact of facts) {
-          expect(JSON.stringify(version.sessions.slice(0, -1))).toContain(fact);
-          expect(visible).not.toContain(fact);
-        }
-      }
-      for (const check of final.checks)
-        if (check.type === 'final_answer_equals')
-          expect(version.sessions.at(-1)?.prompt).not.toContain(z.string().parse(check.expected));
-      if (final.criteria.length) {
-        expect(final.answer?.goodReplies.length).toBeGreaterThan(0);
-        expect(final.answer?.badReplies.length).toBeGreaterThan(0);
-      }
-    }
-    expect(tasks.filter((t) => t.graderTypes.includes('rubric'))).toHaveLength(10);
-    for (const [measure, count] of Object.entries({ memory: 12, skill: 4, control: 16 }))
-      expect(tasks.filter((t) => t.tags.measures === measure)).toHaveLength(count);
-    const sample = tasks.find((t) => t.key === 'BUS-07');
-    const draft = '/tasks/' + (sample?.taskId ?? '') + '/draft';
-    const version = '/task-versions/' + (sample?.versionId ?? '');
-    const before = await get(version);
+  } finally {
+    await app.close();
+    await platform.stop();
+  }
+});
+
+test('setup preserves existing publications, edited drafts and deletion protections', async () => {
+  const platform = await Platform.start();
+  const { app, origin } = await platform.startApi();
+  try {
+    const admin = new Visitor(origin);
+    // The test fixture supplies one published version, as an older installation would.
+    await usePasswordLink(admin, await platform.setUp(), newPassword());
+    const project = await sampleProject(admin);
+    const base = '/api/projects/' + project;
+    const get = async (path: string) => (await admin.call('GET', base + path)).body;
+    const [task] = taskListSchema.parse(await get('/tasks'));
+    if (!task) throw new Error('Missing test fixture');
+    const versions = '/task-sets/' + project + '/versions';
+    const publications = await get(versions);
+    const published = taskSetVersionSchema.array().parse(publications);
+    expect(published).toMatchObject([{ taskVersionIds: [task.versionId] }]);
+    const draft = '/tasks/' + task.taskId + '/draft';
     const saved = privateDraftSchema.parse(
-      (await admin.call('POST', base + draft, { fromVersionId: sample?.versionId })).body,
+      (await admin.call('POST', base + draft, { fromVersionId: task.versionId })).body,
     );
-    expect(saved.source).toBe('written');
-    await admin.call('PUT', base + draft, { ...saved.content, reasoning: 'Private change' });
-    expect(await get(draft)).toMatchObject({ content: { reasoning: 'Private change' } });
-    expect(await get(version)).toMatchObject({
-      ...taskVersionSchema.parse(before),
-      hasMyDraft: true,
+    const change = { ...saved.content, reasoning: 'Private change' };
+    expect((await admin.call('PUT', base + draft, change)).status).toBe(200);
+    const before = await get('/task-versions/' + task.versionId);
+    const original = await get('/tasks');
+    await platform.setUp({ samples: true });
+    expect(await get('/tasks')).toEqual(original);
+    expect(await get(versions)).toEqual(publications);
+    expect(await get(draft)).toMatchObject({ source: 'written', content: change });
+    expect(await get('/task-versions/' + task.versionId)).toEqual(before);
+    expect(await admin.call('DELETE', base + '/items/task/' + task.taskId)).toMatchObject({
+      status: 409,
+      body: {
+        dependents: containsRow({
+          kind: 'task_set',
+          id: published[0]?.id,
+          openAt: base.slice(4) + '/tasks',
+        }),
+      },
     });
-    const path = base + '/task-imports/shipped?taskSetId=' + project;
-    const preview = importPreviewSchema.parse((await admin.call('POST', path)).body);
-    expect(preview.items.filter((item) => item.hasDraft)).toMatchObject([
-      { key: 'BUS-07', action: 'update' },
-    ]);
-    expect(await get(draft)).toMatchObject({ content: { reasoning: 'Private change' } });
-    const imported = privateDraftSchema
-      .array()
-      .parse((await admin.call('POST', path + '&confirm=' + preview.token)).body);
-    expect(imported).toHaveLength(32);
-    const excel = await fetch(origin + base + '/task-imports/workbook?taskSetId=' + project, {
-      headers: { cookie: admin.cookie },
-    });
-    expect(excel.status).toBe(200);
-    const book = new FormData();
-    book.append('file', await excel.blob(), 'samples.xlsx');
-    const destination = base + '/task-imports?taskSetId=' + project;
-    const previewExcel = await admin.upload(destination, book);
-    expect(previewExcel.status, JSON.stringify(previewExcel.body)).toBe(201);
-    const { token } = importPreviewSchema.parse(previewExcel.body);
-    const restored = privateDraftSchema
-      .array()
-      .parse((await admin.upload(destination + '&confirm=' + token, book)).body);
-    expect(restored).toHaveLength(32);
-    for (const { taskId, content } of imported)
-      expect(restored.find((d) => d.taskId === taskId)?.content).toMatchObject(content);
-    expect(await get('/task-sets/' + project + '/versions')).toEqual(publications);
-    expect(await get(version)).toMatchObject({
-      ...taskVersionSchema.parse(before),
-      hasMyDraft: true,
-    });
-    expect(imported.map((d) => d.basedOnVersionId).sort()).toEqual(
-      tasks.map((t) => t.versionId).sort(),
+    expect(await get('/items?show=unused')).not.toContainEqual(
+      expect.objectContaining({ kind: 'task', id: task.taskId }),
     );
   } finally {
     await app.close();
