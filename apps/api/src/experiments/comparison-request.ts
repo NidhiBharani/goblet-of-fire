@@ -1,7 +1,7 @@
 import { effectiveResult, resultFields } from '../trials/effective-result.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
-import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
+import type { ComparedTrial, ComparisonRequest } from '@goblet/contracts';
 import type { ExperimentState, Prisma, ScoreVersion } from '../generated/prisma/client.js';
 import { planSchema, plannedPairs } from './plan.js';
 import { attemptFigures } from './spend.js';
@@ -10,9 +10,6 @@ import type { ExploratoryPair } from './results.schema.js';
 
 /** Only these experiments have finished with their trials, including cancellation (#33). */
 export const endedStates: ExperimentState[] = ['completed', 'cancelled'];
-
-/** So many attempts have their traces in memory at once. */
-const BATCH = 200;
 
 /**
  * What the grading service has to know to compare the configs of an experiment: its locked plan and
@@ -220,29 +217,15 @@ async function readModelTime(
   );
 }
 
-/** How long the tools of each attempt took. Where the harness does not say, it is by their events. */
+/** How long the tools of each attempt took. */
 async function readToolTime(
   database: Prisma.TransactionClient,
   attemptIds: string[],
 ): Promise<Map<string, number>> {
-  const total = new Map<string, number>();
-  for (let from = 0; from < attemptIds.length; from += BATCH) {
-    const stored = await database.traceEvent.findMany({
-      where: { attemptId: { in: attemptIds.slice(from, from + BATCH) } },
-      orderBy: { position: 'asc' },
-    });
-    const calledAt = new Map<string, number>();
-    for (const { attemptId, event: json } of stored) {
-      const event = parseTraceEvent(json);
-      if (event.type === 'tool_call') {
-        calledAt.set(`${attemptId} ${event.call_id}`, Date.parse(event.time));
-      }
-      if (event.type !== 'tool_result') continue;
-      const endedAt = Date.parse(event.time);
-      const started = calledAt.get(`${attemptId} ${event.call_id}`) ?? endedAt;
-      const took = event.duration_ms ?? Math.max(endedAt - started, 0);
-      total.set(attemptId, (total.get(attemptId) ?? 0) + took);
-    }
-  }
-  return total;
+  const sums = await database.traceEvent.groupBy({
+    by: ['attemptId'],
+    where: { attemptId: { in: attemptIds }, toolMs: { not: null } },
+    _sum: { toolMs: true },
+  });
+  return new Map(sums.map(({ attemptId, _sum }) => [attemptId, _sum.toolMs ?? 0]));
 }

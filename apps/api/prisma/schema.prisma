@@ -755,6 +755,9 @@ model TraceEvent {
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
   event     Json       @db.Json
+  /// Of a tool result: how long its tool took. Where the harness does not say, the time since its
+  /// call. Indexed in the migration.
+  toolMs    Float?
   modelCall ModelCall?
 
   @@id([attemptId, position])
@@ -792,6 +795,8 @@ model ModelCall {
   /// The place of its trace event in the trace.
   position        Int
   traceEvent      TraceEvent       @relation(fields: [attemptId, position], references: [attemptId, position])
+  /// The time of its trace event.
+  at              DateTime         @default(now()) @db.Timestamptz(3)
   purpose         ModelCallPurpose
   modelAskedFor   String
   /// The model the proxy link says answered. Unknown usage and charges remain null.

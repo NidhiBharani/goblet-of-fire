@@ -14,6 +14,8 @@ export class Database extends PrismaClient implements OnApplicationShutdown {
         connectionString: settings.databaseUrl,
         // Otherwise a server that accepts and says nothing is waited for without end.
         connectionTimeoutMillis: 5_000,
+        // Compiling a query took most of a second, for queries that then ran in a tenth of one.
+        options: '-c jit=off',
       }),
     });
   }

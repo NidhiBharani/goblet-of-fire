@@ -319,8 +319,9 @@ export class WholePlatform {
         orderBy: [{ attempt: { number: 'asc' } }, { position: 'asc' }],
       }),
     );
-    return rows.map(({ attempt, costUsd, ...row }) => ({
+    return rows.map(({ attempt, at, costUsd, ...row }) => ({
       attempt: attempt.number,
+      at: at.toISOString(),
       ...row,
       costUsd: costUsd?.toNumber() ?? null,
     }));

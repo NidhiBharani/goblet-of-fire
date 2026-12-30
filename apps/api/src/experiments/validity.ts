@@ -371,6 +371,7 @@ async function readEvidence(db: Db, experimentId: string): Promise<Map<string, E
     }
   }
   // Matched as text: a tool's output can hold a NUL, which PostgreSQL cannot look past in JSON.
+  // An index has this very condition, so that no other event is opened.
   const events = await db.$queryRaw`
     WITH last AS (
       SELECT DISTINCT ON (a."trialId") a.id, a."trialId"

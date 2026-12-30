@@ -114,7 +114,7 @@ const rows: [string, string, string][] = [
   ['api', 'chat', 'deployments playground'],
   ['api', 'reviews', 'reviewed oracle-reviews mcp-rubrics mcp-analysis mcp-concurrency mcp'],
   ['api', 'reports', 'trail mcp-report-decision'],
-  ['api', 'reports results', 'run-usage'],
+  ['api', 'reports results', 'run-usage trace-times'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
   [
     'api',

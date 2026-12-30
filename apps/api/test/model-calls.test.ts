@@ -47,6 +47,7 @@ function callsInTraces({ attempts }: TrialAnswer) {
       return {
         attempt: number,
         position: index + 1,
+        at: event.time,
         purpose: 'agent',
         modelAskedFor: event.settings_sent.model,
         realModel: event.real_model,
