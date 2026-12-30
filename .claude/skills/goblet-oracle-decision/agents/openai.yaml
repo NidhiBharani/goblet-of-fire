@@ -1,0 +1,4 @@
+interface:
+  display_name: "Goblet Oracle Decision"
+  short_description: "Review a report and decide with user input"
+  default_prompt: "Use $goblet-oracle-decision to review the pending Goblet report and ask me about the key tradeoff before recording a decision."

@@ -117,3 +117,9 @@ Each interval describes one run. Reliability uses Wilson score limits over tasks
 Use `list_oracle_failures`, `get_oracle_failure` and `diagnose_failure` to record a cause immediately. Model, harness and config faults remain failures. Task and platform faults change the revised denominator. A human can override an Oracle diagnosis from the project's **Diagnoses** page. See [ADR-0020](../adr/0020-one-oracle-for-review-and-grading.md).
 
 [Issue 127](https://github.com/NidhiBharani/goblet-of-fire/issues/127) tracks separate API-based models for Oracle review and Judge grading as a future enhancement.
+
+## Oracle report decisions
+
+Use the [Goblet Oracle Decision skill](../../.claude/skills/goblet-oracle-decision/SKILL.md) or the MCP prompt `oracle-report-decision`. Select the project and use `get_oracle_report` with `experimentId` and the published `version`. Review the evidence, ask about the tradeoff and wait for the user's opinion.
+
+When authorized, use `record_oracle_decision` with the same identifiers, a `decision` of `keep`, `drop` or `more_evidence`, and a `reason`. Goblet records the signed-in account and checks `report.decide`. The tool checks for existing decisions before posting. Concurrent writes can still race. Read the report again to verify the entry, especially after a timeout. A decision does not run or deploy a config.
