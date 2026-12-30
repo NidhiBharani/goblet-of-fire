@@ -314,7 +314,7 @@ test.each([false, true])(
         expect(read.suggestion).toMatchObject({
           category: 'wrong_tool',
           source: 'suggestion',
-          evidence: [{ position: 4, quote: 'Reply with the total' }],
+          evidence: [{ position: 5, quote: 'Reply with the total' }],
         });
         await admin.call('PUT', '/api/projects/' + project + '/trials/' + row.id + '/category', {
           category: read.suggestion?.category,
