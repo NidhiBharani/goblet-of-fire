@@ -107,7 +107,8 @@ export class Trials {
 
   /**
    * Queues trials that were just planned outside a run. Without Redis nothing would ever run them,
-   * so those that have not begun are removed, with what `undo` takes back, and can be started again.
+   * so those that have not begun are removed. `undo` takes back the rest when none has begun, so
+   * that they can be started again.
    */
   async queuePlanned(
     ids: string[],
@@ -117,12 +118,17 @@ export class Trials {
       for (const id of ids) await this.queue.add(id);
     } catch (error) {
       this.logger.error(`Cannot queue a trial: ${String(error)}`);
-      await this.database.$transaction(async (tx) => {
+      const removed = await this.database.$transaction(async (tx) => {
         // They have no attempt yet, so nothing is lost with them.
-        await tx.trial.deleteMany({ where: { id: { in: ids }, state: 'planned' } });
-        await undo?.(tx);
+        const { count } = await tx.trial.deleteMany({
+          where: { id: { in: ids }, state: 'planned' },
+        });
+        if (count === ids.length) await undo?.(tx);
+        return count;
       });
-      const what = ids.length === 1 ? 'The trial was' : 'The trials were';
+      if (removed === 0) return;
+      const all = ids.length === 1 ? 'The trial was' : 'The trials were';
+      const what = removed === ids.length ? all : `${String(removed)} of the trials were`;
       throw new ServiceUnavailableException({
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         message: `${what} not started: Redis, which holds the queue, is not reachable.`,

@@ -1,6 +1,5 @@
 -- Removes combined configs, agent profiles, agents and the shared publications that preceded
 -- model and harness configs (ADR-0021).
-BEGIN;
 
 -- Refuse to discard a record that someone may want to move by hand. Nothing is changed then.
 DO $$
@@ -44,6 +43,13 @@ BEGIN
       SELECT FROM (SELECT plan FROM "Experiment" UNION ALL SELECT plan FROM "SavedSetup") p
       WHERE NOT plan ? 'execution')
     UNION ALL SELECT 'trials without terms' WHERE EXISTS (SELECT FROM "Trial" WHERE terms IS NULL)
+    UNION ALL SELECT 'failed trials without a rule label' WHERE EXISTS (
+      SELECT FROM "Trial" t
+      WHERE coalesce(
+        (SELECT ending FROM "TrialScore" WHERE "trialId" = t.id AND number = 1),
+        (SELECT ending FROM "Attempt" WHERE "trialId" = t.id ORDER BY number DESC LIMIT 1)
+      )::text LIKE 'failed_%'
+      AND NOT EXISTS (SELECT FROM "FailureLabel" WHERE "trialId" = t.id AND source = 'rule'))
     UNION ALL SELECT 'attempts without a start time'
       WHERE EXISTS (SELECT FROM "Attempt" WHERE "startedAt" IS NULL)
     UNION ALL SELECT 'project defaults grouped by agent' WHERE EXISTS (
@@ -281,5 +287,3 @@ CREATE VIEW managed_item AS
          WHERE "deploymentId" = d.id AND action = 'created' ORDER BY id LIMIT 1),
         d."projectId", d."archivedAt", d."archivedById", NOT d.enabled
  FROM "Deployment" d;
-
-COMMIT;

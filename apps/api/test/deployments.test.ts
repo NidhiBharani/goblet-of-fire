@@ -414,8 +414,12 @@ test('a model call of today counts towards today’s spend when its reply was ad
   } finally {
     await database.$disconnect();
   }
-  const { deployments } = dashboardSchema.parse(await admin.read('GET', project + '/dashboard'));
+  const { deployments, liveUsage } = dashboardSchema.parse(
+    await admin.read('GET', project + '/dashboard'),
+  );
   expect(deployments.find((d) => d.id === deploymentId)).toMatchObject({ spentTodayUsd: 0.25 });
+  // The last place is the past 24 hours, so this reply is the only one in the place before it.
+  expect(liveUsage.callsByDay.slice(0, 6)).toEqual([0, 0, 0, 0, 0, 1]);
 });
 
 test('a decision maker deploys without editing, while a reviewer chats privately without reading instructions', async () => {

@@ -55,11 +55,23 @@ pnpm goblet access  # Single-use link, private terminal only
 
 Named volumes are the default. To use local directories, set `POSTGRES_DATA=./data/postgres` and `REDIS_DATA=./data/redis` before first start. Changing paths does not migrate data. Keep `.env` and `data/` private.
 
-On a clean, compatible deployment run `git pull --ff-only origin main`, then repeat `pnpm goblet up -d --build --wait`. If the migration stops at an older record, [move or delete it](../adr/0021-current-records-only.md) first.
+On a clean, compatible deployment run `git pull --ff-only origin main`, then repeat `pnpm goblet up -d --build --wait`. If the migration stops at older records, see [below](#older-records).
 
 For a lost first-admin link use `pnpm goblet run --rm migrate node dist/setup.js --new-link`. The default expiry is 24 hours. Keep setup logs and expanded Compose settings private.
 
 </details>
+
+## Older records
+
+The platform [reads only the records it writes today](../adr/0021-current-records-only.md). A migration that finds older ones names them, changes nothing and keeps the platform from starting.
+
+- **Start again.** Copy out what you need, then start with an empty database. This is the only way when it names live configs, deployment changes, combined configs or reports, because those tables refuse deletion.
+- **Continue.** For any other kind, move or delete the named records in PostgreSQL. Then mark the attempt as rolled back and start the platform again:
+
+```sh
+pnpm goblet run --rm migrate node_modules/.bin/prisma migrate resolve --rolled-back 20261230050000_remove_legacy
+pnpm goblet up -d --build --wait
+```
 
 ## Live calls
 

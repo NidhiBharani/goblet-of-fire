@@ -282,6 +282,20 @@ test('components and overrides explain unsupported settings before execution', a
       await admin.call('POST', sample + '/resolve-config', { ...pair, overrides: settings }),
     ).toMatchObject(invalid);
   }
+  const modelBody = { ...input, modelEntryVersionId };
+  const harnessBody = { ...input, harnessBuildId };
+  for (const [kind, body] of [
+    ['model', { ...modelBody, reason: ' ' }],
+    ['harness', { ...harnessBody, reason: ' ' }],
+    ['model', { ...modelBody, settings: { temperature: 'hot' } }],
+    ['model', { ...modelBody, settings: { temperature: -0.1 } }],
+    ['model', { ...modelBody, settings: { maxOutputTokens: 0 } }],
+    ['harness', { ...harnessBody, settings: { stepBudget: null } }],
+    ['harness', { ...harnessBody, settings: { stepBudget: 1.5 } }],
+    ['harness', { ...harnessBody, settings: { tokenBudget: '5000' } }],
+    ['harness', { ...harnessBody, settings: { colour: 'red' } }],
+  ] as const)
+    await admin.ok(400, 'POST', sample + '/' + kind + '-configs', body);
   await admin.ok(400, 'POST', sample + '/model-configs', {
     ...input,
     modelEntryVersionId: harnessBuildId,

@@ -116,7 +116,11 @@ const rows: [string, string, string][] = [
   ['api', 'reports', 'trail mcp-report-decision'],
   ['api', 'reports results', 'run-usage'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
-  ['api', 'platform', 'projects demo health sample-project seeded-project start-up status'],
+  [
+    'api',
+    'platform',
+    'projects demo health remove-legacy sample-project seeded-project start-up status',
+  ],
   ['trials-1', 'experiments', 'experiment-run'],
   ['trials-10', 'results', 'run-calibration'],
   ['trials-11', 'experiments', 'run-control'],

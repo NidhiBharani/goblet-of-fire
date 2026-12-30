@@ -59,7 +59,8 @@ function repeat() {
       });
     } catch (error) {
       accepted.value = false;
-      await readAgain();
+      // The reason does not wait for this.
+      void readAgain();
       throw error;
     }
   });

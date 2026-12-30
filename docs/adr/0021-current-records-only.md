@@ -6,7 +6,8 @@ The first versions stored agents, agent profiles and one combined config. [ADR-0
 
 - Every config version names a model config version and a harness config version. Every deployment, deployment change and API key names what it uses. The database enforces this, and no reader fills a gap with a default.
 - Agents, agent profiles, the shared Chat and API publication and their routes are gone. Old addresses answer 404.
-- One forward migration removes the tables and columns. It stops and names what it found when an older record still holds data, and changes nothing. Move or delete those records, then run it again.
+- Importing tasks from a folder on the server is gone too, with `TASKS_FOLDER`. Nothing in the app called it. Upload the folder or an archive instead.
+- One forward migration removes the tables and columns. It stops and names what it found when an older record still holds data, and changes nothing. [Operations](../wiki/operations.md#older-records) says how to continue.
 - A later change of a stored shape converts or refuses existing rows in its own migration. Code that tolerates two shapes is not a substitute.
 
 ## Consequences

@@ -246,8 +246,8 @@ function attempt(action: () => Promise<void>): Promise<void> {
     try {
       await action();
     } catch (error) {
-      // An admin may have changed a limit since the page was opened.
-      await Promise.all([limits.readAgain(), projectBudget.readAgain()]);
+      // An admin may have changed a limit since the page was opened. The reason does not wait for it.
+      void Promise.all([limits.readAgain(), projectBudget.readAgain()]);
       throw error;
     }
   });
