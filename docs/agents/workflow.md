@@ -73,7 +73,7 @@ Update [the test map](../../packages/testing/selection.ts) for every new source 
 
 Parts include `checks`, `api`, `api-size`, `node`, `eval`, `harness`, `trials-1`–`trials-16`, `browser-1`–`browser-7`, `browser-clean` and `journeys`.
 
-- `harness` runs `harness-kit` plus each installed harness part, such as `harness-pi`. Each part runs all real releases via `--harness` and any tests in the folder. A harness in any language needs only its [manifest and canned scripts](../wiki/process.md) to get a part.
+- `harness` runs `harness-kit` plus each installed harness part, such as `harness-pi`. Each part runs all real releases via `--harness` and any pytest files in the folder's `tests/`. Tests in `process/` run in its image build. A harness in any language needs only its [manifest and canned scripts](../wiki/process.md) to get a part.
 - Clean-clone checks follow the README in a temporary copy. Platform verifies the recording. Only `pnpm --filter @goblet/api record:demo` writes it.
 
 </details>

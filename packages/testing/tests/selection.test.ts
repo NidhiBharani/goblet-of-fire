@@ -151,6 +151,11 @@ await test('a harness in any language needs only its manifest to get the kit as 
   );
   const { tags } = selectChanges([folder + 'process/echo'], found);
   assert.ok(tags.includes('models'));
+  // Its image build runs these. The same names elsewhere still need a part.
+  for (const name of ['echo.test.mjs', 'src/echo.spec.ts', 'test_echo.py']) {
+    assert.ok(!isTest(folder + 'process/' + name), name);
+    assert.ok(isTest(folder + 'tests/' + name), name);
+  }
 });
 
 await test('one module omits journeys, crossing modules adds them and unknown paths include checks', () => {

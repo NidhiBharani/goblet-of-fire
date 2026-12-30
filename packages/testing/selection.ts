@@ -204,6 +204,8 @@ export function affected(file: string, tests: Inventory) {
   return tests.get(file)?.tags ?? sources.find(([pattern]) => pattern.test(file))?.[1].split(' ');
 }
 export function isTest(file: string) {
+  // A process harness can be in any language, so its image build runs its source's own tests.
+  if (/^eval\/harnesses\/[^/]+\/process\//.test(file)) return false;
   return /^(apps|packages|eval|e2e)\/.*(\.(test|spec)\.[cm]?[jt]sx?$|\/(test_[^/]+|[^/]+_test)\.py$)/.test(
     file,
   );
