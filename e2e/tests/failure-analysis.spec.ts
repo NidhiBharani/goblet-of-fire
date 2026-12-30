@@ -88,6 +88,8 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(table.getByRole('row').nth(1).getByText('Baseline')).toHaveCount(2);
   await expect(table.getByRole('row').nth(1).getByText('Baseline').first()).toBeVisible();
   await tab('Failures').click();
+  // The filter of the page before is there until this one has loaded.
+  await expect(page).toHaveURL(/\/failures/);
   await filter(page).getByRole('button', { name: 'Left out' }).click();
   const pending = region(page, 'Needs classification');
   await expect(pending.getByRole('article')).toHaveCount(1);
