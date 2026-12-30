@@ -93,26 +93,26 @@ The folder name must match the key. Reusing a key in the same set can replace yo
 | Implementation | Contract |
 | --- | --- |
 | [Process · any language](process.md) | Declare `command` as an argument array. Read one JSON request on stdin. Write events and one terminal result to stdout. [JavaScript example](../examples/stdio/process/echo) |
-| [In-process · Python](../../python/runner/src/runner/adapter.py) | Omit `command`. Export `Adapter` from `adapter.py` with `capabilities`, `prepare`, `run_session`, `cancel`, `report`, `collect` and `clean_up`. |
+| [In-process · Python](../../eval/runner/src/runner/adapter.py) | Omit `command`. Export `Adapter` from `adapter.py` with `capabilities`, `prepare`, `run_session`, `cancel`, `report`, `collect` and `clean_up`. |
 
 ### Register a new build
 
-Create `python/harnesses/<name>/`. Discovery reads the manifest. Adding a release requires no shared dispatch code.
+Create `eval/harnesses/<name>/`. Discovery reads the manifest. Adding a release requires no shared dispatch code.
 
 | File | Responsibility |
 | --- | --- |
 | `manifest.json` | Folder name, release, image base and optional executable. Use `other_versions` for older builds. |
-| `capabilities.json` | Declare supported settings, who applies them and release-specific limits. [Example](../../python/harnesses/hermes/capabilities.json) |
-| `normalization.json` (optional) | Map release versions or `*` to [settings that execute identically](../../python/harnesses/opencode/normalization.json). |
+| `capabilities.json` | Declare supported settings, who applies them and release-specific limits. [Example](../../eval/harnesses/hermes/capabilities.json) |
+| `normalization.json` (optional) | Map release versions or `*` to [settings that execute identically](../../eval/harnesses/opencode/normalization.json). |
 | `Dockerfile` | Install `HARNESS_VERSION`. In the final `FROM runner` stage, copy one manifest and its adapter under `/app/harnesses/<name>/`. Put non-Python source in `process/`. |
-| `scripts/` and `tests/scripts/` | Exercise the program’s own tools, cancellation, faults, profiles and supported memory. [Second adapter test](../../python/adapter_kit/tests/test_second_adapter.py) |
+| `scripts/` and `tests/scripts/` | Exercise the program’s own tools, cancellation, faults, profiles and supported memory. [Second adapter test](../../eval/adapter_kit/tests/test_second_adapter.py) |
 
 ### Verify and install
 
 Start Docker. Replace `local-hermes` with the adapter folder name. Never copy kit results from another release.
 
 ```sh
-uv run --directory python pytest adapter_kit --verbose --harness local-hermes \
+uv run --directory eval pytest adapter_kit --verbose --harness local-hermes \
   --ignore=adapter_kit/tests/test_second_adapter.py
 ```
 
@@ -120,7 +120,7 @@ uv run --directory python pytest adapter_kit --verbose --harness local-hermes \
 2. Run `docker compose up --build -d` and check **Harness adapters → Installed versions**.
 3. Choose the build in **Harness Configs**. **Install version** restores a previously removed release.
 
-[Kit cases](../../python/adapter_kit/tests/test_adapters.py) · [Image build](../../python/runner/images.hcl) · [Registration](../../apps/api/src/setup/harness-folder.ts) · [Eligibility check](../../apps/api/src/adapters/builds.ts)
+[Kit cases](../../eval/adapter_kit/tests/test_adapters.py) · [Image build](../../eval/runner/images.hcl) · [Registration](../../apps/api/src/setup/harness-folder.ts) · [Eligibility check](../../apps/api/src/adapters/builds.ts)
 
 ## Add a model
 

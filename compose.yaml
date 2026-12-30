@@ -188,7 +188,7 @@ services:
     restart: unless-stopped
 
   grading:
-    build: { context: python, target: grading }
+    build: { context: eval, target: grading }
     networks: [control]
     restart: unless-stopped
     healthcheck:
@@ -199,12 +199,12 @@ services:
         - -c
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)
 
-  # Builds the runner image of every harness folder in python/harnesses, under the name in its
+  # Builds the runner image of every harness folder in eval/harnesses, under the name in its
   # manifest. This is no container: Compose runs the program itself, as whoever ran Compose, so no
   # service gets a way to Docker. The orchestrator starts the images, one container per trial.
   runner-images:
     provider:
-      type: ./python/runner/build-images
+      type: ./eval/runner/build-images
       options: { tag: '${IMAGE_TAG:-local}' }
 
   postgres:

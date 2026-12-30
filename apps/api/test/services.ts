@@ -54,15 +54,7 @@ export async function startRedis(): Promise<RunningService> {
 export async function startGradingService(): Promise<RunningService> {
   // Runs on one machine never share an image, so each can remove its own.
   const image = `gof-test-grading-${randomBytes(4).toString('hex')}`;
-  const build = [
-    'build',
-    '--quiet',
-    '--target',
-    'grading',
-    '--tag',
-    image,
-    resolve(repo, 'python/'),
-  ];
+  const build = ['build', '--quiet', '--target', 'grading', '--tag', image, resolve(repo, 'eval/')];
   execFileSync('docker', build, { stdio: 'pipe' });
   const container = await new GenericContainer(image)
     .withExposedPorts(8000)

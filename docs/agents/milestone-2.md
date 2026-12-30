@@ -4,7 +4,7 @@
 
 Historical coverage plan for [issue #20](https://github.com/NidhiBharani/goblet-of-fire/issues/20). These notes predate execution and the running walkthrough. See the [assertion map](test-splits.md) for later splits.
 
-[Browser tests](../../e2e/tests/) · [API tests](../../apps/api/test/) · [Grading tests](../../python/grading/tests/)
+[Browser tests](../../e2e/tests/) · [API tests](../../apps/api/test/) · [Grading tests](../../eval/grading/tests/)
 
 <details>
 <summary>RUN · Experiment setup, queue and limits</summary>

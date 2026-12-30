@@ -24,7 +24,7 @@ GENERATOR = "packages/contracts/scripts/generate.ts"
 GATE = "package.json"
 """Runs the format, lint, types and tests of both languages. No service starts from it."""
 
-THIS_FILE = "python/adapter_kit/tests/test_language_split.py"
+THIS_FILE = "eval/adapter_kit/tests/test_language_split.py"
 """Holds examples of what must be found."""
 
 _JAVASCRIPT_FILES = {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue"}
@@ -85,7 +85,7 @@ _QUOTED = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\
 
 
 def side_of(file: str) -> str:
-    return "Python" if file.startswith("python/") else "TypeScript"
+    return "Python" if file.startswith("eval/") else "TypeScript"
 
 
 def language_of(file: str, text: str) -> str | None:
@@ -107,7 +107,7 @@ def language_of(file: str, text: str) -> str | None:
 def problems(file: str, text: str) -> list[str]:
     """What breaks the split in one file, or nothing."""
     # A process adapter may target any runtime inside its own image.
-    if re.fullmatch(r"python/harnesses/[^/]+/process/.+", file):
+    if re.fullmatch(r"eval/harnesses/[^/]+/process/.+", file):
         return []
     # Only task and numbered TaskStep inputs, reference files and graders are task data.
     if re.fullmatch(
@@ -138,8 +138,7 @@ def _in_typescript(file: str, text: str) -> Iterator[str]:
     code = _COMMENT.sub("", text)
     # The suite selector is the test gate. Only its pytest invocation crosses the split.
     if file == "packages/testing/runner.ts":
-        code = re.sub(r"'uv',\s*'run',\s*'--directory',\s*'python',\s*'pytest',", "", code)
-        code = code.replace("['python', 'harness'].includes(part)", "")
+        code = re.sub(r"'uv',\s*'run',\s*'--directory',\s*'eval',\s*'pytest',", "", code)
     if file == "packages/testing/tests/selection.test.ts":
         # The map tests iterate over arrays of literal example filenames.
         code = re.sub(r"for \(const \w+ of \[(?:\s*'[\w./-]+',?\s*)+\]\)", "", code)
@@ -153,16 +152,14 @@ def _in_typescript(file: str, text: str) -> Iterator[str]:
             r"(?:\b(?:path|command|content)\s*:|\b(?:suite|fill|toContain)\()\s*$", before
         ):
             continue
-        # Test selection uses a group name and paths as data, including a changed-file example.
-        if file == "packages/testing/selection.ts":
-            if quoted == "python" and re.search(r"(?:\[|part ===|add\(file,)\s*$", before):
-                continue
-            if (
-                quoted.startswith("python/")
-                and quoted.endswith(".py")
-                and re.search(r"file ===\s*$", before)
-            ):
-                continue
+        # The test selector compares paths without executing them.
+        if (
+            file == "packages/testing/selection.ts"
+            and quoted.startswith("eval/")
+            and quoted.endswith(".py")
+            and re.search(r"file ===\s*$", before)
+        ):
+            continue
         if _PYTHON_PROGRAM.search(quoted):
             yield f"starts or imports Python: {quoted}"
         if quoted in _PYTHON_IN_JAVASCRIPT:
@@ -243,11 +240,11 @@ def test_the_two_languages_keep_to_their_sides() -> None:
         ("tasks/SUM-1/steps/1/solution/add.py", ""),
         ("tasks/SUM-1/steps/1/worker.py", ""),
         ("apps/tasks/SUM-1/steps/1/files/add.py", ""),
-        ("python/runner/src/runner/queue.ts", ""),
-        ("python/grading/src/grading/page.vue", ""),
-        ("python/harnesses/new/adapter.mjs", ""),
-        ("python/adapter_kit/package.json", "{}"),
-        ("python/runner/start", "#!/usr/bin/env node\n"),
+        ("eval/runner/src/runner/queue.ts", ""),
+        ("eval/grading/src/grading/page.vue", ""),
+        ("eval/harnesses/new/adapter.mjs", ""),
+        ("eval/adapter_kit/package.json", "{}"),
+        ("eval/runner/start", "#!/usr/bin/env node\n"),
     ],
 )
 def test_finds_a_file_on_the_wrong_side(file: str, text: str) -> None:
@@ -257,27 +254,27 @@ def test_finds_a_file_on_the_wrong_side(file: str, text: str) -> None:
 @pytest.mark.parametrize(
     ("file", "text"),
     [
-        ("packages/testing/tests/selection.test.ts", "execFile('python/runner/run.py')"),
+        ("packages/testing/tests/selection.test.ts", "execFile('eval/runner/run.py')"),
         ("packages/testing/runner.ts", "spawn('python', ['-m', 'grading'])"),
-        ("packages/testing/selection.ts", "exec('python/runner/worker.py')"),
+        ("packages/testing/selection.ts", "exec('eval/runner/worker.py')"),
         ("apps/api/src/a.ts", "spawn('python3', ['-m', 'grading'])"),
         ("apps/api/src/a.ts", "execFileSync('uv', ['run', 'uvicorn', app])"),
-        ("apps/api/src/a.ts", 'exec("cd python && python -m runner")'),
+        ("apps/api/src/a.ts", 'exec("cd eval && python -m runner")'),
         ("apps/api/src/a.ts", "exec(`${folder}/.venv/bin/python -m runner`)"),
-        ("apps/api/src/a.ts", "spawn(resolve(repo, 'python/grading/score.py'))"),
+        ("apps/api/src/a.ts", "spawn(resolve(repo, 'eval/grading/score.py'))"),
         ("apps/api/src/a.ts", "import { PythonShell } from 'python-shell';"),
-        ("apps/web/src/A.vue", "<script>import x from '../../../python/a.py?raw';</script>"),
+        ("apps/web/src/A.vue", "<script>import x from '../../../eval/a.py?raw';</script>"),
         ("apps/api/package.json", '{ "scripts": { "test": "uv run pytest" } }'),
         ("Dockerfile", 'CMD ["python", "-m", "grading"]'),
-        ("python/runner/src/runner/a.py", "subprocess.run(['node', 'dist/main.js'])"),
+        ("eval/runner/src/runner/a.py", "subprocess.run(['node', 'dist/main.js'])"),
         (
-            "python/runner/src/runner/a.py",
+            "eval/runner/src/runner/a.py",
             "subprocess.run('cd apps/api && pnpm start', shell=True)",
         ),
-        ("python/runner/src/runner/a.py", "subprocess.run([str(REPO / 'apps/api/src/main.ts')])"),
-        ("python/runner/src/runner/a.py", "docker('exec', name, 'node', '--eval', ask)"),
-        ("python/runner/src/runner/a.py", "import execjs"),
-        ("python/runner/build", "#!/bin/sh\nset -eu\nexec node build.mjs\n"),
+        ("eval/runner/src/runner/a.py", "subprocess.run([str(REPO / 'apps/api/src/main.ts')])"),
+        ("eval/runner/src/runner/a.py", "docker('exec', name, 'node', '--eval', ask)"),
+        ("eval/runner/src/runner/a.py", "import execjs"),
+        ("eval/runner/build", "#!/bin/sh\nset -eu\nexec node build.mjs\n"),
     ],
 )
 def test_finds_one_side_importing_or_starting_the_other(file: str, text: str) -> None:
@@ -287,12 +284,12 @@ def test_finds_one_side_importing_or_starting_the_other(file: str, text: str) ->
 @pytest.mark.parametrize(
     ("file", "text"),
     [
-        ("python/grading/src/grading/a.py", "from redis.asyncio import Redis"),
-        ("python/grading/src/grading/a.py", "import psycopg"),
-        ("python/grading/src/grading/a.py", "url = os.environ['DATABASE_URL']"),
-        ("python/grading/src/grading/a.py", "connect('postgresql://goblet@postgres/goblet')"),
-        ("python/grading/pyproject.toml", 'dependencies = ["psycopg[binary]>=3"]'),
-        ("python/uv.lock", '[[package]]\nname = "sqlalchemy"\n'),
+        ("eval/grading/src/grading/a.py", "from redis.asyncio import Redis"),
+        ("eval/grading/src/grading/a.py", "import psycopg"),
+        ("eval/grading/src/grading/a.py", "url = os.environ['DATABASE_URL']"),
+        ("eval/grading/src/grading/a.py", "connect('postgresql://goblet@postgres/goblet')"),
+        ("eval/grading/pyproject.toml", 'dependencies = ["psycopg[binary]>=3"]'),
+        ("eval/uv.lock", '[[package]]\nname = "sqlalchemy"\n'),
     ],
 )
 def test_finds_python_at_the_queue_or_the_database(file: str, text: str) -> None:
@@ -303,19 +300,19 @@ def test_finds_python_at_the_queue_or_the_database(file: str, text: str) -> None
     ("file", "text"),
     [
         ("apps/api/src/a.ts", "// `python -m runner` runs in the container\n"),
-        ("apps/api/src/a.ts", "resolve(repo, 'python/harnesses', file)"),
+        ("apps/api/src/a.ts", "resolve(repo, 'eval/harnesses', file)"),
         ("apps/api/src/a.ts", "throw new Error('No Python here. The node is gone.')"),
-        ("python/runner/src/runner/a.py", '"""node reads main.ts."""'),
-        ("python/runner/src/runner/a.py", "raise ValueError('The node has no tests')"),
-        ("python/harnesses/new/Dockerfile", "RUN npm install --prefix /opt/new new-harness"),
+        ("eval/runner/src/runner/a.py", '"""node reads main.ts."""'),
+        ("eval/runner/src/runner/a.py", "raise ValueError('The node has no tests')"),
+        ("eval/harnesses/new/Dockerfile", "RUN npm install --prefix /opt/new new-harness"),
         ("README.md", "`uv run pytest`"),
         ("tasks/SUM-1/files/add.py", "print(42)"),
         ("tasks/SUM-1/steps/1/files/add.py", "print(42)"),
         ("tasks/SUM-1/steps/2/graders/test_add.py", "assert 40 + 2 == 42"),
         ("tasks/SUM-1/steps/12/solution/files/src/add.py", "print(42)"),
         ("apps/web/src/tasks/draft.ts", "{ command: 'pytest' }"),
-        ("python/harnesses/new/process/adapter.mjs", "import fs from 'node:fs'"),
-        ("python/harnesses/new/adapter.py", "provider = {'npm': 'sdk'}"),
+        ("eval/harnesses/new/process/adapter.mjs", "import fs from 'node:fs'"),
+        ("eval/harnesses/new/adapter.py", "provider = {'npm': 'sdk'}"),
         (GENERATOR, "execFileSync('uv', ['run', 'datamodel-codegen'])"),
     ],
 )

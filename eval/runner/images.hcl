@@ -1,5 +1,5 @@
 # One image per version. The newest also keeps the original name for existing configs.
-# The fields come from one manifest.json. Paths start at python/
+# The fields come from one manifest.json. Paths start at eval/
 
 variable "TAG" {}
 

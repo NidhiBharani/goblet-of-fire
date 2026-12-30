@@ -30,9 +30,9 @@ from contracts import (
 from runner import HOME, OUTPUT_FILE, SPEC_FILE
 
 REPO = Path(__file__).parents[4]
-HARNESSES = REPO / "python" / "harnesses"
-_KIT_SCRIPTS = REPO / "python" / "adapter_kit" / "scripts"
-_BUILD_IMAGES = REPO / "python" / "runner" / "build-images"
+HARNESSES = REPO / "eval" / "harnesses"
+_KIT_SCRIPTS = REPO / "eval" / "adapter_kit" / "scripts"
+_BUILD_IMAGES = REPO / "eval" / "runner" / "build-images"
 
 GRACE_SECONDS = 10
 """How long a cancelled run has to end. Docker's own default."""
@@ -119,7 +119,7 @@ class Trials:
             docker(
                 *("run", "--detach", "--name", name, "--network", name),
                 *("--network-alias", "gateway"),
-                *("--volume", f"{REPO / 'python'}:/python:ro"),
+                *("--volume", f"{REPO / 'eval'}:/eval:ro"),
                 *("--env", f"CANNED_MODEL_SCRIPTS={','.join(folders)}"),
                 images[0],
             )

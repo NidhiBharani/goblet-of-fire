@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the runner image of every harness: each folder in python/harnesses with a manifest.json gets
+# Builds the runner image of every harness: each folder in eval/harnesses with a manifest.json gets
 # one, under the image name in it. Nothing lists the harnesses.
 #
 #   build-images TAG            builds them all with this tag
@@ -40,7 +40,7 @@ if [ "${1-}" = compose ]; then
     name=$(basename "$(dirname "$manifest")")
     # Compose does not show what a build prints.
     build "$tag" "$manifest" >&2 ||
-      failed "no image for $manifest. To see why: python/runner/build-images $tag $name"
+      failed "no image for $manifest. To see why: eval/runner/build-images $tag $name"
   done
   exit 0
 fi

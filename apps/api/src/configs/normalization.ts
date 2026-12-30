@@ -9,7 +9,7 @@ const root =
   process.env['HARNESSES_FOLDER'] ||
   (existsSync('harnesses')
     ? 'harnesses'
-    : resolve(import.meta.dirname, '../../../../python/harnesses'));
+    : resolve(import.meta.dirname, '../../../../eval/harnesses'));
 const releases = z.record(z.string(), normalizationSchema);
 const rules = new Map(
   globSync('*/normalization.json', { cwd: root }).map((path) => {

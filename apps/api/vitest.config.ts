@@ -48,7 +48,7 @@ export default defineConfig({
         test: {
           setupFiles: process.env['GOF_TIMES'] ? ['./test/test-hooks.ts'] : [],
           name: 'trials',
-          include: [...wholePlatform, '../../python/harnesses/*/tests/*.test.ts'],
+          include: [...wholePlatform, '../../eval/harnesses/*/tests/*.test.ts'],
           fileParallelism: false,
           hookTimeout: 400_000,
           testTimeout: 180_000,

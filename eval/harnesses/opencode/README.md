@@ -11,5 +11,5 @@ The CLI reports completed tools. During pauses, the adapter reads running parts 
 [Folder tests](tests/test_opencode.py) cover active tools, skill loading, command failures and token-file cleanup. On upgrade, change [manifest](manifest.json) and [capabilities](capabilities.json) together. Run from the repository root with Docker and check [kit results](kit-results.json).
 
 ```sh
-uv run --directory python --frozen pytest --harness opencode adapter_kit/tests/test_adapters.py harnesses/opencode
+uv run --directory eval --frozen pytest --harness opencode adapter_kit/tests/test_adapters.py harnesses/opencode
 ```

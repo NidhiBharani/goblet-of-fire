@@ -45,13 +45,13 @@ Keep task data outside Git. Create a private folder with `task.yaml`, `prompt.md
 
 ## Add a harness
 
-Use any language. Put the executable in the runner image and declare its `command` in `python/harnesses/<name>/manifest.json`. Implement [two JSON operations](docs/wiki/process.md), `describe` and `run`. Add capabilities, a Dockerfile and scripts, then pass the kit and rebuild Compose.
+Use any language. Put the executable in the runner image and declare its `command` in `eval/harnesses/<name>/manifest.json`. Implement [two JSON operations](docs/wiki/process.md), `describe` and `run`. Add capabilities, a Dockerfile and scripts, then pass the kit and rebuild Compose.
 
 ```sh
-uv run --directory python pytest -q adapter_kit/tests/test_process_adapter.py
+uv run --directory eval pytest -q adapter_kit/tests/test_process_adapter.py
 ```
 
-[JavaScript example](docs/examples/stdio/process/echo) · [Build a second adapter](docs/wiki/extend.md#add-a-harness) · [Hermes](python/harnesses/hermes) · [OpenCode](python/harnesses/opencode) · [Pi](python/harnesses/pi)
+[JavaScript example](docs/examples/stdio/process/echo) · [Build a second adapter](docs/wiki/extend.md#add-a-harness) · [Hermes](eval/harnesses/hermes) · [OpenCode](eval/harnesses/opencode) · [Pi](eval/harnesses/pi)
 
 ## Add a model
 

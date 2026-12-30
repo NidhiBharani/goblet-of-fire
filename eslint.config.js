@@ -8,7 +8,7 @@ export default defineConfig(
   globalIgnores([
     '.claude/',
     'docs/',
-    'python/',
+    'eval/',
     '**/dist/',
     '**/generated/',
     '**/test-results/',

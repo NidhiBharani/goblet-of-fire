@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { harnessLabel, manifests } from './compose.js';
 
-const folder = resolve(import.meta.dirname, '../python/harnesses');
+const folder = resolve(import.meta.dirname, '../eval/harnesses');
 function textField(data: unknown, key: string): string {
   const found = field(data, key);
   if (typeof found !== 'string') throw new Error('Missing ' + key);

@@ -1,10 +1,10 @@
 # How Pi runs headless
 
-[Adapter](../../python/harnesses/pi/adapter.py) · [Pinned package 1.11.0](https://www.npmjs.com/package/@earendil-works/pi-coding-agent/v/1.11.0) · [Integration tests](../../python/harnesses/pi/tests/test_pi.py)
+[Adapter](../../eval/harnesses/pi/adapter.py) · [Pinned package 1.11.0](https://www.npmjs.com/package/@earendil-works/pi-coding-agent/v/1.11.0) · [Integration tests](../../eval/harnesses/pi/tests/test_pi.py)
 
 ## Mode
 
-JSON mode accepts a prompt on stdin, emits one event per line and exits. RPC would keep a command channel open between prompts. The [runner](../../python/runner/src/runner/process.py) already owns process lifetime and cancellation.
+JSON mode accepts a prompt on stdin, emits one event per line and exits. RPC would keep a command channel open between prompts. The [runner](../../eval/runner/src/runner/process.py) already owns process lifetime and cancellation.
 
 ## Flags and settings for an unattended run
 

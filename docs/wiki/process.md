@@ -31,7 +31,7 @@ sequenceDiagram
 }
 ```
 
-Use an absolute executable followed by argument strings. The runner invokes it directly. Without `command`, the [loader](../../python/runner/src/runner/harnesses.py) uses the existing Python adapter.
+Use an absolute executable followed by argument strings. The runner invokes it directly. Without `command`, the [loader](../../eval/runner/src/runner/harnesses.py) uses the existing Python adapter.
 
 ## Wire format
 
@@ -40,7 +40,7 @@ Read one UTF-8 JSON line from stdin through EOF. Write one object per line to st
 | Operation | Input | Required response |
 | --- | --- | --- |
 | `describe` | `{"protocol":1,"op":"describe"}` | One `description` within 10 seconds. Return the installed `version` and [all seven capabilities](../examples/stdio/process/echo). |
-| `run` | `protocol: 1`, `op: "run"`, [`spec`](../../packages/contracts/examples/TrialSpec.json), `home`, `workspace` | Optional [session events](../../python/runner/src/runner/adapter.py), then exactly one `result`. The working directory is the workspace. |
+| `run` | `protocol: 1`, `op: "run"`, [`spec`](../../packages/contracts/examples/TrialSpec.json), `home`, `workspace` | Optional [session events](../../eval/runner/src/runner/adapter.py), then exactly one `result`. The working directory is the workspace. |
 
 ```json
 {"type":"result","ending":"finished","answer":"OK","usage":{"steps":1,"input_tokens":12,"output_tokens":1}}
@@ -56,7 +56,7 @@ The [Node.js probe](../examples/stdio) echoes input offline. It exercises the tr
 
 ```sh
 printf '%s\n' '{"protocol":1,"op":"describe"}' | docs/examples/stdio/process/echo
-uv run --directory python pytest -q adapter_kit/tests/test_process_adapter.py
+uv run --directory eval pytest -q adapter_kit/tests/test_process_adapter.py
 ```
 
-[Bridge](../../python/runner/src/runner/process_adapter.py) · [Example Dockerfile](../examples/stdio/Dockerfile) · [Protocol tests](../../python/adapter_kit/tests/test_process_adapter.py)
+[Bridge](../../eval/runner/src/runner/process_adapter.py) · [Example Dockerfile](../examples/stdio/Dockerfile) · [Protocol tests](../../eval/adapter_kit/tests/test_process_adapter.py)

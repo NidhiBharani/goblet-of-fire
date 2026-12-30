@@ -56,7 +56,7 @@ await test('shared changes widen selection and unrelated paths have no inferred 
     'compose.yaml',
     'apps/web/src/ui/Table.vue',
     'apps/api/prisma/schema.prisma',
-    'python/runner/src/runner/main.py',
+    'eval/runner/src/runner/main.py',
     'packages/contracts/schema/Plan.json',
     'packages/testing/runner.ts',
     'packages/testing/tests/selection.test.ts',
@@ -103,6 +103,16 @@ await test('results includes all three languages and leaves role journeys out', 
     assert.ok(output.includes(name));
   assert.doesNotMatch(output, /-journey\.spec\.ts|test_grade\.py|accounts\.spec\.ts/);
 });
+await test('eval selects grading and contract tests separately from the harness kit', () => {
+  const output = plan('eval');
+  for (const file of [
+    'eval/grading/tests/test_compare.py',
+    'eval/contracts/tests/test_contracts.py',
+  ])
+    assert.ok(output.includes(file), file);
+  assert.doesNotMatch(output, /eval\/(adapter_kit|harnesses)\//);
+});
+
 await test('the release plan includes each file once, with one kit selection per installed harness', () => {
   const output = plan('all').split(/\s+/);
   for (const file of tests.keys())
@@ -122,7 +132,7 @@ await test('the release plan includes each file once, with one kit selection per
     assert.ok(selected.split(' ').some(isAdapterKit));
     assert.ok(together.includes(selected));
     for (const file of selected.split(' ').slice(1))
-      assert.ok(isAdapterKit(file) || file.startsWith('python/harnesses/' + part.slice(8) + '/'));
+      assert.ok(isAdapterKit(file) || file.startsWith('eval/harnesses/' + part.slice(8) + '/'));
   }
   assert.doesNotMatch(plan('harness-kit'), /test_adapters\.py/);
 });

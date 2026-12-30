@@ -8,7 +8,7 @@ Put `[canned-model: wrong-answer]` in a user message to select [wrong-answer.jso
 
 ## Scripts
 
-Add a JSON file to [scripts](scripts) or the relevant [harness folder](../../python/harnesses). `CANNED_MODEL_SCRIPTS` lists comma-separated directories. Startup rejects invalid scripts, duplicate names and a missing default.
+Add a JSON file to [scripts](scripts) or the relevant [harness folder](../../eval/harnesses). `CANNED_MODEL_SCRIPTS` lists comma-separated directories. Startup rejects invalid scripts, duplicate names and a missing default.
 
 ```json
 {

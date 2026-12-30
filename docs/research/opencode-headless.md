@@ -1,6 +1,6 @@
 # How OpenCode runs headless
 
-[Adapter](../../python/harnesses/opencode/adapter.py) · [Pinned release 1.19.6](https://github.com/anomalyco/opencode/tree/v1.19.6/packages) · [CLI](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/cli.mdx)
+[Adapter](../../eval/harnesses/opencode/adapter.py) · [Pinned release 1.19.6](https://github.com/anomalyco/opencode/tree/v1.19.6/packages) · [CLI](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/cli.mdx)
 
 ## One session
 
@@ -15,7 +15,7 @@
 
 ## Files and network
 
-The adapter sets [inline configuration](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/config.mdx) with one gateway provider, explicit instructions and tool permissions. Project config, automatic downloads and default plugins are disabled. The [image](../../python/harnesses/opencode/Dockerfile) includes ripgrep.
+The adapter sets [inline configuration](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/config.mdx) with one gateway provider, explicit instructions and tool permissions. Project config, automatic downloads and default plugins are disabled. The [image](../../eval/harnesses/opencode/Dockerfile) includes ripgrep.
 
 ## Agent settings
 
@@ -23,4 +23,4 @@ The gateway enforces step limits because the native final-summary prompt can sti
 
 ## Checks against the canned model
 
-[Regression tests](../../python/harnesses/opencode/tests/test_opencode.py) exercise cancellation before a delayed write, nonzero command exits and workspace instructions with project config disabled.
+[Regression tests](../../eval/harnesses/opencode/tests/test_opencode.py) exercise cancellation before a delayed write, nonzero command exits and workspace instructions with project config disabled.

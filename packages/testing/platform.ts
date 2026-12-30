@@ -83,13 +83,13 @@ export function timed<T>(label: string, run: () => T): T {
 
 function inputs(tasks: string) {
   const groups: Record<string, RegExp> = {
-    api: /^(apps\/api\/(src|prisma|demo)\/|python\/harnesses\/[^/]+\/(manifest|kit-results|capabilities|test-tasks)\.json|docs\/reference\/capability-map\/)/,
+    api: /^(apps\/api\/(src|prisma|demo)\/|eval\/harnesses\/[^/]+\/(manifest|kit-results|capabilities|normalization|test-tasks)\.json|docs\/reference\/capability-map\/)/,
     web: /^apps\/(web\/|api\/src\/)/,
     gateway: /^apps\/gateway\//,
     'egress-proxy': /^apps\/egress-proxy\//,
-    'canned-model': /^(apps\/canned-model\/|python\/harnesses\/[^/]+\/scripts\/)/,
-    grading: /^python\/(grading\/|contracts\/|Dockerfile|pyproject.toml|uv.lock|.dockerignore)/,
-    'test-runner': /^python\/(Dockerfile|run_checks\.py|\.dockerignore)$/,
+    'canned-model': /^(apps\/canned-model\/|eval\/harnesses\/[^/]+\/scripts\/)/,
+    grading: /^eval\/(grading\/|contracts\/|Dockerfile|pyproject.toml|uv.lock|.dockerignore)/,
+    'test-runner': /^eval\/(Dockerfile|run_checks\.py|\.dockerignore)$/,
     seed: /^(compose.yaml|apps\/api\/test\/compose.yaml)/,
   };
   const common =
@@ -101,14 +101,14 @@ function inputs(tasks: string) {
   const harnesses = files
     .filter(
       (file) =>
-        /^python\/harnesses\/[^/]+\/manifest\.json$/.test(file) && existsSync(join(root, file)),
+        /^eval\/harnesses\/[^/]+\/manifest\.json$/.test(file) && existsSync(join(root, file)),
     )
     .map((file) => dirname(file));
   // The runner base is shared. Each adapter image has its own context. Test
   // questions, scripts and kit results belong to the API and canned model.
   for (const path of harnesses) {
     groups[path] =
-      /^python\/(runner\/|contracts\/|Dockerfile|pyproject\.toml|uv\.lock|\.dockerignore)/;
+      /^eval\/(runner\/|contracts\/|Dockerfile|pyproject\.toml|uv\.lock|\.dockerignore)/;
   }
   const hashes: Record<string, string> = {};
   for (const [name, rule] of Object.entries(groups)) {
@@ -234,7 +234,7 @@ export function reusablePlatform(
     compose('down', '--volumes', '--remove-orphans', '--timeout', '5');
   }
   const adapters = changed
-    .filter((key) => key.startsWith('python/harnesses/'))
+    .filter((key) => key.startsWith('eval/harnesses/'))
     .map((key) => key.split('/')[2] ?? '');
   const services = changed.filter(
     (key) => !key.includes('/') && !['test-runner', 'seed'].includes(key),
@@ -245,18 +245,11 @@ export function reusablePlatform(
   if (services.length) timed('build ' + services.join(' '), () => compose('build', ...services));
   if (changed.includes('test-runner'))
     timed('build test-runner', () =>
-      docker(
-        'build',
-        '--target',
-        'test-runner',
-        '--tag',
-        'test-runner:' + state.project,
-        'python/',
-      ),
+      docker('build', '--target', 'test-runner', '--tag', 'test-runner:' + state.project, 'eval/'),
     );
   if (adapters.length)
     timed('build runners ' + adapters.join(' '), () =>
-      execFileSync('python/runner/build-images', [state.project, ...adapters], {
+      execFileSync('eval/runner/build-images', [state.project, ...adapters], {
         cwd: root,
         stdio: 'pipe',
         maxBuffer: 50000000,

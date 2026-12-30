@@ -1,6 +1,6 @@
 # Test the real harness with scripted replies
 
-The [kit](../../python/adapter_kit/tests/test_adapters.py) runs the actual program in its release image. Replace the upstream model with the canned service so failures exercise the harness’s own tools, session state and cancellation.
+The [kit](../../eval/adapter_kit/tests/test_adapters.py) runs the actual program in its release image. Replace the upstream model with the canned service so failures exercise the harness’s own tools, session state and cancellation.
 
 | Test | Evidence |
 | --- | --- |

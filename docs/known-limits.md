@@ -22,9 +22,9 @@
 
 | Harness | What the trace can miss |
 | --- | --- |
-| [Hermes](../python/harnesses/hermes/adapter.py) | A memory load shows availability. Check whether the answer uses it. The adapter caps memory at 2,200 characters. |
-| [OpenCode](../python/harnesses/opencode/README.md) | The CLI omits the generated system prompt. Tracking unfinished tools depends on the local session database. Native skills lack versions. |
-| [Pi](../python/harnesses/pi/adapter.py) | Pi lacks native persistent memory. Instruction files in a shared trial home can still influence later sessions. |
+| [Hermes](../eval/harnesses/hermes/adapter.py) | A memory load shows availability. Check whether the answer uses it. The adapter caps memory at 2,200 characters. |
+| [OpenCode](../eval/harnesses/opencode/README.md) | The CLI omits the generated system prompt. Tracking unfinished tools depends on the local session database. Native skills lack versions. |
+| [Pi](../eval/harnesses/pi/adapter.py) | Pi lacks native persistent memory. Instruction files in a shared trial home can still influence later sessions. |
 
 ## What was tried with a real model
 

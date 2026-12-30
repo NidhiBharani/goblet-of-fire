@@ -99,7 +99,7 @@ export class Visitor {
 export const adminEmail = 'mara@shop.example';
 
 /** Where this repo keeps its harnesses. */
-export const harnessesFolder = resolve(import.meta.dirname, '../../../python/harnesses');
+export const harnessesFolder = resolve(import.meta.dirname, '../../../eval/harnesses');
 
 export function runPrisma(databaseUrl: string, ...args: string[]): void {
   execFileSync('node_modules/.bin/prisma', args, {

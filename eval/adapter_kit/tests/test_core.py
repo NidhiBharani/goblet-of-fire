@@ -15,9 +15,9 @@ CORE = [
     "apps/egress-proxy",
     "apps/canned-model",
     "packages/contracts",
-    "python/adapter_kit",
-    "python/contracts",
-    "python/runner",
+    "eval/adapter_kit",
+    "eval/contracts",
+    "eval/runner",
 ]
 AROUND = [
     ".dockerignore",
@@ -27,9 +27,9 @@ AROUND = [
     "compose.yaml",
     "package.json",
     "pnpm-workspace.yaml",
-    "python/.dockerignore",
-    "python/Dockerfile",
-    "python/pyproject.toml",
+    "eval/.dockerignore",
+    "eval/Dockerfile",
+    "eval/pyproject.toml",
 ]
 
 
@@ -103,6 +103,6 @@ def test_leaves_other_words_alone(line: str) -> None:
 
 
 def test_every_folder_has_the_name_in_its_manifest() -> None:
-    folders = {file.parent.name for file in (REPO / "python" / "harnesses").glob("*/manifest.json")}
+    folders = {file.parent.name for file in (REPO / "eval" / "harnesses").glob("*/manifest.json")}
 
     assert folders == set(read_manifests())

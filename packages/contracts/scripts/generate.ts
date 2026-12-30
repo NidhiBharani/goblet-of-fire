@@ -176,7 +176,7 @@ function python(): string {
   ];
   return execFileSync(
     'uv',
-    ['run', '--directory', `${repo}python`, 'datamodel-codegen', ...options.flat()],
+    ['run', '--directory', `${repo}eval`, 'datamodel-codegen', ...options.flat()],
     { encoding: 'utf8' },
   );
 }
@@ -194,7 +194,7 @@ requireClosedObjects();
 const outputs = {
   [`${repo}packages/contracts/generated/index.js`]: javaScript(),
   [`${repo}packages/contracts/generated/index.d.ts`]: await declarations(),
-  [`${repo}python/contracts/src/contracts/__init__.py`]: python(),
+  [`${repo}eval/contracts/src/contracts/__init__.py`]: python(),
 };
 
 if (process.argv.includes('--check')) {

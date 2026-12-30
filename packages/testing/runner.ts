@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
-  isPythonPart,
+  isEvalPart,
   harnessParts,
   selectChanges,
   inventory,
@@ -169,20 +169,20 @@ function commands(part: string, files: string[]): Command[] {
       ...['contracts:check', 'format:check', 'lint', 'types'].map((cmd) => pnpm(cmd)),
       pnpm('-r', 'build'),
     ];
-  if (isPythonPart(part))
+  if (isEvalPart(part))
     return [
       [
         'uv',
         'run',
         '--directory',
-        'python',
+        'eval',
         'pytest',
         '-p',
         'no:cacheprovider',
         '--durations=0',
         '--durations-min=0',
         ...(harnesses.includes(part) ? ['--harness', part.slice('harness-'.length)] : []),
-        ...files.map((f) => f.slice(7)),
+        ...files.map((f) => f.slice('eval/'.length)),
       ],
     ];
   if (part === 'node') {

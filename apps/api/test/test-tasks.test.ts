@@ -71,7 +71,7 @@ function scriptOf(name: string): string | undefined {
 
 /** Every script the canned model loads in Compose, by name, as text. */
 const scripts = new Map(
-  globSync(['apps/canned-model/scripts/*.json', 'python/harnesses/*/scripts/*.json'], {
+  globSync(['apps/canned-model/scripts/*.json', 'eval/harnesses/*/scripts/*.json'], {
     cwd: resolve(import.meta.dirname, '../../..'),
   }).map((file) => [
     basename(file, '.json'),

@@ -10,7 +10,7 @@ type Entry = Archive extends AsyncIterable<infer E> ? E : never;
 export type Changes = Pick<TrialOutput, 'changed_files' | 'removed_files'>;
 
 /**
- * In bytes, and the same as the runner's (python/runner/src/runner/workspace.py): the largest file
+ * In bytes, and the same as the runner's (eval/runner/src/runner/workspace.py): the largest file
  * whose content is carried, and the most content over all files. Others carry only metadata.
  */
 const LARGEST_FILE = 5_000_000;

@@ -1,6 +1,6 @@
 # How Hermes runs headless
 
-[Adapter](../../python/harnesses/hermes/README.md) · [Session implementation](../../python/harnesses/hermes/session.py) · [Hermes 1.1.1](https://github.com/NousResearch/hermes-agent/tree/v1.1.1) · [Hermes 1.1.0](https://github.com/NousResearch/hermes-agent/tree/v1.1.0)
+[Adapter](../../eval/harnesses/hermes/README.md) · [Session implementation](../../eval/harnesses/hermes/session.py) · [Hermes 1.1.1](https://github.com/NousResearch/hermes-agent/tree/v1.1.1) · [Hermes 1.1.0](https://github.com/NousResearch/hermes-agent/tree/v1.1.0)
 
 ## Library in a child process
 
@@ -11,7 +11,7 @@ The [CLI](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/con
 | Startup | Set the trial home and unattended mode before imports. Pass the trial spec on stdin. Disable background review. |
 | Model calls | Route Chat Completions through the gateway. Verify the private streaming hook still sees messages and errors before conversion to display text. |
 | Tool calls | Match start and completion callbacks by ID. Recover rejected calls from conversation history. |
-| Release | Read the [install stamp](../../python/harnesses/hermes/Dockerfile). Package metadata for 1.1.1 still reported 1.0.6. |
+| Release | Read the [install stamp](../../eval/harnesses/hermes/Dockerfile). Package metadata for 1.1.1 still reported 1.0.6. |
 
 ## State
 

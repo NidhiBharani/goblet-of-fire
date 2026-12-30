@@ -3,7 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, test } from 'vitest';
 import * as contracts from '../generated/index.js';
 
-/** Each file is read by python/contracts/tests/test_contracts.py too, so the outcomes must agree. */
+/** Each file is read by eval/contracts/tests/test_contracts.py too, so the outcomes must agree. */
 interface Examples {
   valid: Record<string, unknown>;
   invalid: Record<string, Mistake>;

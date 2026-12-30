@@ -1,6 +1,6 @@
 .claude/
 docs/
-python/
+eval/
 pnpm-lock.yaml
 skills-lock.json
 **/dist/

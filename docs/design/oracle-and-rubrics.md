@@ -24,7 +24,7 @@ Use a literal check for a required identifier. Use a rubric when several explana
 | --- | --- | --- |
 | Review | Prompt, files, checks, examples and rubric together | Draft feedback. An independent reviewer can accept a validated version or request changes. |
 | Validate | Reference solution, labelled replies and untouched workspace | Evidence for each mark alongside deterministic checks. |
-| Grade | Fixed rubric and the assessed work in a fresh, blinded context | One decision, reason and exact quote per criterion. Goblet [computes the score](../../python/grading/src/grading/scoring.py) before rounding for display. |
+| Grade | Fixed rubric and the assessed work in a fresh, blinded context | One decision, reason and exact quote per criterion. Goblet [computes the score](../../eval/grading/src/grading/scoring.py) before rounding for display. |
 | Diagnose | Failed trial, trace, settings and grade | A cause and explanation. A person can override the diagnosis. |
 
 > [!TIP]

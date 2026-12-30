@@ -18,4 +18,4 @@
 
 ## Engineering
 
-[Installation](../README.md#set-up) · [Operations](wiki/operations.md) · [Tests](agents/workflow.md#choosing-tests) · [Decision records](adr) · [Assumptions](assumptions.md) · [Glossary](../GLOSSARY.md)
+[Installation](../README.md#set-up) · [Operations](wiki/operations.md) · [Evaluation](../eval/README.md) · [Tests](agents/workflow.md#choosing-tests) · [Decision records](adr) · [Assumptions](assumptions.md) · [Glossary](../GLOSSARY.md)

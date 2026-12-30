@@ -92,9 +92,9 @@ def run_kit(name: str) -> tuple[int, str]:
     kit = subprocess.Popen(  # noqa: S603
         [
             *(sys.executable, "-m", "pytest", "adapter_kit", "--verbose"),
-            *("--harness", name, f"--ignore={Path(__file__).relative_to(REPO / 'python')}"),
+            *("--harness", name, f"--ignore={Path(__file__).relative_to(REPO / 'eval')}"),
         ],
-        cwd=REPO / "python",
+        cwd=REPO / "eval",
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

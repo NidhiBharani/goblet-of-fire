@@ -28,7 +28,7 @@ RUN pnpm --recursive build \
 
 # What setup reads of each harness's folder: its manifest, and the tasks tests drive it with.
 FROM node AS harnesses
-COPY python/harnesses /harnesses
+COPY eval/harnesses /harnesses
 RUN find /harnesses -type f ! -name manifest.json ! -name test-tasks.json ! -name capabilities.json ! -name kit-results.json ! -name normalization.json -delete
 
 FROM node AS api
@@ -59,7 +59,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/canned-model ./
 # Each harness's own scripts, in one folder: a script's name starts with its harness's.
-COPY python/harnesses/*/scripts/*.json ./harness-scripts/
+COPY eval/harnesses/*/scripts/*.json ./harness-scripts/
 USER node
 # Here and not in compose.yaml, because the adapter test kit runs this image without Compose.
 HEALTHCHECK --interval=5s --timeout=3s --retries=12 --start-period=30s --start-interval=500ms \

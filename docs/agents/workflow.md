@@ -42,7 +42,7 @@ Use Node 26, the [pinned pnpm](../../package.json), uv and Docker. Install the d
 
 ```sh
 pnpm install --frozen-lockfile
-uv sync --directory python
+uv sync --directory eval
 pnpm --filter @goblet/e2e exec playwright install chromium
 ```
 
@@ -71,7 +71,7 @@ Update [the test map](../../packages/testing/selection.ts) for every new source 
 | reports | Reports and history | chat | Chat, Playground, API deployments |
 | accounts | Accounts and people | platform | Setup, projects, navigation, demo |
 
-Parts include `checks`, `api`, `api-size`, `node`, `python`, `harness`, `trials-1`–`trials-16`, `browser-1`–`browser-7`, `browser-clean` and `journeys`.
+Parts include `checks`, `api`, `api-size`, `node`, `eval`, `harness`, `trials-1`–`trials-16`, `browser-1`–`browser-7`, `browser-clean` and `journeys`.
 
 - `harness` runs `harness-kit` plus each installed harness part, such as `harness-pi`. Each part runs all real releases via `--harness` and the folder’s tests.
 - Clean-clone checks follow the README in a temporary copy. Platform verifies the recording. Only `pnpm --filter @goblet/api record:demo` writes it.
@@ -138,7 +138,7 @@ Behaviour tests use these four boundaries. See the [assertion map](test-splits.m
 
 | Additional check | Files and scope |
 | --- | --- |
-| Structure | `test_core.py` and `test_language_split.py` enforce harness independence and [ADR-0001](../adr/0001-typescript-coordinates-python-touches-agents.md). |
+| Structure | `test_core.py` and `test_language_split.py` enforce harness independence and [ADR-0001](../adr/0001-runtime-boundaries.md). |
 | Contracts | `contracts.test.ts` and `test_contracts.py` check generated types against examples. |
 | Equipment | `test_contract.py` tests the kit’s `check()`. `smoke.test.ts` covers the canned model. |
 | Cleanup | `runner-images.spec.ts`, `left-behind.spec.ts` and the clean-clone `first-start.spec.ts` inspect the platform directly. |

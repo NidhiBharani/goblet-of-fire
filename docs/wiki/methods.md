@@ -8,11 +8,11 @@
 
 | Grader | Pass condition |
 | --- | --- |
-| [Checks](../../python/grading/src/grading/checks.py) | The answer, file changes or JSON values satisfy the task's tests. |
+| [Checks](../../eval/grading/src/grading/checks.py) | The answer, file changes or JSON values satisfy the task's tests. |
 | [Hidden tests](../../apps/api/src/orchestrator/trial-grader.ts) | The command exits successfully in a fresh offline container with the reconstructed workspace. |
-| [Rubric](../../python/grading/src/grading/judge.py) | The judge scores each criterion with a reason and a verified quote from the reply or changed files. Required criteria and the weighted pass mark apply. |
+| [Rubric](../../eval/grading/src/grading/judge.py) | The judge scores each criterion with a reason and a verified quote from the reply or changed files. Required criteria and the weighted pass mark apply. |
 
-**All must pass** requires every check and the rubric to pass. **Weighted** uses the [combined score](../../python/grading/src/grading/scoring.py) and enforces required items. A check that cannot run blocks a pass. A judge fault normally leaves the trial unscored.
+**All must pass** requires every check and the rubric to pass. **Weighted** uses the [combined score](../../eval/grading/src/grading/scoring.py) and enforces required items. A check that cannot run blocks a pass. A judge fault normally leaves the trial unscored.
 
 ## Validate a grader
 
@@ -28,7 +28,7 @@
 <details>
 <summary>Reproduce the estimates with the sample-size planner</summary>
 
-The [planner](../../python/grading/src/grading/planner.py) simulates 1,500 experiments per candidate size (10–2,000 tasks), targeting 80% detection in the correct direction at the strictest Holm threshold. These [inputs](../../python/grading/tests/test_sample_size.py) use 32 main tasks, four configs, three comparisons, 95% confidence and 0.20 variation between tasks.
+The [planner](../../eval/grading/src/grading/planner.py) simulates 1,500 experiments per candidate size (10–2,000 tasks), targeting 80% detection in the correct direction at the strictest Holm threshold. These [inputs](../../eval/grading/tests/test_sample_size.py) use 32 main tasks, four configs, three comparisons, 95% confidence and 0.20 variation between tasks.
 
 | N | Trials | Approximate half-width | Tasks by simulation | Tasks by normal approximation |
 | ---: | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ The [planner](../../python/grading/src/grading/planner.py) simulates 1,500 exper
 | 10 | 1,280 | 9.05 points | 247 | 299 |
 
 ```sh
-uv run --directory python --frozen python - <<'PY'
+uv run --directory eval --frozen python - <<'PY'
 from contracts import SampleSizeRequest
 from grading.planner import plan
 
@@ -57,10 +57,10 @@ PY
 ## Read a verdict
 
 1. **Pair tasks.** Keep tasks with more than half the trials scored on each side. Average the main tasks' differences in pass rate, compared minus reference.
-2. **Test the difference.** The two-sided [permutation test](../../python/grading/src/grading/permutation.py) flips task signs, enumerating every arrangement through 20 tasks and sampling 10,000 above that. Holm correction covers all planned pairs and groups.
+2. **Test the difference.** The two-sided [permutation test](../../eval/grading/src/grading/permutation.py) flips task signs, enumerating every arrangement through 20 tasks and sampling 10,000 above that. Holm correction covers all planned pairs and groups.
 3. **Read the interval.** Bootstrap paired tasks and their scored trials 10,000 times. Confidence is 1 − α/*m*, with *m* comparisons remaining at the Holm step. All-zero differences use ±min(1, 3 / task count).
 
-| [Verdict](../../python/grading/src/grading/comparison.py), in priority order | Meaning |
+| [Verdict](../../eval/grading/src/grading/comparison.py), in priority order | Meaning |
 | --- | --- |
 | **No verdict** | Fewer than ten paired main tasks, cancellation, shared memory, unplanned comparison, excess unscored trials (over 5% by default), or a verdict that changes when missing trials count as failures. |
 | **Same** | The interval lies strictly inside the preselected equivalence margin. |
@@ -70,7 +70,7 @@ PY
 ## Reproduce the checks
 
 ```sh
-uv run --directory python --frozen pytest grading/tests -q
+uv run --directory eval --frozen pytest grading/tests -q
 ```
 
-[Grading tests](../../python/grading/tests/test_grade.py) · [Judge validation](../../python/grading/tests/test_judge.py) · [Simulated verdicts](../../python/grading/tests/test_statistical_calibration.py) · [Known limits →](../known-limits.md)
+[Grading tests](../../eval/grading/tests/test_grade.py) · [Judge validation](../../eval/grading/tests/test_judge.py) · [Simulated verdicts](../../eval/grading/tests/test_statistical_calibration.py) · [Known limits →](../known-limits.md)

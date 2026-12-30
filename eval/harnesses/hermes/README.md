@@ -9,5 +9,5 @@ Update [the manifest](manifest.json), [capabilities](capabilities.json) and the 
 From the repository root with Docker, run the canned [memory and skill tests](tests/test_hermes.py) and adapter kit. Check [kit results](kit-results.json) for each build.
 
 ```sh
-uv run --directory python --frozen pytest --harness hermes adapter_kit/tests/test_adapters.py harnesses/hermes
+uv run --directory eval --frozen pytest --harness hermes adapter_kit/tests/test_adapters.py harnesses/hermes
 ```

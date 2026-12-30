@@ -5,5 +5,5 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
-  "include": ["src", "test", "*.ts", "../../python/harnesses/*/tests/*.test.ts"]
+  "include": ["src", "test", "*.ts", "../../eval/harnesses/*/tests/*.test.ts"]
 }

@@ -42,7 +42,7 @@ export function setupLog(): string {
 
 /** The manifest of every harness folder, by folder name. The sample config uses the default. */
 export function manifests(): [HarnessManifest, ...HarnessManifest[]] {
-  const harnesses = resolve(root(), 'python/harnesses');
+  const harnesses = resolve(root(), 'eval/harnesses');
   const files = globSync('*/manifest.json', { cwd: harnesses }).sort();
   const [first, ...others] = files
     .map((file) => parseHarnessManifest(JSON.parse(readFileSync(resolve(harnesses, file), 'utf8'))))
@@ -53,7 +53,7 @@ export function manifests(): [HarnessManifest, ...HarnessManifest[]] {
 
 /** What people call a harness: the label its adapter gives itself. */
 export function harnessLabel(name: string): string {
-  const file = resolve(root(), 'python/harnesses', name, 'capabilities.json');
+  const file = resolve(root(), 'eval/harnesses', name, 'capabilities.json');
   const adapter: unknown = JSON.parse(readFileSync(file, 'utf8'));
   if (adapter && typeof adapter === 'object' && 'label' in adapter) return String(adapter.label);
   throw new Error(`No label in ${file}`);
