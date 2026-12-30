@@ -332,6 +332,10 @@ describe('with the default limits', () => {
     // In no state: a job that fails is taken again and again.
     const left = async () => (await queue.getJobs()).map(({ name }) => name);
     await expect.poll(left, { timeout: 5_000 }).toEqual([]);
+    // Nor does it stop the trials of experiments, which the dispatcher starts every second.
+    await setTimeout(2_000);
+    const log = await platform.compose('logs', '--no-log-prefix', 'orchestrator');
+    expect(log).not.toContain('Cannot start waiting trials');
     await queue.close();
     connection.disconnect();
   });

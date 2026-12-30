@@ -48,8 +48,10 @@ export class TrialWorker implements OnApplicationBootstrap {
     worker.on('error', (error) => {
       this.logger.warn(error.message);
     });
-    // A job has the id of its trial.
-    worker.on('completed', ({ id = '' }) => void this.dispatcher.freePlace(id));
+    worker.on('completed', ({ data }) => {
+      const job = trialJobSchema.safeParse(data);
+      if (job.success) void this.dispatcher.freePlace(job.data.trialId);
+    });
     worker.on('failed', (job, error) => {
       this.logger.error(`Trial ${job?.id ?? ''} is tried again soon: ${error.message}`);
     });
