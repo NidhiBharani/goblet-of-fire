@@ -730,7 +730,9 @@ export class Experiments {
       id,
       estimateSchema.nullable().parse(experiment.estimate),
     );
-    return { ...report, traceEstimates: await traceEstimates(this.database, experiment) };
+    // Without a priced call there is no key: a report's snapshot is JSON, which has no undefined.
+    const estimates = await traceEstimates(this.database, experiment);
+    return { ...report, ...(estimates && { traceEstimates: estimates }) };
   }
 
   private async completedPlan(projectId: string, id: string): Promise<Plan> {
