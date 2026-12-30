@@ -29,14 +29,14 @@ Read the [design document](docs/design/design-document.md), [known limits](docs/
 
 ## Linux server deployment
 
-Use a checkout of `main` and one private `.env` per deployment. The server needs Bash, sudo, Docker Engine, Buildx and Compose as listed above.
+Use a checkout of `main` and one private `.env` per deployment. The server needs Node.js 26, pnpm 11, Bash, sudo, Docker Engine, Buildx and Compose as listed above.
 
 1. From the checkout, run `install -m 600 .env.example .env` on first setup only. Set a unique `POSTGRES_PASSWORD`, a stable `SECRETS_KEY` and the admin email. Set `COMPOSE_PROJECT_NAME=goblet`, `WEB_PORT` to the private address and port, and `PUBLIC_URL` to the HTTPS origin. Point the existing reverse proxy at that listener.
 2. For storage inside the checkout, set `POSTGRES_DATA=./data/postgres` and `REDIS_DATA=./data/redis` before first start. Keep these paths stable. Switching from existing named volumes requires migrating the data first.
-3. Keep `CANNED_MODEL=1` and `ALLOW_LIVE_MODEL_CALLS=0`. The helper reads `OPENAI_API_KEY` from the invoking user's login profile. Leave its field empty in `.env` when using the profile. Never print the expanded Compose configuration.
-4. Run `./ops/goblet up -d --build --wait`, then `./ops/goblet access` in a private terminal for the first sign-in link. Use `./ops/goblet ps` for service status and `./ops/goblet key` to check key presence without calling a model.
+3. Keep `CANNED_MODEL=1` and `ALLOW_LIVE_MODEL_CALLS=0`. The deployment scripts read `OPENAI_API_KEY` from the invoking user's login profile. Leave its field empty in `.env` when using the profile. Never print the expanded Compose configuration.
+4. Run `pnpm goblet up -d --build --wait`, then `pnpm goblet access` in a private terminal for the first sign-in link. Use `pnpm goblet status` for service status and `pnpm goblet key` to check key presence without calling a model.
 
-To update, run `git pull --ff-only origin main` followed by `./ops/goblet up -d --build --wait`. Keep `.env` and `data/` private. Never run `git clean -x` in a deployment checkout.
+To update, run `git pull --ff-only origin main` followed by `pnpm goblet up -d --build --wait`. Keep `.env` and `data/` private. Never run `git clean -x` in a deployment checkout.
 
 ## Add a task
 
