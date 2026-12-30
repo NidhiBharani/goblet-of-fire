@@ -333,7 +333,7 @@ test('deployment and cell saving follow official task exclusions and the latest 
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
   const manifest = scriptHarness().manifest;
-  const { pair, harness } = await channelPair(
+  const { model, pair, harness } = await channelPair(
     admin,
     root,
     'Scored evidence',
@@ -341,6 +341,10 @@ test('deployment and cell saving follow official task exclusions and the latest 
     { instructions: 'Check evidence.' },
     manifest.version,
   );
+  // Priced calls made the proxy report another model. Its warning stays until an admin approves it.
+  expect(
+    (await admin.call('POST', '/api/model-entries/' + model.modelEntryId + '/approve', {})).status,
+  ).toBe(201);
   const address = await makeDraft(admin, project, {
     main: ['Wrong answer'],
     other: ['Order total'],
