@@ -51,6 +51,7 @@ function callsInTraces({ attempts }: TrialAnswer) {
         modelAskedFor: event.settings_sent.model,
         realModel: event.real_model,
         inputTokens: event.input_tokens,
+        cachedInputTokens: event.cached_input_tokens ?? null,
         outputTokens: event.output_tokens,
         costUsd: event.cost_usd,
         durationMs: event.duration_ms,
