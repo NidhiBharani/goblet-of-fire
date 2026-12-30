@@ -114,7 +114,7 @@ test('setup pins a runnable House pair and four starter harnesses with independe
       number: 1,
       model: 'gpt-6-luna',
       modelEntryNumber: 1,
-      settings: { temperature: null, thinkingEffort: null, maxOutputTokens: null },
+      settings: { temperature: null, thinkingEffort: null, maxOutputTokens: 65_536 },
     },
   ]);
   const pin = z.object({ name: z.string(), versionId: z.guid() });

@@ -15,7 +15,7 @@ export const roles = ['admin', 'engineer', 'author', 'reviewer', 'decision-maker
 
 // First matching rule wins. More specific entries precede shared directories.
 const sources = [
-  [/^apps\/api\/src\/mcp\//, 'platform reviews tasks results'],
+  [/^apps\/api\/src\/mcp\//, 'platform reviews tasks results reports'],
   [/^apps\/api\/src\/orchestrator\/chat-worker\./, 'chat'],
   [/^apps\/api\/src\/orchestrator\/task-work\./, 'tasks reviews'],
   [/^apps\/api\/src\/orchestrator\/(rescore|trial-grader)\./, 'results reviews tasks'],
@@ -112,7 +112,8 @@ const rows = [
   ['api', 'tasks', 'task-imports task-sets test-tasks'],
   ['api', 'chat', 'deployments playground'],
   ['api', 'reviews', 'reviewed oracle-reviews mcp-rubrics mcp-analysis mcp-concurrency mcp'],
-  ['api', 'reports', 'trail'],
+  ['api', 'reports', 'trail mcp-report-decision'],
+  ['api', 'reports results', 'run-usage'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
   ['api', 'platform', 'projects demo health sample-project seeded-project start-up status upgrade'],
   ['trials-1', 'experiments', 'experiment-run'],
