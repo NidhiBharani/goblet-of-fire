@@ -37,7 +37,7 @@ def compare_one(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
     """The answer about config-1 beside the baseline. The tasks need no names."""
     request: dict[str, Any] = {
         "baseline": "baseline",
-        "comparisons": [{"config": "config-1", "planned_groups": []}],
+        "comparisons": [{"config": "config-1"}],
         "tasks": [{"task": f"task-{number}", **each} for number, each in enumerate(tasks)],
         **DEFAULTS,
         **settings,

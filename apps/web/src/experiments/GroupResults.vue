@@ -139,23 +139,6 @@ const grid = computed(() => {
   };
 });
 const variation = computed(() => props.result.variations.find((v) => v.grouping === by.value));
-/** The groups that are too small for one, each once. */
-const tooSmall = computed(() => {
-  const found = new Map<string, number>();
-  let needed = 0;
-  for (const { groups } of props.result.comparisons) {
-    for (const { grouping, group, stopped_by: rules } of groups) {
-      const rule = rules.find((one) => one.rule === 'too_few_main_tasks');
-      if (grouping !== by.value || !rule) continue;
-      needed = rule.needed;
-      found.set(group, Math.min(found.get(group) ?? Infinity, rule.main_tasks));
-    }
-  }
-  const names = [...found].map(([group, tasks]) => `${label(group)} (${String(tasks)})`);
-  return names.length === 0
-    ? undefined
-    : `No verdict for ${names.join(', ')}: fewer than ${String(needed)} main tasks compared.`;
-});
 </script>
 <template>
   <AppCard v-if="by !== 'off'" :title>
@@ -227,7 +210,7 @@ const tooSmall = computed(() => {
       }}</TrialsLink>
       on {{ label(variation.highest.group) }}.
     </p>
-    <p class="muted">Second line: change from the baseline. {{ tooSmall }}</p>
+    <p class="muted">Second line: change from the baseline. Groups carry no verdict.</p>
   </AppCard>
 </template>
 <style scoped>

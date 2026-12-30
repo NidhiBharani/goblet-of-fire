@@ -26,9 +26,7 @@ def experiment(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
     """The request that compares every config of these tasks with the baseline."""
     return {
         "baseline": "baseline",
-        "comparisons": [
-            {"config": side["config"], "planned_groups": []} for side in tasks[0]["configs"]
-        ],
+        "comparisons": [{"config": side["config"]} for side in tasks[0]["configs"]],
         "tasks": tasks,
         **DEFAULTS,
         **settings,
@@ -688,12 +686,6 @@ def grouped(tasks: list[dict[str, Any]], *groups: dict[str, str]) -> list[dict[s
     ]
 
 
-def planned_for(group: dict[str, str], *tasks: dict[str, Any]) -> dict[str, Any]:
-    """An experiment whose only config was planned to have a verdict on this group too."""
-    planned = [{"config": "config-1", "planned_groups": [group]}]
-    return answer(experiment(*tasks, comparisons=planned))
-
-
 def test_two_agents_with_eight_main_tasks_have_figures_and_no_verdict() -> None:
     result = compare(
         *grouped(up(8), SHOP),
@@ -712,8 +704,7 @@ def test_two_agents_with_eight_main_tasks_have_figures_and_no_verdict() -> None:
     assert shop["other_tasks"] is None
     assert code["other_tasks"]["difference"] == -0.5
     for group in (shop, code):
-        assert stopped_by(group) == ["too_few_main_tasks", "not_planned"]
-        assert group["stopped_by"][0]["main_tasks"] == 8
+        assert group.keys() == {"grouping", "group", "main_tasks", "other_tasks"}
 
 
 def test_the_config_whose_pass_rate_varies_most_across_the_agents_is_named() -> None:
@@ -749,60 +740,15 @@ def test_no_config_is_named_when_none_varies_across_the_groups() -> None:
     assert answer(experiment(*grouped(up(2), SHOP)))["variations"] == []
 
 
-def test_an_agent_with_a_planned_verdict_gets_one_and_the_correction_counts_it() -> None:
-    result = planned_for(SHOP, *grouped(up(12), SHOP), *grouped(level_with(6) + down(2), CODE))
-    [comparison] = result["comparisons"]
-    shop, code = comparison["groups"]
-
-    assert result["method"]["comparisons"] == 2
-    # The shop's twelve at +0.5: 2 / 4,096, the smaller of the two, so 2 x that at 1 - 0.05 / 2.
-    assert shop["main_tasks"]["p_value"] == 2 / 4096
-    assert shop["main_tasks"]["corrected_p_value"] == 4 / 4096
-    assert shop["main_tasks"]["interval"]["level"] == pytest.approx(0.975)
-    assert shop["verdict"] == "better"
-    assert shop["stopped_by"] == []
-    # All tasks: twelve up and two down are 14 alike in size. At most two minus signs come up in
-    # 1 + 14 + 91 = 106 of 16,384 arrangements, and as many at the other end.
-    assert comparison["main_tasks"]["p_value"] == 212 / 16384
-    assert comparison["main_tasks"]["interval"]["level"] == pytest.approx(0.95)
-    assert comparison["verdict"] == "better"
-    assert stopped_by(code) == ["too_few_main_tasks", "not_planned"]
-
-
-def test_an_agent_with_enough_main_tasks_gets_no_verdict_that_was_not_planned() -> None:
+def test_an_agent_with_enough_main_tasks_has_its_interval_and_joins_no_correction() -> None:
     result = answer(experiment(*grouped(up(12), SHOP)))
     [shop] = result["comparisons"][0]["groups"]
 
     assert result["method"]["comparisons"] == 1
-    assert shop["verdict"] == "no_verdict"
-    assert shop["stopped_by"] == [
-        {
-            "rule": "not_planned",
-            "fix": "Plan a verdict for this group in a new experiment, before it runs.",
-        }
-    ]
     # No correction counts it, so it has the level asked for and no corrected p-value.
     assert shop["main_tasks"]["p_value"] == 2 / 4096
     assert shop["main_tasks"]["corrected_p_value"] is None
     assert shop["main_tasks"]["interval"]["level"] == 0.95
-
-
-def test_a_planned_verdict_that_a_rule_stops_still_counts_in_the_correction() -> None:
-    result = planned_for(SHOP, *grouped(up(8), SHOP), *grouped(up(4), CODE))
-
-    assert result["method"]["comparisons"] == 2
-    assert stopped_by(result["comparisons"][0]["groups"][0]) == ["too_few_main_tasks"]
-
-
-def test_the_rules_look_at_the_trials_of_the_group() -> None:
-    # Two of the config's trials are missing, both among the 8 x 2 + 2 x 4 = 24 of the shop. That is
-    # 8% there, and 3% of all 24 + 40 = 64.
-    missing = [task(f"missing-{n}", "ffff", "pppn") for n in range(2)]
-    result = planned_for(SHOP, *grouped(up(10, repeats=2), CODE), *grouped(up(8) + missing, SHOP))
-    [comparison] = result["comparisons"]
-
-    assert comparison["verdict"] == "better"
-    assert stopped_by(comparison["groups"][1]) == ["too_many_unscored"]
 
 
 def test_a_task_can_be_in_several_groups_of_several_groupings() -> None:
@@ -884,16 +830,6 @@ def test_the_baseline_is_not_compared_with_itself() -> None:
     assert faults(request) == [["body", "comparisons", 0, "config"]]
 
 
-def test_a_verdict_planned_for_a_group_must_name_a_group_of_the_tasks_once() -> None:
-    def planned(*groups: dict[str, str]) -> dict[str, Any]:
-        comparisons = [{"config": "config-1", "planned_groups": groups}]
-        return experiment(*grouped(up(12), SHOP), comparisons=comparisons)
-
-    at = ["body", "comparisons", 0, "planned_groups"]
-    assert faults(planned(CODE)) == [[*at, 0]]
-    assert faults(planned(SHOP, SHOP)) == [[*at, 1]]
-
-
 @pytest.mark.parametrize("named", [[], ["config-2"], ["config-1", "config-1"]])
 def test_every_task_needs_the_trials_of_every_config_compared(named: list[str]) -> None:
     request = experiment(*up(2))
@@ -913,12 +849,6 @@ def test_a_request_with_a_field_at_fault_is_refused() -> None:
     assert faults(experiment(*up(1), level=95)) == [["body", "level"]]
 
 
-def test_an_exploratory_pair_cannot_have_a_verdict_planned_for_a_group() -> None:
-    planned = [{"config": "config-1", "planned_groups": [SHOP]}]
-    request = experiment(*grouped(up(12), SHOP), comparisons=planned, exploratory=True)
-    assert faults(request) == [["body", "comparisons", 0, "planned_groups"]]
-
-
 @pytest.mark.parametrize("side", ["baseline", "config-1"])
 def test_shared_memory_prevents_a_verdict(side: str) -> None:
     result = compare(*up(10), shared_memory=[side])
@@ -928,9 +858,7 @@ def test_shared_memory_prevents_a_verdict(side: str) -> None:
 
 def test_three_pairs_share_three_runs_and_one_holm_correction() -> None:
     request = experiment(*(task(str(i), "ff", "pf", "pp") for i in range(10)))
-    request["comparisons"].append(
-        {"reference": "config-1", "config": "config-2", "planned_groups": []}
-    )
+    request["comparisons"].append({"reference": "config-1", "config": "config-2"})
     result = answer(request)
     assert [side["config"] for side in result["configs"]] == ["baseline", "config-1", "config-2"]
     assert result["method"]["comparisons"] == 3
@@ -949,9 +877,7 @@ def test_three_pairs_share_three_runs_and_one_holm_correction() -> None:
 
 def test_stopping_rules_for_an_extra_pair_only_use_its_two_runs() -> None:
     request = experiment(*(task(str(i), "ff", "pa", "pp") for i in range(10)))
-    request["comparisons"].append(
-        {"reference": "config-1", "config": "config-2", "planned_groups": []}
-    )
+    request["comparisons"].append({"reference": "config-1", "config": "config-2"})
     request["shared_memory"] = ["baseline"]
     first, second, extra = answer(request)["comparisons"]
     assert first["verdict"] == second["verdict"] == "no_verdict"
@@ -969,23 +895,21 @@ def test_stopping_rules_for_an_extra_pair_only_use_its_two_runs() -> None:
     )
 
 
-def test_a_planned_group_uses_its_pairs_reference_and_joins_the_same_correction() -> None:
-    tasks = [task(str(i), "ff", "pf", "pp") for i in range(10)]
-    for row in tasks:
-        row["groups"] = [SHOP]
+def test_a_group_follows_its_pairs_reference_and_joins_no_correction() -> None:
+    tasks = [{**task(str(i), "ff", "pf", "pp"), "groups": [SHOP]} for i in range(10)]
     request = experiment(*tasks)
-    request["comparisons"].append(
-        {"reference": "config-1", "config": "config-2", "planned_groups": [SHOP]}
-    )
+    request["comparisons"].append({"reference": "config-1", "config": "config-2"})
     result = answer(request)
-    assert result["method"]["comparisons"] == 4
-    first, second, extra = result["comparisons"]
-    assert first["groups"][0]["verdict"] == second["groups"][0]["verdict"] == "no_verdict"
-    [group] = extra["groups"]
-    assert group["main_tasks"]["points"] == 50
-    for comparison in (first, second, extra, group):
-        assert comparison["main_tasks"]["corrected_p_value"] == 8 / 1024
-    request["comparisons"].append(
-        {"reference": "config-2", "config": "config-1", "planned_groups": []}
-    )
+    assert result["method"]["comparisons"] == 3
+    groups = [comparison["groups"][0]["main_tasks"] for comparison in result["comparisons"]]
+    assert [group["points"] for group in groups] == [50, 100, 50]
+    assert [group["corrected_p_value"] for group in groups] == [None] * 3
+
+
+def test_a_pair_planned_again_the_other_way_round_is_refused() -> None:
+    request = experiment(*(task(str(i), "ff", "pf", "pp") for i in range(10)))
+    request["comparisons"] += [
+        {"reference": "config-1", "config": "config-2"},
+        {"reference": "config-2", "config": "config-1"},
+    ]
     assert faults(request) == [["body", "comparisons", 3, "config"]]

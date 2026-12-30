@@ -32,9 +32,9 @@
               "ratio": 0.3333333333333333
             },
             "interval": {
-              "level": 0.9833333333333333,
+              "level": 0.975,
               "low": -1.0,
-              "high": 0.6666666666666666
+              "high": 0.5
             },
             "p_value": 0.75,
             "corrected_p_value": 1.0,
@@ -115,15 +115,6 @@
             {
               "grouping": "agent",
               "group": "shop-assistant",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 2,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                }
-              ],
               "main_tasks": {
                 "tasks": 2,
                 "baseline_pass_rate": 0.75,
@@ -142,34 +133,21 @@
                   "ratio": 0.5
                 },
                 "interval": {
-                  "level": 0.975,
+                  "level": 0.95,
                   "low": -1.0,
-                  "high": 1.0
+                  "high": 0.75
                 },
                 "p_value": 1.0,
-                "corrected_p_value": 1.0,
+                "corrected_p_value": null,
                 "arrangements": 4,
                 "every_arrangement": true,
-                "largest_hidden_gap": 1.0
+                "largest_hidden_gap": null
               },
               "other_tasks": null
             },
             {
               "grouping": "measures",
               "group": "skill",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 1,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 1,
                 "baseline_pass_rate": 0.5,
@@ -203,19 +181,6 @@
             {
               "grouping": "measures",
               "group": "memory",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 2,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 2,
                 "baseline_pass_rate": 1.0,
@@ -249,19 +214,6 @@
             {
               "grouping": "agent",
               "group": "code-helper",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 1,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 1,
                 "baseline_pass_rate": 1.0,
@@ -419,19 +371,6 @@
             {
               "grouping": "agent",
               "group": "shop-assistant",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 2,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 2,
                 "baseline_pass_rate": 0.75,
@@ -465,19 +404,6 @@
             {
               "grouping": "measures",
               "group": "skill",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 1,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 1,
                 "baseline_pass_rate": 0.5,
@@ -511,28 +437,6 @@
             {
               "grouping": "measures",
               "group": "memory",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 1,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks. 1 more had too few scored trials. Run the trials that were not scored again."
-                },
-                {
-                  "rule": "too_many_unscored",
-                  "config": "candidate-v2",
-                  "unscored": 1,
-                  "trials": 4,
-                  "share": 0.25,
-                  "maximum": 0.05,
-                  "fix": "At most 5% may be missing. Run the trials that were not scored again."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 1,
                 "baseline_pass_rate": 1.0,
@@ -566,28 +470,6 @@
             {
               "grouping": "agent",
               "group": "code-helper",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 0,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks. 1 more had too few scored trials. Run the trials that were not scored again."
-                },
-                {
-                  "rule": "too_many_unscored",
-                  "config": "candidate-v2",
-                  "unscored": 1,
-                  "trials": 4,
-                  "share": 0.25,
-                  "maximum": 0.05,
-                  "fix": "At most 5% may be missing. Run the trials that were not scored again."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": null,
               "other_tasks": {
                 "tasks": 1,
@@ -1700,7 +1582,7 @@
       "method": {
         "test": "paired_permutation",
         "correction": "holm",
-        "comparisons": 3,
+        "comparisons": 2,
         "resamples": 10000,
         "seed": 2208
       }
@@ -4717,873 +4599,7 @@
         "seed": 2208
       }
     },
-    "a planned verdict for one group of two": {
-      "comparisons": [
-        {
-          "reference": "house-v4",
-          "config": "memory-off-v1",
-          "verdict": "better",
-          "stopped_by": [],
-          "main_tasks": {
-            "tasks": 20,
-            "baseline_pass_rate": 0.2,
-            "config_pass_rate": 0.8,
-            "difference": 0.6,
-            "points": 60.0,
-            "failed_trials": {
-              "baseline": {
-                "failed": 32,
-                "scored": 40
-              },
-              "config": {
-                "failed": 8,
-                "scored": 40
-              },
-              "ratio": 4.0
-            },
-            "interval": {
-              "level": 0.975,
-              "low": 0.275,
-              "high": 0.85
-            },
-            "p_value": 0.00048828125,
-            "corrected_p_value": 0.0009765625,
-            "arrangements": 1048576,
-            "every_arrangement": true,
-            "largest_hidden_gap": null
-          },
-          "other_tasks": null,
-          "tasks": [
-            {
-              "task": "code-1",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-2",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-3",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-4",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-5",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-6",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-7",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-8",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "task-1",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-2",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-3",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-4",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-5",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-6",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-7",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-8",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-9",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-10",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-11",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            },
-            {
-              "task": "task-12",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 1.0
-            }
-          ],
-          "left_out": [],
-          "groups": [
-            {
-              "grouping": "agent",
-              "group": "shop-assistant",
-              "verdict": "better",
-              "stopped_by": [],
-              "main_tasks": {
-                "tasks": 12,
-                "baseline_pass_rate": 0.0,
-                "config_pass_rate": 1.0,
-                "difference": 1.0,
-                "points": 100.0,
-                "failed_trials": {
-                  "baseline": {
-                    "failed": 24,
-                    "scored": 24
-                  },
-                  "config": {
-                    "failed": 0,
-                    "scored": 24
-                  },
-                  "ratio": null
-                },
-                "interval": {
-                  "level": 0.95,
-                  "low": 1.0,
-                  "high": 1.0
-                },
-                "p_value": 0.00048828125,
-                "corrected_p_value": 0.0009765625,
-                "arrangements": 4096,
-                "every_arrangement": true,
-                "largest_hidden_gap": null
-              },
-              "other_tasks": null
-            },
-            {
-              "grouping": "agent",
-              "group": "code-helper",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "too_few_main_tasks",
-                  "main_tasks": 8,
-                  "needed": 10,
-                  "fix": "Compare at least 10 main tasks."
-                },
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
-              "main_tasks": {
-                "tasks": 8,
-                "baseline_pass_rate": 0.5,
-                "config_pass_rate": 0.5,
-                "difference": 0.0,
-                "points": 0.0,
-                "failed_trials": {
-                  "baseline": {
-                    "failed": 8,
-                    "scored": 16
-                  },
-                  "config": {
-                    "failed": 8,
-                    "scored": 16
-                  },
-                  "ratio": 1.0
-                },
-                "interval": {
-                  "level": 0.95,
-                  "low": -0.375,
-                  "high": 0.375
-                },
-                "p_value": 1.0,
-                "corrected_p_value": null,
-                "arrangements": 256,
-                "every_arrangement": true,
-                "largest_hidden_gap": null
-              },
-              "other_tasks": null
-            }
-          ]
-        }
-      ],
-      "configs": [
-        {
-          "config": "house-v4",
-          "pass_rate": {
-            "state": "known",
-            "value": 0.2,
-            "interval": {
-              "level": 0.95,
-              "low": 0.075,
-              "high": 0.35
-            }
-          },
-          "main_pass_rate": {
-            "state": "known",
-            "value": 0.2,
-            "interval": {
-              "level": 0.95,
-              "low": 0.075,
-              "high": 0.35
-            }
-          },
-          "other_pass_rate": {
-            "state": "missing",
-            "reason": "no_task_mostly_scored"
-          },
-          "figures": {
-            "trials": 40,
-            "cost_per_trial_usd": {
-              "state": "known",
-              "value": 0.012,
-              "interval": {
-                "level": 0.95,
-                "low": 0.011699999999999999,
-                "high": 0.0123
-              }
-            },
-            "cost_per_passed_task_usd": {
-              "state": "known",
-              "value": 0.06,
-              "interval": {
-                "level": 0.95,
-                "low": 0.03371428571428571,
-                "high": 0.164
-              }
-            },
-            "median_duration_ms": {
-              "state": "known",
-              "value": 71000.0,
-              "interval": {
-                "level": 0.95,
-                "low": 69000.0,
-                "high": 73000.0
-              }
-            },
-            "tokens_per_trial": {
-              "state": "known",
-              "value": 61000.0,
-              "interval": {
-                "level": 0.95,
-                "low": 60400.0,
-                "high": 61600.0
-              }
-            }
-          },
-          "changes": null,
-          "groups": [
-            {
-              "grouping": "agent",
-              "group": "shop-assistant",
-              "pass_rate": {
-                "state": "known",
-                "value": 0.0,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.0,
-                  "high": 0.25
-                }
-              },
-              "main_pass_rate": {
-                "state": "known",
-                "value": 0.0,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.0,
-                  "high": 0.25
-                }
-              },
-              "other_pass_rate": {
-                "state": "missing",
-                "reason": "no_task_mostly_scored"
-              },
-              "figures": {
-                "trials": 24,
-                "cost_per_trial_usd": {
-                  "state": "known",
-                  "value": 0.012000000000000002,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.011583333333333334,
-                    "high": 0.012416666666666668
-                  }
-                },
-                "cost_per_passed_task_usd": {
-                  "state": "missing",
-                  "reason": "no_passed_trial"
-                },
-                "median_duration_ms": {
-                  "state": "known",
-                  "value": 71000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 69000.0,
-                    "high": 73000.0
-                  }
-                },
-                "tokens_per_trial": {
-                  "state": "known",
-                  "value": 61000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 60166.666666666664,
-                    "high": 61833.333333333336
-                  }
-                }
-              },
-              "changes": null
-            },
-            {
-              "grouping": "agent",
-              "group": "code-helper",
-              "pass_rate": {
-                "state": "known",
-                "value": 0.5,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.25,
-                  "high": 0.75
-                }
-              },
-              "main_pass_rate": {
-                "state": "known",
-                "value": 0.5,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.25,
-                  "high": 0.75
-                }
-              },
-              "other_pass_rate": {
-                "state": "missing",
-                "reason": "no_task_mostly_scored"
-              },
-              "figures": {
-                "trials": 16,
-                "cost_per_trial_usd": {
-                  "state": "known",
-                  "value": 0.012,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.0115,
-                    "high": 0.0125
-                  }
-                },
-                "cost_per_passed_task_usd": {
-                  "state": "known",
-                  "value": 0.024,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.015333333333333332,
-                    "high": 0.05
-                  }
-                },
-                "median_duration_ms": {
-                  "state": "known",
-                  "value": 71000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 69000.0,
-                    "high": 73000.0
-                  }
-                },
-                "tokens_per_trial": {
-                  "state": "known",
-                  "value": 61000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 60000.0,
-                    "high": 62000.0
-                  }
-                }
-              },
-              "changes": null
-            }
-          ]
-        },
-        {
-          "config": "memory-off-v1",
-          "pass_rate": {
-            "state": "known",
-            "value": 0.8,
-            "interval": {
-              "level": 0.95,
-              "low": 0.65,
-              "high": 0.925
-            }
-          },
-          "main_pass_rate": {
-            "state": "known",
-            "value": 0.8,
-            "interval": {
-              "level": 0.95,
-              "low": 0.65,
-              "high": 0.925
-            }
-          },
-          "other_pass_rate": {
-            "state": "missing",
-            "reason": "no_task_mostly_scored"
-          },
-          "figures": {
-            "trials": 40,
-            "cost_per_trial_usd": {
-              "state": "known",
-              "value": 0.012,
-              "interval": {
-                "level": 0.95,
-                "low": 0.011699999999999999,
-                "high": 0.0123
-              }
-            },
-            "cost_per_passed_task_usd": {
-              "state": "known",
-              "value": 0.015,
-              "interval": {
-                "level": 0.95,
-                "low": 0.012648648648648647,
-                "high": 0.018923076923076924
-              }
-            },
-            "median_duration_ms": {
-              "state": "known",
-              "value": 71000.0,
-              "interval": {
-                "level": 0.95,
-                "low": 69000.0,
-                "high": 73000.0
-              }
-            },
-            "tokens_per_trial": {
-              "state": "known",
-              "value": 61000.0,
-              "interval": {
-                "level": 0.95,
-                "low": 60400.0,
-                "high": 61600.0
-              }
-            }
-          },
-          "changes": {
-            "pass_rate": 0.6000000000000001,
-            "main_pass_rate": 0.6000000000000001,
-            "other_pass_rate": null,
-            "cost_per_trial_usd": 0.0,
-            "cost_per_passed_task_usd": -0.045,
-            "median_duration_ms": 0.0,
-            "tokens_per_trial": 0.0
-          },
-          "groups": [
-            {
-              "grouping": "agent",
-              "group": "shop-assistant",
-              "pass_rate": {
-                "state": "known",
-                "value": 1.0,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.75,
-                  "high": 1.0
-                }
-              },
-              "main_pass_rate": {
-                "state": "known",
-                "value": 1.0,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.75,
-                  "high": 1.0
-                }
-              },
-              "other_pass_rate": {
-                "state": "missing",
-                "reason": "no_task_mostly_scored"
-              },
-              "figures": {
-                "trials": 24,
-                "cost_per_trial_usd": {
-                  "state": "known",
-                  "value": 0.012000000000000002,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.011583333333333334,
-                    "high": 0.012416666666666668
-                  }
-                },
-                "cost_per_passed_task_usd": {
-                  "state": "known",
-                  "value": 0.012000000000000002,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.011583333333333334,
-                    "high": 0.012416666666666668
-                  }
-                },
-                "median_duration_ms": {
-                  "state": "known",
-                  "value": 71000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 69000.0,
-                    "high": 73000.0
-                  }
-                },
-                "tokens_per_trial": {
-                  "state": "known",
-                  "value": 61000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 60166.666666666664,
-                    "high": 61833.333333333336
-                  }
-                }
-              },
-              "changes": {
-                "pass_rate": 1.0,
-                "main_pass_rate": 1.0,
-                "other_pass_rate": null,
-                "cost_per_trial_usd": 0.0,
-                "cost_per_passed_task_usd": null,
-                "median_duration_ms": 0.0,
-                "tokens_per_trial": 0.0
-              }
-            },
-            {
-              "grouping": "agent",
-              "group": "code-helper",
-              "pass_rate": {
-                "state": "known",
-                "value": 0.5,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.25,
-                  "high": 0.75
-                }
-              },
-              "main_pass_rate": {
-                "state": "known",
-                "value": 0.5,
-                "interval": {
-                  "level": 0.95,
-                  "low": 0.25,
-                  "high": 0.75
-                }
-              },
-              "other_pass_rate": {
-                "state": "missing",
-                "reason": "no_task_mostly_scored"
-              },
-              "figures": {
-                "trials": 16,
-                "cost_per_trial_usd": {
-                  "state": "known",
-                  "value": 0.012,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.0115,
-                    "high": 0.0125
-                  }
-                },
-                "cost_per_passed_task_usd": {
-                  "state": "known",
-                  "value": 0.024,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 0.015333333333333332,
-                    "high": 0.05
-                  }
-                },
-                "median_duration_ms": {
-                  "state": "known",
-                  "value": 71000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 69000.0,
-                    "high": 73000.0
-                  }
-                },
-                "tokens_per_trial": {
-                  "state": "known",
-                  "value": 61000.0,
-                  "interval": {
-                    "level": 0.95,
-                    "low": 60000.0,
-                    "high": 62000.0
-                  }
-                }
-              },
-              "changes": {
-                "pass_rate": 0.0,
-                "main_pass_rate": 0.0,
-                "other_pass_rate": null,
-                "cost_per_trial_usd": 0.0,
-                "cost_per_passed_task_usd": 0.0,
-                "median_duration_ms": 0.0,
-                "tokens_per_trial": 0.0
-              }
-            }
-          ]
-        }
-      ],
-      "variations": [
-        {
-          "grouping": "agent",
-          "config": "house-v4",
-          "highest": {
-            "group": "code-helper",
-            "pass_rate": 0.5
-          },
-          "lowest": {
-            "group": "shop-assistant",
-            "pass_rate": 0.0
-          },
-          "difference": 0.5
-        }
-      ],
-      "method": {
-        "test": "paired_permutation",
-        "correction": "holm",
-        "comparisons": 2,
-        "resamples": 10000,
-        "seed": 2208
-      }
-    },
-    "a group with enough main tasks and no planned verdict": {
+    "a group with enough main tasks": {
       "comparisons": [
         {
           "reference": "house-v4",
@@ -5776,13 +4792,6 @@
             {
               "grouping": "agent",
               "group": "shop-assistant",
-              "verdict": "no_verdict",
-              "stopped_by": [
-                {
-                  "rule": "not_planned",
-                  "fix": "Plan a verdict for this group in a new experiment, before it runs."
-                }
-              ],
               "main_tasks": {
                 "tasks": 10,
                 "baseline_pass_rate": 0.0,
@@ -6469,6 +5478,11 @@
       "remove": true,
       "fault": "group"
     },
+    "a verdict on a group": {
+      "path": "/comparisons/0/groups/0/verdict",
+      "value": "better",
+      "fault": "verdict"
+    },
     "a config that varies most with no lowest group": {
       "path": "/variations/0/lowest",
       "remove": true,
@@ -6498,7 +5512,10 @@
     },
     "a missing figure for a reason that does not exist": {
       "path": "/configs/0/figures/cost_per_trial_usd",
-      "value": { "state": "missing", "reason": "free" },
+      "value": {
+        "state": "missing",
+        "reason": "free"
+      },
       "fault": "reason"
     },
     "a figure that does not say why it is missing": {
@@ -6528,7 +5545,9 @@
     },
     "a config's pass rate missing with no reason": {
       "path": "/configs/0/pass_rate",
-      "value": { "state": "missing" },
+      "value": {
+        "state": "missing"
+      },
       "fault": "reason"
     },
     "a group that does not say its change from the baseline": {

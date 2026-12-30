@@ -28,7 +28,6 @@ from contracts import (
     FailedTrials,
     FlipsIfMissingFailed,
     GroupFigures,
-    GroupNotPlanned,
     GroupOutcome,
     GroupPassRate,
     GroupVariation,
@@ -38,6 +37,7 @@ from contracts import (
     MainTasksResult,
     MissingFigure,
     MissingPassRate,
+    NotPlanned,
     OtherTasksResult,
     PassRateInterval,
     PlannedComparison,
@@ -71,7 +71,7 @@ type StoppingRule = (
     | TooManyUnscored
     | FlipsIfMissingFailed
     | ExperimentCancelled
-    | GroupNotPlanned
+    | NotPlanned
     | SharedMemory
 )
 
@@ -122,12 +122,10 @@ class _Task:
 
 @dataclass(frozen=True)
 class _Comparison:
-    """One config on the tasks that one set of figures is about: all of them, or one group."""
+    """One config against its reference on every task."""
 
     reference: str
     config: str
-    group: TaskGroup | None
-    planned: bool
     tasks: list[_Task]
 
     @property
@@ -174,7 +172,7 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
         method=ComparisonMethod(
             test="paired_permutation",
             correction="holm",
-            comparisons=sum(comparison.planned for comparison in _all_comparisons(request)),
+            comparisons=0 if request.exploratory else len(request.comparisons),
             resamples=RESAMPLES,
             seed=request.seed,
         ),
@@ -184,7 +182,7 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
 def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
     """The verdicts and what they rest on, without the figures beside them, which take far longer
     to work out and never change a verdict."""
-    comparisons = _all_comparisons(request)
+    comparisons = [_comparison(request, planned) for planned in request.comparisons]
     as_scored = _read(comparisons, request)
     missing = [count for comparison in comparisons for count in comparison.counts if count.missing]
     # One config's missing trials can move the correction of every comparison.
@@ -202,44 +200,52 @@ def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
         if not stopped_by and if_failed.verdict != reading.verdict:
             stopped_by = _flip(reading.verdict, if_failed.verdict, _score_missing(missing))
         verdict = "no_verdict" if stopped_by or reading.verdict is None else reading.verdict
-        others = [task for task in reading.differences if not task.main]
-        other_tasks = _other_tasks(others) if others else None
-        if comparison.group:
-            # A comparison comes before its groups.
-            outcomes[-1].groups.append(
-                GroupOutcome(
-                    grouping=comparison.group.grouping,
-                    group=comparison.group.group,
-                    verdict=verdict,
-                    stopped_by=stopped_by,
-                    main_tasks=reading.main_tasks,
-                    other_tasks=other_tasks,
-                )
+        outcomes.append(
+            ComparisonOutcome(
+                reference=comparison.reference,
+                config=comparison.config,
+                verdict=verdict,
+                stopped_by=stopped_by,
+                main_tasks=reading.main_tasks,
+                other_tasks=_other_tasks(reading.differences),
+                # Changes that are equal on paper can differ in their last digits.
+                tasks=sorted(reading.differences, key=lambda task: round(task.difference, 9)),
+                left_out=[
+                    TaskLeftOut(
+                        task=task.task,
+                        main=task.main,
+                        baseline=_scored(task.baseline),
+                        config=_scored(task.config),
+                    )
+                    for task in comparison.tasks
+                    if not task.is_compared
+                ],
+                groups=_group_outcomes(comparison, request),
             )
-        else:
-            outcomes.append(
-                ComparisonOutcome(
-                    reference=comparison.reference,
-                    config=comparison.config,
-                    verdict=verdict,
-                    stopped_by=stopped_by,
-                    main_tasks=reading.main_tasks,
-                    other_tasks=other_tasks,
-                    # Changes that are equal on paper can differ in their last digits.
-                    tasks=sorted(reading.differences, key=lambda task: round(task.difference, 9)),
-                    left_out=[
-                        TaskLeftOut(
-                            task=task.task,
-                            main=task.main,
-                            baseline=_scored(task.baseline),
-                            config=_scored(task.config),
-                        )
-                        for task in comparison.tasks
-                        if not task.is_compared
-                    ],
-                    groups=[],
-                )
+        )
+    return outcomes
+
+
+def _group_outcomes(comparison: _Comparison, request: ComparisonRequest) -> list[GroupOutcome]:
+    """The comparison on each group of its tasks. No correction counts a group, so it has figures at
+    the level asked for and no verdict."""
+    outcomes: list[GroupOutcome] = []
+    for group in _groups(request):
+        differences = [
+            _difference(counted)
+            for counted, task in zip(comparison.tasks, request.tasks, strict=True)
+            if group in task.groups and counted.is_compared
+        ]
+        main = [task for task in differences if task.main]
+        _, main_tasks = _main_tasks(main, _p_value(main, request.seed), None, request)
+        outcomes.append(
+            GroupOutcome(
+                grouping=group.grouping,
+                group=group.group,
+                main_tasks=main_tasks,
+                other_tasks=_other_tasks(differences),
             )
+        )
     return outcomes
 
 
@@ -251,43 +257,21 @@ def _groups(request: ComparisonRequest) -> list[TaskGroup]:
     return groups
 
 
-def _all_comparisons(request: ComparisonRequest) -> list[_Comparison]:
-    return [
-        comparison
-        for planned in request.comparisons
-        for comparison in _comparisons(request, planned)
-    ]
-
-
-def _comparisons(request: ComparisonRequest, planned: PlannedComparison) -> list[_Comparison]:
-    """The config on all the tasks, then on each group of them."""
+def _comparison(request: ComparisonRequest, planned: PlannedComparison) -> _Comparison:
     reference = planned.reference or request.baseline
 
     def count(task: ComparedTask, config: str) -> _Count:
         trials = task.baseline if config == request.baseline else _trials(task, config)
         return _count(trials, request)
 
-    tasks = [
-        _Task(task.task, task.main, count(task, reference), count(task, planned.config))
-        for task in request.tasks
-    ]
-    return [
-        _Comparison(reference, planned.config, None, planned=not request.exploratory, tasks=tasks),
-        *(
-            _Comparison(
-                reference,
-                planned.config,
-                group,
-                planned=group in planned.planned_groups,
-                tasks=[
-                    counted
-                    for counted, task in zip(tasks, request.tasks, strict=True)
-                    if group in task.groups
-                ],
-            )
-            for group in _groups(request)
-        ),
-    ]
+    return _Comparison(
+        reference,
+        planned.config,
+        [
+            _Task(task.task, task.main, count(task, reference), count(task, planned.config))
+            for task in request.tasks
+        ],
+    )
 
 
 def _trials(task: ComparedTask, config: str) -> list[ComparedTrial]:
@@ -485,12 +469,11 @@ def _read(comparisons: Sequence[_Comparison], request: ComparisonRequest) -> lis
     ]
     main = [[task for task in tasks if task.main] for tasks in differences]
     p_values = [_p_value(tasks, request.seed) for tasks in main]
-    planned = [index for index, comparison in enumerate(comparisons) if comparison.planned]
-    corrected = _holm([p_values[index] for index in planned], request.level)
-    steps = dict(zip(planned, corrected, strict=True))
+    # A comparison that was not planned has no step in the correction.
+    steps = [None] * len(main) if request.exploratory else _holm(p_values, request.level)
     return [
-        _Reading(tasks, *_main_tasks(main[index], p_values[index], steps.get(index), request))
-        for index, tasks in enumerate(differences)
+        _Reading(tasks, *_main_tasks(main_tasks, p_value, step, request))
+        for tasks, main_tasks, p_value, step in zip(differences, main, p_values, steps, strict=True)
     ]
 
 
@@ -544,10 +527,9 @@ def _stopping_rules(
                     + _score_missing(counts),
                 )
             )
-    if not comparison.planned:
-        what = "a verdict for this group" if comparison.group else "this comparison"
-        fix = f"Plan {what} in a new experiment, before it runs."
-        rules.append(GroupNotPlanned(rule="not_planned", fix=fix))
+    if request.exploratory:
+        fix = "Plan this comparison in a new experiment, before it runs."
+        rules.append(NotPlanned(rule="not_planned", fix=fix))
     return rules
 
 
@@ -643,7 +625,10 @@ def _verdict(
     return "inconclusive"
 
 
-def _other_tasks(tasks: Sequence[TaskDifference]) -> OtherTasksResult:
+def _other_tasks(differences: Sequence[TaskDifference]) -> OtherTasksResult | None:
+    tasks = [task for task in differences if not task.main]
+    if not tasks:
+        return None
     return OtherTasksResult(
         tasks=len(tasks),
         baseline_pass_rate=fmean(task.baseline.pass_rate for task in tasks),

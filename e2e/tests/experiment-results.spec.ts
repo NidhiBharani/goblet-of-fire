@@ -129,7 +129,7 @@ test('the recorded verdict shows its figures, analysis conditions and spending',
   await expect(spend).toContainText('Incomplete');
   const grid = region(page, 'Results by what a task measures');
   await expect(grid).toContainText('Control');
-  await expect(grid).toContainText('No verdict');
+  await expect(grid).toContainText('Groups carry no verdict');
   await expect(grid).toContainText('90.9%');
   await expect(spend.getByRole('row').filter({ hasText: 'Retries' })).toContainText(
     'Not estimated',

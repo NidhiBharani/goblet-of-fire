@@ -70,7 +70,6 @@ export async function readComparisonRequest(
     comparisons: comparisons.map(({ referenceId, configVersionId }) => ({
       reference: referenceId,
       config: configVersionId,
-      planned_groups: [],
     })),
     tasks: tasks.map(({ taskVersionId, main }) => ({
       task: taskVersionId,

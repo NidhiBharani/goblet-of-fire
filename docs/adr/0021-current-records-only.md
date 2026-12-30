@@ -8,6 +8,7 @@ The first versions stored agents, agent profiles and one combined config. [ADR-0
 - Agents, agent profiles, the shared Chat and API publication and their routes are gone. Old addresses answer 404.
 - Importing tasks from a folder on the server is gone too, with `TASKS_FOLDER`. Nothing in the app called it. Upload the folder or an archive instead.
 - One forward migration removes the tables and columns. It stops and names what it found when an older record still holds data, and changes nothing. [Operations](../wiki/operations.md#older-records) says how to continue.
+- A group of tasks has figures and no verdict. Only a plan with agents could plan one.
 - A later change of a stored shape converts or refuses existing rows in its own migration. Code that tolerates two shapes is not a substitute.
 
 ## Consequences

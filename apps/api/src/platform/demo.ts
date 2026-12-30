@@ -43,7 +43,7 @@ export const recording = z.record(z.string(), page.nullable()).superRefine((page
 });
 
 // Pages are insert-only. A new recording has its own ids, so install it as a unit.
-const edition = '5/';
+const edition = '6/';
 
 // Store the public, answer-redacted snapshots separately. They never create work,
 // change a project's totals or require the original model entries to exist.

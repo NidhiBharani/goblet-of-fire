@@ -75,7 +75,7 @@ export function describeRule(rule: StoppingRule, nameOf: (config: string) => str
     case 'cancelled':
       return 'The experiment was cancelled.';
     case 'not_planned':
-      return 'No verdict was planned for this group.';
+      return 'This comparison was not planned.';
   }
 }
 

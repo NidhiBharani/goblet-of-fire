@@ -57,7 +57,7 @@ PY
 ## Read a verdict
 
 1. **Pair tasks.** Keep tasks with more than half the trials scored on each side. Average the main tasks' differences in pass rate, compared minus reference.
-2. **Test the difference.** The two-sided [permutation test](../../eval/grading/src/grading/permutation.py) flips task signs, enumerating every arrangement through 20 tasks and sampling 10,000 above that. Holm correction covers all planned pairs and groups.
+2. **Test the difference.** The two-sided [permutation test](../../eval/grading/src/grading/permutation.py) flips task signs, enumerating every arrangement through 20 tasks and sampling 10,000 above that. Holm correction covers all planned pairs. Groups have figures and no verdict.
 3. **Read the interval.** Bootstrap paired tasks and their scored trials 10,000 times. Confidence is 1 − α/*m*, with *m* comparisons remaining at the Holm step. All-zero differences use ±min(1, 3 / task count).
 
 | [Verdict](../../eval/grading/src/grading/comparison.py), in priority order | Meaning |

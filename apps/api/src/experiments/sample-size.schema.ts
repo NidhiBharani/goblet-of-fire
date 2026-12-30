@@ -29,7 +29,7 @@ export const plannedSizeSchema = z.strictObject({
   mainTasks: count(0, 2_000, 'Sample sizes are worked out for up to 2,000 main tasks'),
   /** Distinct runs besides the baseline. Each also gets a baseline comparison. */
   comparedConfigs: count(0, 100, 'Sample sizes are worked out for up to 100 comparisons'),
-  /** All planned pairs and group verdicts. Omit for a baseline-only design. */
+  /** All planned pairs. Omit for a baseline-only design. */
   plannedComparisons: count(
     0,
     100,

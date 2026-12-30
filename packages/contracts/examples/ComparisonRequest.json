@@ -1,20 +1,13 @@
 {
   "valid": {
-    "two configs, tasks in groups, and a planned verdict for one group": {
+    "two configs and tasks in groups": {
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "memory-off-v1",
-          "planned_groups": [
-            {
-              "grouping": "agent",
-              "group": "shop-assistant"
-            }
-          ]
+          "config": "memory-off-v1"
         },
         {
-          "config": "candidate-v2",
-          "planned_groups": []
+          "config": "candidate-v2"
         }
       ],
       "tasks": [
@@ -283,8 +276,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "memory-off-v1",
-          "planned_groups": []
+          "config": "memory-off-v1"
         }
       ],
       "tasks": [
@@ -339,8 +331,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "memory-off-v1",
-          "planned_groups": []
+          "config": "memory-off-v1"
         }
       ],
       "tasks": [
@@ -420,8 +411,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "candidate-v2",
-          "planned_groups": []
+          "config": "candidate-v2"
         }
       ],
       "tasks": [
@@ -652,9 +642,9 @@
     },
     "half a token": { "path": "/tasks/0/baseline/0/tokens", "value": 0.5, "fault": "tokens" },
     "no comparison": { "path": "/comparisons", "value": [], "fault": "comparisons" },
-    "a comparison that does not say which groups were planned": {
+    "groups planned to have a verdict": {
       "path": "/comparisons/0/planned_groups",
-      "remove": true,
+      "value": [],
       "fault": "planned_groups"
     },
     "no baseline": { "path": "/baseline", "remove": true, "fault": "baseline" },
