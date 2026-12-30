@@ -65,7 +65,9 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await expect(versions.getByRole('link', { name: 'House model v1' })).toBeVisible();
   await expect(versions).toContainText(scriptAdapter.label + ' ' + scriptAdapter.version);
   await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off\. .*\. \d/);
-  await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
+  const firstCall = rowsOf(page).filter({ hasText: 'Model call' }).first();
+  await expect(firstCall).toContainText('Step 1');
+  await expect(firstCall).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
   await expect(graders).toContainText('Score 100');
@@ -137,7 +139,7 @@ test('a model call shows what was asked for, what answered, its settings and its
   await expect(call).toContainText(/Answered by\s*\S/);
   await expect(call).toContainText(/Temperature\s*Model default/);
   await expect(call).toContainText(/Thinking effort\s*Model default/);
-  await expect(call).toContainText(/Max output tokens\s*Model default/);
+  await expect(call).toContainText(/Max output tokens\s*65,536/);
   await expect(call).toContainText(/Tokens\s*1,000 in, 10 out/);
   await expect(call).not.toContainText('Rate limit');
   // This reply carried no reasoning, and nothing says so.
