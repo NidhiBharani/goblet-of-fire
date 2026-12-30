@@ -159,7 +159,7 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await page.getByRole('button', { name: /^Model / }).click();
   const model = main
     .getByRole('row')
-    .filter({ hasText: 'House model' })
+    .filter({ has: page.getByRole('link', { name: 'House model', exact: true }) })
     .filter({ hasText: 'Model config, version 1' })
     .first();
   await model.getByText('First version').click();
