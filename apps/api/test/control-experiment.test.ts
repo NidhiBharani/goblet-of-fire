@@ -1,54 +1,38 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { runEventsSchema } from '../src/experiments/run-event.schema.js';
 import { trialSchema } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
-
-const testPassword = newPassword();
+import { newPassword, Visitor, type StartedApi, startApi } from './platform.js';
 
 /** There is no orchestrator here, so no trial starts and what is controlled stays as it was left. */
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
 let secondEngineer: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
-  secondEngineer = new Visitor(started.origin);
-  await secondEngineer.signIn('second-engineer@test.example', testPassword);
-  const { body } = await engineer.call('GET', '/api/session');
-  const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
-  project = projects[0]?.id ?? '';
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword(), TEST_TASKS: '1' });
+  ({ admin, projectId: project } = api);
+  engineer = await api.signIn('engineer');
+  secondEngineer = await api.signIn('second-engineer');
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 /** An experiment of the engineer with two trials, both waiting. */
 async function startExperiment(): Promise<string> {
   const address = await makeDraft(engineer, project, { main: ['Recall 01, second model only'] });
-  expect((await engineer.call('POST', `${address}/start`)).status).toBe(202);
+  await engineer.ok(202, 'POST', `${address}/start`);
   return address;
 }
 
 test('a locked experiment has zero spend before its first model call', async () => {
   const address = await startExperiment();
-  const report = await engineer.call('GET', `${address}/results/spend`);
-  expect(report.status).toBe(200);
-  expect(report.body).toMatchObject({
+  const report = await engineer.ok(200, 'GET', `${address}/results/spend`);
+  expect(report).toMatchObject({
     agents: { actualUsd: 0 },
     retries: { actualUsd: 0 },
     total: { actualUsd: 0, incomplete: false },
@@ -75,8 +59,7 @@ test('the owner pauses an experiment, and it says who paused it and when', async
 });
 
 async function readEvents(address: string) {
-  const { status, body } = await secondEngineer.call('GET', `${address}/run-events`);
-  expect(status).toBe(200);
+  const body = await secondEngineer.ok(200, 'GET', `${address}/run-events`);
   return runEventsSchema.parse(body);
 }
 
@@ -110,12 +93,10 @@ test('a cancelled experiment has no trial left to run, and no trial of it has a 
     },
   });
   expect((await readEvents(address)).at(-1)).toMatchObject({ type: 'cancelled', by: 'Engineer' });
-  const trials = experimentTrialsSchema.parse(
-    (await engineer.call('GET', `${address}/trials`)).body,
-  );
+  const trials = experimentTrialsSchema.parse(await engineer.read('GET', `${address}/trials`));
   expect(trials.map(({ state }) => state)).toEqual(['cancelled', 'cancelled']);
   const trialAddress = `/api/projects/${project}/trials/${trials[0]?.id ?? ''}`;
-  const trial = trialSchema.parse((await engineer.call('GET', trialAddress)).body);
+  const trial = trialSchema.parse(await engineer.read('GET', trialAddress));
   expect(trial).toMatchObject({ state: 'cancelled', result: null, attempts: [] });
   // Nothing about it changes any more, so the stream ends by itself.
   const progress = [];
@@ -235,12 +216,8 @@ test('only a higher cap in the same unit is accepted and raising it preserves a 
 test('a copy and a saved setup carry the cap and concurrency in use', async () => {
   const address = await startExperiment();
   const execution = { spendingCap: { unit: 'tokens', amount: 2000000 }, concurrentTrials: 2 };
-  expect(
-    (await engineer.call('PUT', address + '/spending-cap', execution.spendingCap)).status,
-  ).toBe(200);
-  expect(
-    (await engineer.call('PUT', address + '/concurrent-trials', { concurrentTrials: 2 })).status,
-  ).toBe(200);
+  await engineer.ok(200, 'PUT', address + '/spending-cap', execution.spendingCap);
+  await engineer.ok(200, 'PUT', address + '/concurrent-trials', { concurrentTrials: 2 });
   const { id, review } = await readExperiment(engineer, address);
   expect(review.settings.concurrentTrials.value).toBe(2);
   expect((await engineer.call('GET', address + '/repeat-preview')).body).toMatchObject({

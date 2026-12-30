@@ -1,31 +1,24 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { Visitor, type StartedApi, startApi } from './platform.js';
 import { startGradingService, type RunningService } from './services.js';
 
 // The simulations run alongside other whole-platform projects on shared workers.
 vi.setConfig({ testTimeout: 240_000 });
-let platform: Platform;
+let api: StartedApi;
 let grading: RunningService;
-let app: NestExpressApplication;
 let admin: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  [platform, grading] = await Promise.all([Platform.start(), startGradingService()]);
-  const started = await platform.startApi({ env: { GRADING_URL: grading.url } });
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  const { body } = await admin.call('GET', '/api/session');
-  const session = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
-  project = `/api/projects/${session.projects[0]?.id ?? ''}`;
+  grading = await startGradingService();
+  api = await startApi({ GRADING_URL: grading.url });
+  ({ admin } = api);
+  project = '/api/projects/' + api.projectId;
 });
 
 afterAll(async () => {
-  await app.close();
-  await Promise.all([platform.stop(), grading.stop()]);
+  await Promise.all([api.stop(), grading.stop()]);
 });
 
 /** The design of the Run size sheet (docs/prd/run-size.md): a baseline and three other configs. */
@@ -161,11 +154,10 @@ test('a chosen number of trials without a reason, or without a whole answer, is 
     [{ request, result: {}, reason: 'Enough' }, 'This is no sample size answer'],
     [{ request: {}, result, reason: 'Enough' }, 'This is no sample size request'],
   ] as const) {
-    const { status, body } = await admin.call('PUT', address, {
+    const body = await admin.ok(400, 'PUT', address, {
       name: 'Sized',
       plan: { ...plan, sampleSize },
     });
-    expect(status).toBe(400);
     expect(JSON.stringify(body)).toContain(message);
   }
   expect((await admin.call('GET', address)).body).toMatchObject({ plan: { sampleSize: null } });
@@ -181,7 +173,9 @@ test('a plan from before the planner is read as having no chosen number of trial
 });
 
 test('without the grading service only the planner fails, and says so', async () => {
-  const { app: cutOff, origin } = await platform.startApi();
+  const { app: cutOff, origin } = await api.platform.startApi({
+    env: { GRADING_URL: 'http://127.0.0.1:1' },
+  });
   try {
     const visitor = new Visitor(origin);
     visitor.cookie = admin.cookie;

@@ -14,31 +14,27 @@ export async function channelPair(
   settings: { memoryMode?: 'on' | 'off'; instructions?: string } = {},
   version?: string,
 ) {
-  const models = modelSchema.array().parse((await admin.call('GET', '/api/model-entries')).body);
+  const models = modelSchema.array().parse(await admin.read('GET', '/api/model-entries'));
   const entry = models.find((m) => m.name === 'gpt-6-luna') ?? models[0];
   const build = harnessBuildListSchema
-    .parse((await admin.call('GET', '/api/harness-builds')).body)
+    .parse(await admin.read('GET', '/api/harness-builds'))
     .find((b) => b.name === buildName && (!version || b.version === version));
   if (!entry || !build) throw new Error('Missing test model or build');
   const reason = 'Test channel selections';
   const model = modelConfigVersionSchema.parse(
-    (
-      await admin.call('POST', project + '/model-configs', {
-        name,
-        reason,
-        modelEntryVersionId: entry.currentVersion.id,
-      })
-    ).body,
+    await admin.read('POST', project + '/model-configs', {
+      name,
+      reason,
+      modelEntryVersionId: entry.currentVersion.id,
+    }),
   );
   const harness = harnessConfigVersionSchema.parse(
-    (
-      await admin.call('POST', project + '/harness-configs', {
-        name,
-        reason,
-        harnessBuildId: build.id,
-        settings,
-      })
-    ).body,
+    await admin.read('POST', project + '/harness-configs', {
+      name,
+      reason,
+      harnessBuildId: build.id,
+      settings,
+    }),
   );
   return {
     model,

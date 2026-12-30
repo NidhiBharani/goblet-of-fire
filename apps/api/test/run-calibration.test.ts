@@ -1,10 +1,9 @@
-import { setTimeout } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 import {
   statisticalCalibrationSchema,
   type StatisticalCalibrationAnswer,
 } from '../src/experiments/statistical-calibration.schema.js';
-import { readExperiment, type NamedPlan } from './experiment-drafts.js';
+import { readExperiment, type NamedPlan, recallTasks } from './experiment-drafts.js';
 import { platform, start, follow } from './run-fixture.js';
 
 async function readCalibration(address: string): Promise<StatisticalCalibrationAnswer> {
@@ -13,16 +12,14 @@ async function readCalibration(address: string): Promise<StatisticalCalibrationA
 }
 
 async function waitForCalibration(address: string, state: StatisticalCalibrationAnswer['state']) {
-  const deadline = Date.now() + 160_000;
-  for (;;) {
-    const calibration = await readCalibration(address);
-    if (calibration.state === state) return calibration;
-    if (Date.now() > deadline) {
-      const log = await platform.compose('logs', '--tail', '40', 'orchestrator', 'grading');
-      throw new Error(`Still ${calibration.state}, not ${state}\n${log}`);
-    }
-    await setTimeout(200);
-  }
+  return platform.waitFor(
+    `the statistical calibration to be ${state}`,
+    async () => {
+      const calibration = await readCalibration(address);
+      return calibration.state === state ? calibration : undefined;
+    },
+    160,
+  );
 }
 
 async function workedOutCalibration(address: string) {
@@ -32,10 +29,7 @@ async function workedOutCalibration(address: string) {
 }
 
 test('a locked experiment gets the statistical calibration of its own design, as the grading service gives it', async () => {
-  const main = Array.from(
-    { length: 10 },
-    (_, at) => `Recall ${String(at + 1).padStart(2, '0')}, second model only`,
-  );
+  const main = recallTasks(10);
   const plan: NamedPlan = {
     main,
     other: ['Report 12, neither model'],

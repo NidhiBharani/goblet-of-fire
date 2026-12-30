@@ -1,45 +1,29 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { resolve } from 'node:path';
 import { beforeAll, afterAll, expect, onTestFinished, test } from 'vitest';
 import { z } from 'zod';
-import { Platform, Visitor, sampleProject, usePasswordLink, newPassword } from './platform.js';
+import { Visitor, newPassword, type StartedApi, startApi } from './platform.js';
 import { startGradingService, type RunningService } from './services.js';
 
-let app: NestExpressApplication,
-  platform: Platform,
-  grading: RunningService,
-  origin: string,
-  projectId: string,
-  admin: Visitor;
-const password = newPassword();
+let api: StartedApi, grading: RunningService, projectId: string, admin: Visitor;
 beforeAll(async () => {
   grading = await startGradingService();
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password, GRADING_URL: grading.url });
-  ({ app, origin } = await platform.startApi());
-  admin = new Visitor(origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  projectId = await sampleProject(admin);
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword(), GRADING_URL: grading.url });
+  ({ admin, projectId } = api);
 });
 afterAll(async () => {
-  await app.close();
-  await platform.stop();
+  await api.stop();
   await grading.stop();
 });
 
-async function member(name: string) {
-  const who = new Visitor(origin);
-  expect((await who.signIn(name + '@test.example', password)).status).toBe(204);
-  return who;
-}
 async function connect(who: Visitor, project?: string) {
   const client = new Client({ name: 'goblet-user', version: '1' });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [resolve('dist/mcp/main.js')],
     env: {
-      GOBLET_URL: origin,
+      GOBLET_URL: api.origin,
       GOBLET_SESSION: who.cookie.slice('goblet_session='.length),
       ...(project && { GOBLET_PROJECT_ID: project }),
     },
@@ -76,7 +60,7 @@ async function connect(who: Visitor, project?: string) {
 test.each(['admin', 'author', 'reviewer', 'engineer', 'decision-maker'])(
   '%s has the same project permissions over stdio as over HTTP',
   async (role) => {
-    const visit = role === 'admin' ? admin : await member(role);
+    const visit = role === 'admin' ? admin : await api.signIn(role);
     const run = await connect(visit);
     expect(await run('select_project', { projectId })).toMatchObject({ id: projectId });
     const routes = z.object({ total: z.number() }).parse(await run('search_api'));
@@ -102,25 +86,19 @@ test.each(['admin', 'author', 'reviewer', 'engineer', 'decision-maker'])(
 );
 
 test('custom role uses the catalog and cannot escalate by switching projects or injecting path segments', async () => {
-  const who = await member('second-engineer');
+  const who = await api.signIn('second-engineer');
   const { account } = z
     .object({ account: z.object({ id: z.guid() }) })
-    .parse((await who.call('GET', '/api/session')).body);
+    .parse(await who.read('GET', '/api/session'));
   const custom = z.object({ id: z.guid() }).parse(
-    (
-      await admin.call('POST', '/api/roles', {
-        name: 'Task reader',
-        grants: { 'project.view': 'yes', 'task.view': 'yes' },
-      })
-    ).body,
+    await admin.read('POST', '/api/roles', {
+      name: 'Task reader',
+      grants: { 'project.view': 'yes', 'task.view': 'yes' },
+    }),
   );
-  expect(
-    (
-      await admin.call('PUT', '/api/projects/' + projectId + '/people/' + account.id, {
-        roles: [custom.id],
-      })
-    ).status,
-  ).toBe(204);
+  await admin.ok(204, 'PUT', '/api/projects/' + projectId + '/people/' + account.id, {
+    roles: [custom.id],
+  });
   const run = await connect(who, projectId);
   expect(await run('list_tasks')).toBeInstanceOf(Array);
   expect(await run('read_api', { operation: 'GET /projects/:projectId/runs' }, true)).toContain(
@@ -150,7 +128,7 @@ test('custom role uses the catalog and cannot escalate by switching projects or 
 
 const revision = z.object({ taskId: z.guid(), revision: z.string() });
 test('authors edit task metadata and an admin can delete an unused task', async () => {
-  const author = await connect(await member('author'), projectId);
+  const author = await connect(await api.signIn('author'), projectId);
   const { taskId } = revision.parse(
     await author('create_task', {
       taskSetId: projectId,
@@ -170,7 +148,7 @@ test('authors edit task metadata and an admin can delete an unused task', async 
 });
 
 test('CRUD, task and step files, Oracle review and Judge marks through a real MCP process', async () => {
-  const run = await connect(await member('author'), projectId);
+  const run = await connect(await api.signIn('author'), projectId);
   const prompt = 'Ask for both identifiers.';
   const draft = revision.parse(
     await run('create_task', {
@@ -269,8 +247,8 @@ test('CRUD, task and step files, Oracle review and Judge marks through a real MC
 });
 
 test('a Reviewer returns a task through Oracle over stdio and its author sees the decision', async () => {
-  const author = await connect(await member('author'), projectId);
-  const reviewer = await connect(await member('reviewer'), projectId);
+  const author = await connect(await api.signIn('author'), projectId);
+  const reviewer = await connect(await api.signIn('reviewer'), projectId);
   const draft = revision.parse(
     await author('create_task', {
       taskSetId: projectId,
@@ -330,7 +308,7 @@ test('a Reviewer returns a task through Oracle over stdio and its author sees th
 });
 
 test('catalog writes protect private drafts and report validation problems by field', async () => {
-  const run = await connect(await member('author'), projectId);
+  const run = await connect(await api.signIn('author'), projectId);
   const draft = revision.parse(
     await run('create_task', {
       taskSetId: projectId,

@@ -20,7 +20,7 @@ test('publication preserves the planned comparisons, run history and first versi
     entries: containsRow({ action: 'experiment_started' }),
   });
   const item = address.replace('/experiments/', '/items/experiment/');
-  expect((await platform.admin.call('POST', item + '/archive')).status).toBe(409);
+  await platform.admin.ok(409, 'POST', item + '/archive');
   const runs = '/api/projects/' + platform.project + '/runs';
   const get = async (path: string) => (await platform.admin.call('GET', path)).body;
   expect(await get(runs)).toMatchObject({
@@ -31,7 +31,7 @@ test('publication preserves the planned comparisons, run history and first versi
       byTask: [],
     })),
   });
-  expect((await platform.admin.call('POST', address + '/report/publish')).status).toBe(409);
+  await platform.admin.ok(409, 'POST', address + '/report/publish');
   // Nothing about results is given while it runs.
   expect((await platform.admin.call('GET', `${address}/results`)).body).toEqual({
     state: 'trials not ended',
@@ -53,7 +53,7 @@ test('publication preserves the planned comparisons, run history and first versi
     setup: plan,
     hypothesis: plan.hypothesis,
   });
-  expect((await platform.engineer.call('GET', report)).status).toBe(404);
+  await platform.engineer.ok(404, 'GET', report);
   const chosenTrialIds = experimentTrialsSchema
     .parse(await get(address + '/trials'))
     .slice(0, 2)
@@ -64,10 +64,10 @@ test('publication preserves the planned comparisons, run history and first versi
     notes: 'Check diagnosis.',
     chosenTrialIds,
   };
-  expect((await platform.engineer.call('PUT', report, text)).status).toBe(403);
-  expect((await platform.admin.call('PUT', report, { ...text, limitations: [] })).status).toBe(400);
-  expect((await platform.admin.call('POST', report + '/publish')).status).toBe(409);
-  expect((await platform.admin.call('PUT', report, text)).status).toBe(200);
+  await platform.engineer.ok(403, 'PUT', report, text);
+  await platform.admin.ok(400, 'PUT', report, { ...text, limitations: [] });
+  await platform.admin.ok(409, 'POST', report + '/publish');
+  await platform.admin.ok(200, 'PUT', report, text);
   const first = (await platform.admin.call('POST', report + '/publish')).body;
   const publisher: unknown = expect.any(String);
   expect(first).toMatchObject({

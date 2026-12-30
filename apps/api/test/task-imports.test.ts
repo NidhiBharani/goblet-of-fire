@@ -4,7 +4,7 @@ import { test, expect } from 'vitest';
 import readExcel from 'read-excel-file/node';
 import writeExcel, { type Row } from 'write-excel-file/node';
 import { z } from 'zod';
-import { newPassword, sampleProject, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Visitor, startApi } from './platform.js';
 import {
   importPreviewSchema,
   privateDraftSchema,
@@ -75,15 +75,9 @@ function zip(extra?: { name: string; text: string; link?: boolean }) {
   return form;
 }
 test('folder and archive imports use one atomic import and keep prior versions', async () => {
-  const platform = await Platform.start();
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({}, { samples: true });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
-    const project =
-      z
-        .object({ projects: z.array(z.object({ id: z.string() })) })
-        .parse((await admin.call('GET', '/api/session')).body).projects[0]?.id ?? '';
+    const { admin, projectId: project } = api;
     const base = '/api/projects/' + project;
     const path = base + '/task-imports';
     const other = await admin.call('POST', base + '/task-sets', { name: 'Arithmetic' });
@@ -124,7 +118,7 @@ test('folder and archive imports use one atomic import and keep prior versions',
       .array()
       .parse((await admin.upload(target + confirm, folder())).body)[0];
     expect((await admin.upload(target + confirm, folder())).status).toBe(409);
-    const list = async () => taskListSchema.parse((await admin.call('GET', base + '/tasks')).body);
+    const list = async () => taskListSchema.parse(await admin.read('GET', base + '/tasks'));
     expect((await list()).find((t) => t.taskId === draft?.taskId)).toMatchObject({
       taskSetId,
       key: 'SUM-01',
@@ -143,7 +137,7 @@ test('folder and archive imports use one atomic import and keep prior versions',
       body: [{ taskId: draft?.taskId, basedOnVersionId: versionId }],
     });
     const before = await list();
-    await platform.setUp({ samples: true });
+    await api.platform.setUp({ samples: true });
     expect(await list()).toEqual(before);
     const repeat = importPreviewSchema.parse((await admin.upload(target, folder())).body);
     expect(repeat.items).toMatchObject([
@@ -173,11 +167,7 @@ test('folder and archive imports use one atomic import and keep prior versions',
     expect((await admin.call('GET', privateDraft)).body).toMatchObject({
       content: { reasoning: 'Keep this edit' },
     });
-    const archived = await admin.call(
-      'POST',
-      base + '/items/task/' + (draft?.taskId ?? '') + '/archive',
-    );
-    expect(archived.status).toBe(201);
+    await admin.ok(201, 'POST', base + '/items/task/' + (draft?.taskId ?? '') + '/archive');
     const conflict = folder();
     for (const [name, text] of Object.entries(files))
       conflict.append('files', new Blob([text.replace('SUM-01', 'NEW')]), 'NEW/' + name);
@@ -198,19 +188,15 @@ test('folder and archive imports use one atomic import and keep prior versions',
       content: { reasoning: 'Keep this edit' },
     });
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });
 
 test('one folder reports invalid limits, network, duplicates and patterns together', async () => {
   const grading = await startGradingService();
-  const platform = await Platform.start({ GRADING_URL: grading.url });
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({ GRADING_URL: grading.url });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp(), newPassword());
-    const project = await sampleProject(admin);
+    const { admin, projectId: project } = api;
     const path = '/api/projects/' + project + '/task-imports?taskSetId=' + project;
     const malformed = new FormData();
     const invalid =
@@ -249,28 +235,21 @@ criteria:
       'limits.minutes',
     ]);
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
     await grading.stop();
   }
 }, 120000);
 
 test('Excel exports the current author’s draft, never another author’s private work', async () => {
-  const password = newPassword();
-  const platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password });
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword() });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp(), newPassword());
-    const project = await sampleProject(admin);
+    const { admin, projectId: project } = api;
     const base = '/api/projects/' + project;
     const set = await admin.call('POST', base + '/task-sets', { name: 'Workbooks' });
     const { id: taskSetId } = z.object({ id: z.guid() }).parse(set.body);
-    const url = origin + base + '/task-imports/workbook?taskSetId=' + taskSetId;
-    const author = new Visitor(origin);
-    await author.signIn('author@test.example', password);
-    const reviewer = new Visitor(origin);
-    await reviewer.signIn('reviewer@test.example', password);
+    const url = api.origin + base + '/task-imports/workbook?taskSetId=' + taskSetId;
+    const author = await api.signIn('author');
+    const reviewer = await api.signIn('reviewer');
     const download = (visitor: Visitor) => fetch(url, { headers: { cookie: visitor.cookie } });
     expect((await download(reviewer)).status).toBe(403);
     const target = base + '/task-imports?taskSetId=' + taskSetId;
@@ -283,10 +262,7 @@ test('Excel exports the current author’s draft, never another author’s priva
     const mine = await download(author);
     expect(mine.status).toBe(200);
     expect((await readExcel(await mine.arrayBuffer()))[0]?.data).toHaveLength(1);
-    expect(
-      (await admin.call('POST', task + '/versions', { note: 'Initial', basedOnVersionId: null }))
-        .status,
-    ).toBe(201);
+    await admin.ok(201, 'POST', task + '/versions', { note: 'Initial', basedOnVersionId: null });
     const body = {
       ...draft.content,
       steps: [
@@ -343,7 +319,7 @@ test('Excel exports the current author’s draft, never another author’s priva
         ],
       },
     };
-    expect((await admin.call('PUT', task + '/draft', body)).status).toBe(200);
+    await admin.ok(200, 'PUT', task + '/draft', body);
     const shared = await readExcel(await (await download(author)).arrayBuffer());
     expect(shared[1]?.data[1]).toContain(files['prompt.md']);
     expect(shared[1]?.data).toHaveLength(2);
@@ -401,7 +377,7 @@ test('Excel exports the current author’s draft, never another author’s priva
     expect((await admin.call('GET', base + '/task-sets/' + taskSetId + '/versions')).body).toEqual(
       [],
     );
-    expect((await author.call('GET', task + '/draft')).status).toBe(404);
+    await author.ok(404, 'GET', task + '/draft');
     const original: Row = first;
     original[prompt] = { formula: '1+2', value: 3 };
     expect(await admin.upload(target, await uploadBook())).toMatchObject({ status: 422 });
@@ -417,7 +393,6 @@ test('Excel exports the current author’s draft, never another author’s priva
       body: { problems: [{ file: 'Steps row 2', field: 'session' }] },
     });
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });

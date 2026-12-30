@@ -45,7 +45,7 @@ test('the first admin sets a password from the link in the setup log and is sign
 
   const elsewhere = new Visitor(origin);
   expect((await elsewhere.signIn(adminEmail, password)).status).toBe(204);
-  expect((await elsewhere.call('GET', '/api/session')).status).toBe(200);
+  await elsewhere.ok(200, 'GET', '/api/session');
 });
 
 test('starting twice at once makes one admin and one link', async () => {
@@ -82,8 +82,7 @@ test('the link works once, even when it is used twice at the same moment', async
   expect((await new Visitor(origin).signIn(adminEmail, lost)).status).toBe(401);
 
   const token = linkToken(log);
-  const later = await new Visitor(origin).call('POST', '/api/password-link/read', { token });
-  expect(later.status).toBe(410);
+  await new Visitor(origin).ok(410, 'POST', '/api/password-link/read', { token });
   expect((await usePasswordLink(new Visitor(origin), log, newPassword())).status).toBe(410);
 });
 
@@ -138,6 +137,6 @@ test.each([
     status: 400,
     body: { message: weak.reason },
   });
-  expect((await visitor.call('GET', '/api/session')).status).toBe(401);
+  await visitor.ok(401, 'GET', '/api/session');
   expect((await usePasswordLink(visitor, log, newPassword())).status).toBe(204);
 });

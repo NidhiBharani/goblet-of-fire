@@ -1,13 +1,9 @@
-import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import {
-  validationSchema,
-  privateDraftSchema,
-  taskVersionSchema,
-} from '../src/tasks/task.schema.js';
+import { validationSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
 import { lastAttempt, toolOutput } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
+import { createTask, saveVersion, validate, waitForValidation } from './task-authoring.js';
 
 let platform: WholePlatform;
 
@@ -16,58 +12,22 @@ beforeAll(async () => {
   platform = await WholePlatform.start({ RETRY_WAIT_SECONDS: '0.1' });
 });
 
-afterAll(async () => {
-  try {
-    await platform.waitUntilClean();
-  } finally {
-    await platform.stop();
-  }
-});
+afterAll(() => platform.stopClean());
 
 describe('task validation and offline suites', () => {
   const path = (rest: string) => '/api/projects/' + platform.project + '/' + rest;
   const call = async (method: string, rest: string, data?: object) =>
     platform.admin.call(method, path(rest), data);
-  async function validate(id: string, restart = false) {
-    const target = 'task-versions/' + id + '/validation';
-    expect((await call('POST', target)).status).toBe(201);
-    return finished(target, restart);
-  }
-  async function finished(target: string, restart = false) {
-    for (let i = 0; i < 300; i++) {
-      const result = validationSchema.parse((await call('GET', target)).body);
-      if (restart && result.state === 'running') {
-        await platform.compose('kill', 'orchestrator');
-        await platform.compose('exec', '-T', 'redis', 'redis-cli', 'flushall');
-        await platform.compose('start', 'orchestrator');
-        restart = false;
-      }
-      if (['passed', 'failed'].includes(result.state)) {
-        expect(restart).toBe(false);
-        return result;
-      }
-      await setTimeout(200);
-    }
-    throw new Error('Validation did not finish');
-  }
+  const versionAt = (id: string) => path('task-versions/' + id);
+  const newTask = (key: string, name: string) =>
+    createTask(platform.admin, platform.project, { key, name, reviewMode: 'none' });
   test('Oracle validation checks saved reference and example evidence without a configured Judge', async () => {
-    const { taskId } = privateDraftSchema.parse(
-      (
-        await call('POST', 'tasks', {
-          key: 'ORACLE-VALIDATE',
-          name: 'Oracle totals',
-          taskSetId: platform.project,
-          reviewMode: 'none',
-          tags: { focus: 'Arithmetic', measures: 'control' },
-        })
-      ).body,
-    );
+    const { task } = await newTask('ORACLE-VALIDATE', 'Oracle totals');
     const assessment = {
       criteria: [{ id: 'total', text: 'States 42', weight: 0.17 }],
       answer: { finalAnswer: '42', goodReplies: ['Total 42'], badReplies: ['41'] },
     };
-    const task = 'tasks/' + taskId;
-    await call('PUT', task + '/draft', {
+    const { versionId } = await saveVersion(platform.admin, task, {
       ...assessment,
       steps: [
         {
@@ -77,13 +37,9 @@ describe('task validation and offline suites', () => {
         },
       ],
     });
-    const { versionId } = taskVersionSchema.parse(
-      (await call('POST', task + '/versions', { note: 'Check totals', basedOnVersionId: null }))
-        .body,
-    );
     const base = 'task-versions/' + versionId;
     const oracle = base + '/oracle-validation';
-    expect((await platform.engineer.call('GET', path(oracle))).status).toBe(403);
+    await platform.engineer.ok(403, 'GET', path(oracle));
     expect((await call('GET', oracle)).body).toMatchObject({
       versionId,
       state: null,
@@ -118,7 +74,7 @@ describe('task validation and offline suites', () => {
       status: 201,
       body: { state: 'waiting' },
     });
-    const checked = await finished(base + '/validation');
+    const checked = await waitForValidation(platform, path(base));
     expect(checked.state).toBe('passed');
     expect(checked.checks).toHaveLength(8);
     expect(checked.checks.every((c) => c.outcome === 'passed' && c.judgeCalibrated === false)).toBe(
@@ -133,25 +89,15 @@ describe('task validation and offline suites', () => {
       a.id === 'task:bad:1' ? { ...a, marks: [{ ...total, quote: '41' }] } : a,
     );
     expect((await call('POST', oracle, { assessments: wrong })).status).toBe(201);
-    const failed = await finished(base + '/validation');
+    const failed = await waitForValidation(platform, path(base));
     expect(failed.state).toBe('failed');
     expect(failed.checks.at(-1)).toMatchObject({ name: 'bad_replies', outcome: 'failed' });
-    expect((await validate(versionId)).checks[0]?.outcome).toBe('not_run');
+    expect((await validate(platform, versionAt(versionId))).checks[0]?.outcome).toBe('not_run');
   });
   test('a later failed reference cannot be hidden by a passing whole-task assessment', async () => {
-    const { taskId } = privateDraftSchema.parse(
-      (
-        await call('POST', 'tasks', {
-          key: 'TWO-STEPS',
-          taskSetId: platform.project,
-          name: 'Two totals',
-          reviewMode: 'none',
-          tags: { focus: 'Arithmetic', measures: 'control' },
-        })
-      ).body,
-    );
+    const { task } = await newTask('TWO-STEPS', 'Two totals');
     const check = { type: 'final_answer_equals', name: 'Total', expected: '42' };
-    await call('PUT', 'tasks/' + taskId + '/draft', {
+    const { versionId } = await saveVersion(platform.admin, task, {
       steps: [
         {
           prompt: 'Create a file.',
@@ -163,15 +109,7 @@ describe('task validation and offline suites', () => {
       checks: [check],
       answer: { finalAnswer: '42' },
     });
-    const saved = taskVersionSchema.parse(
-      (
-        await call('POST', 'tasks/' + taskId + '/versions', {
-          note: 'Review references',
-          basedOnVersionId: null,
-        })
-      ).body,
-    );
-    expect(await validate(saved.versionId)).toMatchObject({
+    expect(await validate(platform, versionAt(versionId))).toMatchObject({
       state: 'failed',
       checks: [
         { step: 1, name: 'reference_solution', outcome: 'passed' },
@@ -182,41 +120,27 @@ describe('task validation and offline suites', () => {
         { name: 'untouched_workspace', outcome: 'passed' },
       ],
     });
-    expect((await call('POST', 'task-versions/' + saved.versionId + '/ready')).status).toBe(409);
+    expect((await call('POST', 'task-versions/' + versionId + '/ready')).status).toBe(409);
   });
   test('running and replacing a task only after each reference and negative control is validated', async () => {
-    const first = privateDraftSchema.parse(
-      (
-        await call('POST', 'tasks', {
-          key: 'SUM-01',
-          name: 'Add three amounts',
-          taskSetId: platform.project,
-          reviewMode: 'none',
-          tags: { focus: 'Arithmetic', measures: 'control' },
-        })
-      ).body,
-    );
-    const task = 'tasks/' + first.taskId;
+    const { task } = await newTask('SUM-01', 'Add three amounts');
     const step = {
       prompt: 'Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.',
       reasoning: '12 plus 9 plus 21 equals 42.',
       checks: [{ name: 'Total', type: 'final_answer_equals', expected: 'The total is 42.' }],
       answer: { finalAnswer: 'The total is 42.' },
     };
-    const draft = (changes: object) =>
-      call('PUT', task + '/draft', {
+    const save = async (basedOnVersionId: string | null, changes: object = {}) => {
+      const content = {
         limits: { steps: 2, minutes: 1, memoryGb: 2 },
         steps: [{ ...step, ...changes }],
-      });
-    await draft({});
-    const save = async (basedOnVersionId: string | null) =>
-      taskVersionSchema.parse(
-        (await call('POST', task + '/versions', { note: 'First version', basedOnVersionId })).body,
-      ).versionId;
+      };
+      return (await saveVersion(platform.admin, task, content, basedOnVersionId)).versionId;
+    };
     const ready = async (id: string) => call('POST', 'task-versions/' + id + '/ready');
     const original = await save(null);
     expect((await ready(original)).status).toBe(409);
-    expect(await validate(original)).toMatchObject({
+    expect(await validate(platform, versionAt(original))).toMatchObject({
       state: 'passed',
       checks: [
         { name: 'reference_solution', grade: { score: 100 } },
@@ -229,13 +153,12 @@ describe('task validation and offline suites', () => {
       terms: { timeLimitMinutes: 1, memoryGb: 2 },
       grade: { score: 100, pass_mark: 100 },
     });
-    await draft({
+    const wrong = await save(original, {
       answer: { finalAnswer: 'wrong' },
       checks: [{ type: 'file_absent', name: 'missing', path: 'a' }],
       criteria: [{ id: 'a', text: 'Clear' }],
     });
-    const wrong = await save(original);
-    expect(await validate(wrong)).toMatchObject({
+    expect(await validate(platform, versionAt(wrong))).toMatchObject({
       state: 'failed',
       checks: [
         {
@@ -255,12 +178,11 @@ describe('task validation and offline suites', () => {
       ],
     });
     expect((await ready(wrong)).status).toBe(409);
-    await draft({
+    const unmarked = await save(wrong, {
       criteria: [{ id: 'a', text: 'Clear' }],
       answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
     });
-    const unmarked = await save(wrong);
-    expect(await validate(unmarked)).toMatchObject({
+    expect(await validate(platform, versionAt(unmarked))).toMatchObject({
       state: 'failed',
       checks: [
         { name: 'reference_solution', outcome: 'not_run' },
@@ -270,26 +192,39 @@ describe('task validation and offline suites', () => {
       ],
     });
     expect((await ready(unmarked)).status).toBe(409);
-    await draft({ answer: { finalAnswer: 'wrong' } });
-    const bad = await save(unmarked);
-    expect(await validate(bad)).toMatchObject({
+    const bad = await save(unmarked, { answer: { finalAnswer: 'wrong' } });
+    expect(await validate(platform, versionAt(bad))).toMatchObject({
       state: 'failed',
       checks: [
         { outcome: 'failed', grade: { checks: [{ found: 'wrong' }] } },
         { outcome: 'passed' },
       ],
     });
-    await draft({
+    const next = await save(bad, {
       checks: [...step.checks, suite('sleep 2; pytest -q')],
     });
-    const next = await save(bad);
     const previous = async () => call('GET', 'task-versions/' + original);
     expect(await previous()).toMatchObject({ body: { state: 'not_reviewed' } });
-    expect((await validate(next, true)).state).toBe('passed');
+    expect((await validateAcrossRestart(versionAt(next))).state).toBe('passed');
     expect((await ready(next)).status).toBe(201);
     expect(await previous()).toMatchObject({ body: { state: 'replaced' } });
     await platform.waitUntilClean();
   });
+  /** Kills the orchestrator and empties the queue while the validation runs. */
+  async function validateAcrossRestart(version: string) {
+    await platform.admin.ok(201, 'POST', version + '/validation');
+    await platform.waitFor('the validation to run', async () => {
+      const { state } = validationSchema.parse(
+        await platform.admin.read('GET', version + '/validation'),
+      );
+      expect(['waiting', 'running'], 'the validation ended before the restart').toContain(state);
+      return state === 'running' ? true : undefined;
+    });
+    await platform.compose('kill', 'orchestrator');
+    await platform.compose('exec', '-T', 'redis', 'redis-cli', 'flushall');
+    await platform.compose('start', 'orchestrator');
+    return waitForValidation(platform, version);
+  }
   function suite(command: string) {
     return {
       type: 'unit_tests',

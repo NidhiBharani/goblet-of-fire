@@ -1,11 +1,9 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { newPassword, Platform, usePasswordLink, Visitor, type TestConfig } from './platform.js';
+import { newPassword, Visitor, type TestConfig, type StartedApi, startApi } from './platform.js';
 
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let project: string;
 let tasks: Task[];
@@ -13,27 +11,13 @@ let taskSetVersionId: string;
 let firstPublication: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: newPassword() });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  project = await projectNamed('Sample project');
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword() });
+  ({ admin } = api);
+  project = '/api/projects/' + api.projectId;
   await readProject();
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
-
-async function projectNamed(name: string): Promise<string> {
-  const { body } = await admin.call('GET', '/api/session');
-  const { projects } = z
-    .object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) })
-    .parse(body);
-  return `/api/projects/${projects.find((found) => found.name === name)?.id ?? ''}`;
-}
+afterAll(() => api.stop());
 
 const taskSchema = z.object({
   versionId: z.string(),
@@ -165,7 +149,7 @@ test('only the memory, harness and model presets can be combined, each once', as
 
 describe('with two models and two builds of one harness', () => {
   beforeAll(async () => {
-    await platform.setUp({ env: { TEST_TASKS: '1' } });
+    await api.platform.setUp({ env: { TEST_TASKS: '1' } });
     await readProject();
   });
 
@@ -267,8 +251,7 @@ describe('with two models and two builds of one harness', () => {
       const address = await makeDraft(admin, id, { compared: [compared], main });
       const { name, plan } = await readExperiment(admin, address);
       const presets = ['model comparison'];
-      const { status } = await admin.call('PUT', address, { name, plan: { ...plan, presets } });
-      expect(status).toBe(200);
+      await admin.ok(200, 'PUT', address, { name, plan: { ...plan, presets } });
       return (await readExperiment(admin, address)).review.readiness;
     };
     expect(await readinessOf('Fewer steps')).toContainEqual({

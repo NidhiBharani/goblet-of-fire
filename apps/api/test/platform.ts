@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../src/app.js';
 import { readSettingsOrExit, type Settings } from '../src/settings.js';
@@ -20,6 +20,11 @@ export function newPassword(): string {
 export interface Answer {
   status: number;
   body: unknown;
+}
+
+/** Names a request and what came back, so that a failed check explains itself. */
+function described(method: string, path: string, { body }: Answer): string {
+  return `${method} ${path} answered ${JSON.stringify(body)}`;
 }
 
 /** One person's browser: it keeps the session cookie the API gives it. */
@@ -73,6 +78,20 @@ export class Visitor {
     const text = await response.text();
     if (contentType?.startsWith('text/csv')) return { status: response.status, body: text };
     return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
+  }
+
+  /** Makes a request that must get this status, and returns the body of the answer. */
+  async ok(status: number, method: string, path: string, body?: unknown): Promise<unknown> {
+    const answer = await this.call(method, path, body);
+    expect(answer.status, described(method, path, answer)).toBe(status);
+    return answer.body;
+  }
+
+  /** Makes a request that must succeed, and returns the body of the answer. */
+  async read(method: string, path: string, body?: unknown): Promise<unknown> {
+    const answer = await this.call(method, path, body);
+    expect(answer.status, described(method, path, answer)).toBeLessThan(300);
+    return answer.body;
   }
 
   /** Each server-sent event of a stream, with its type as a browser gives it, until the API ends it. */
@@ -188,6 +207,44 @@ export async function sampleProject(visitor: Visitor): Promise<string> {
   const { body } = await visitor.call('GET', '/api/session');
   const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
   return projects[0]?.id ?? '';
+}
+
+export type StartedApi = Awaited<ReturnType<typeof startApi>>;
+
+/**
+ * The API on a platform of its own, set up and with the admin signed in. There is no orchestrator,
+ * so a trial that is started stays as the start left it.
+ */
+export async function startApi(
+  env: Record<string, string> = {},
+  setup: { samples?: boolean } = {},
+) {
+  const platform = await Platform.start(env);
+  const { app, origin } = await platform.startApi();
+  const admin = new Visitor(origin);
+  const adminPassword = newPassword();
+  await usePasswordLink(admin, await platform.setUp(setup), adminPassword);
+  return {
+    platform,
+    app,
+    origin,
+    admin,
+    adminPassword,
+    /** The project that setup makes. */
+    projectId: await sampleProject(admin),
+    /** One of the test accounts, which need TEST_ACCOUNTS_PASSWORD: `signIn('reviewer')`. */
+    async signIn(account: string): Promise<Visitor> {
+      const visitor = new Visitor(origin);
+      const password = env['TEST_ACCOUNTS_PASSWORD'] ?? '';
+      const { status } = await visitor.signIn(`${account}@test.example`, password);
+      expect(status, `${account} signs in`).toBe(204);
+      return visitor;
+    },
+    async stop(): Promise<void> {
+      await app.close();
+      await platform.stop();
+    },
+  };
 }
 
 const versionsSchema = z.array(z.object({ versionId: z.string(), name: z.string() }));

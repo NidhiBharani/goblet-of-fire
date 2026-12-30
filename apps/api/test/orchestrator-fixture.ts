@@ -8,10 +8,4 @@ beforeAll(async () => {
   platform = await WholePlatform.start({ RETRY_WAIT_SECONDS: '0.1' });
 });
 
-afterAll(async () => {
-  try {
-    await platform.waitUntilClean();
-  } finally {
-    await platform.stop();
-  }
-});
+afterAll(() => platform.stopClean());

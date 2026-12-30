@@ -3,27 +3,34 @@ import { replayExport } from './replay-export.js';
 import { parseComparisonResult } from '@goblet/contracts';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { scriptHarness, versionsToRun } from './platform.js';
-import { setTimeout } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { z } from 'zod';
 import { WholePlatform } from './whole-platform.js';
+import { createTask, saveVersion, validate, accept } from './task-authoring.js';
 
 let platform: WholePlatform;
 beforeEach(async () => {
   platform = await WholePlatform.start();
 });
-afterEach(async () => {
-  await platform.stop();
-});
+afterEach(() => platform.stopClean());
 
 async function waitFor(path: string, ready: (value: unknown) => boolean) {
-  for (let n = 0; n < 240; n++) {
-    const { body } = await platform.admin.call('GET', path);
-    if (ready(body)) return body;
-    await setTimeout(500);
-  }
-  throw new Error('Still waiting for ' + path);
+  let body: unknown;
+  return platform.waitFor(
+    () => `${path} to change from ${JSON.stringify(body)}`,
+    async () => {
+      ({ body } = await platform.admin.call('GET', path));
+      return ready(body) ? body : undefined;
+    },
+    120,
+    500,
+  );
 }
+const waitForResults = (address: string) =>
+  waitFor(
+    address + '/results',
+    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
+  );
 
 const collection = '/api/calibration-replies';
 const script = (name: string) =>
@@ -38,7 +45,7 @@ async function assign() {
   const { admin, engineer, project } = platform;
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
-    .parse((await admin.call('GET', '/api/judges')).body);
+    .parse(await admin.read('GET', '/api/judges'));
   const id = judges.find((m) => m.name === 'mistral-5-nano')?.modelEntryId ?? '';
   const path = '/api/judges/' + id;
   const choose = async (modelEntryId: string, reason?: string) =>
@@ -52,79 +59,67 @@ async function rubric() {
   const selected = await assign();
   const { admin, base } = selected;
   const name = 'Judged total';
-  const { taskId } = z.object({ taskId: z.string() }).parse(
-    (
-      await admin.call('POST', base + '/tasks', {
-        key: 'MARK-1',
-        name,
-        taskSetId: selected.project,
-        tags: { focus: 'Totals', measures: 'control' },
-        reviewMode: 'none',
-      })
-    ).body,
-  );
-  const task = base + '/tasks/' + taskId;
+  const { taskId, task } = await createTask(admin, selected.project, {
+    key: 'MARK-1',
+    name,
+    reviewMode: 'none',
+  });
   const content = {
     prompt: 'Compute 40 + 2. [canned-model: judge-total]',
     criteria: [{ id: 'sum', text: 'Gives 42', passExample: 'private-example-42' }],
     answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
   };
+  const addressOf = (versionId: string) => base + '/task-versions/' + versionId;
   async function save(input: unknown, basedOnVersionId: string | null, taskRules: object = {}) {
-    await admin.call('PUT', task + '/draft', {
-      ...taskRules,
-      steps: Array.isArray(input) ? input : [input],
-    });
-    const saved = await admin.call('POST', task + '/versions', {
-      note: 'Scoring',
-      basedOnVersionId,
-    });
-    return z.object({ versionId: z.string() }).parse(saved.body).versionId;
+    const steps = Array.isArray(input) ? input : [input];
+    const { versionId } = await saveVersion(admin, task, { ...taskRules, steps }, basedOnVersionId);
+    return versionId;
   }
-  async function validate(version: string) {
-    const path = base + '/task-versions/' + version + '/validation';
-    await admin.call('POST', path);
-    return waitFor(
-      path,
-      (v) => z.object({ state: z.enum(['passed', 'failed']) }).safeParse(v).success,
-    );
+  const validateVersion = (versionId: string) => validate(platform, addressOf(versionId));
+  /** Validates it, marks it ready and publishes the tasks with it. */
+  async function release(versionId: string) {
+    await accept(platform, addressOf(versionId));
+    await publish();
   }
   const tries = base + '/rubric-tries';
 
-  return { ...selected, name, task, taskId, content, save, validate, tries };
+  return {
+    ...selected,
+    name,
+    task,
+    taskId,
+    content,
+    save,
+    validate: validateVersion,
+    release,
+    addressOf,
+    tries,
+  };
 }
-async function release(versionId: string) {
+async function publish() {
   const { admin, project } = platform;
-  const base = '/api/projects/' + project;
-  expect((await admin.call('POST', base + '/task-versions/' + versionId + '/ready')).status).toBe(
-    201,
-  );
-  expect(
-    (
-      await admin.call('POST', base + '/task-sets/' + project + '/versions', {
-        note: 'Include rubric',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/projects/' + project + '/task-sets/' + project + '/versions', {
+    note: 'Include rubric',
+  });
 }
 async function calibrate(path: string) {
   const { admin, project } = platform;
-  expect((await admin.call('POST', path + '/calibrations', { projectId: project })).status).toBe(
-    201,
-  );
-  const done = await waitFor(
-    path,
-    (v) => z.object({ eligible: z.literal(true) }).safeParse(v).success,
-  );
-
-  return done;
+  await admin.ok(201, 'POST', path + '/calibrations', { projectId: project });
+  return waitFor(path, (v) => z.object({ eligible: z.literal(true) }).safeParse(v).success);
+}
+/** Marks every reply of the calibration set and calibrates the judge at this address on them. */
+async function makeEligible(path: string) {
+  for (let n = 1; n <= 30; n++)
+    await platform.admin.ok(200, 'PUT', collection + '/' + String(n) + '/labels', labels);
+  await calibrate(path);
 }
 
 test('an uncalibrated judge can try and validate a rubric but cannot score a trial or experiment', async () => {
-  const { admin, base, project, task, taskId, name, save, validate, tries, content } =
+  const { admin, base, project, task, taskId, name, save, validate, addressOf, tries, content } =
     await rubric();
   const first = await save({ ...content, answer: { finalAnswer: '42' } }, null);
   expect(await validate(first)).toMatchObject({ state: 'failed' });
-  expect((await admin.call('POST', base + '/task-versions/' + first + '/ready')).status).toBe(409);
+  await admin.ok(409, 'POST', addressOf(first) + '/ready');
   await admin.call('POST', task + '/draft', { fromVersionId: first });
   await admin.call('PUT', task + '/draft', { steps: [content] });
   expect((await admin.call('POST', tries, { step: 1, taskId, reply: '42' })).body).toMatchObject({
@@ -147,21 +142,22 @@ test('an uncalibrated judge can try and validate a rubric but cannot score a tri
       { name: 'bad_replies' },
     ],
   });
-  await release(versionId);
+  await admin.ok(201, 'POST', addressOf(versionId) + '/ready');
+  await publish();
   const calibrated: unknown = expect.stringContaining('calibrated');
   expect(
     (await admin.call('POST', base + '/trials', await versionsToRun(admin, project, name))).body,
   ).toMatchObject({ message: calibrated });
   const plan = { main: [name, 'Order total'], analysis: { rubricPassMark: 70 } };
   const address = await makeDraft(admin, project, plan);
-  expect((await admin.call('POST', address + '/start', {})).status).toBe(409);
+  await admin.ok(409, 'POST', address + '/start', {});
 });
 
 test('only people label the calibration set and all thirty replies are needed for eligibility', async () => {
   const { admin, engineer, project } = platform;
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
-    .parse((await admin.call('GET', '/api/judges')).body);
+    .parse(await admin.read('GET', '/api/judges'));
   const id = judges.find((m) => m.name === 'mistral-5-nano')?.modelEntryId ?? '';
   const path = '/api/judges/' + id;
   const choose = async (modelEntryId: string, reason?: string) =>
@@ -178,23 +174,19 @@ test('only people label the calibration set and all thirty replies are needed fo
       }),
     )
     .length(30)
-    .parse((await admin.call('GET', collection)).body);
+    .parse(await admin.read('GET', collection));
   expect(examples.filter((r) => r.knownBad)).toHaveLength(10);
-  expect((await engineer.call('PUT', collection + '/1/labels', labels)).status).toBe(403);
+  await engineer.ok(403, 'PUT', collection + '/1/labels', labels);
   for (const r of examples) {
     if (r.number === 30) {
-      expect(
-        (await admin.call('POST', path + '/calibrations', { projectId: project })).status,
-      ).toBe(409);
+      await admin.ok(409, 'POST', path + '/calibrations', { projectId: project });
       const saved = z
         .array(z.object({ labels: z.unknown() }))
-        .parse((await admin.call('GET', collection)).body);
+        .parse(await admin.read('GET', collection));
       expect(saved[0]?.labels).toEqual(labels);
       expect(saved[29]?.labels).toBeNull();
     }
-    expect(
-      (await admin.call('PUT', collection + '/' + String(r.number) + '/labels', labels)).status,
-    ).toBe(200);
+    await admin.ok(200, 'PUT', collection + '/' + String(r.number) + '/labels', labels);
   }
   expect((await admin.call('POST', path + '/calibrations/estimate')).body).toMatchObject({
     calls: 30,
@@ -212,46 +204,31 @@ test('only people label the calibration set and all thirty replies are needed fo
     ],
   });
 
-  expect(
-    (
-      await admin.call(
-        'PUT',
-        collection + '/1/labels',
-        labels.map((m) => ({ ...m, met: true })),
-      )
-    ).status,
-  ).toBe(409);
+  await admin.ok(
+    409,
+    'PUT',
+    collection + '/1/labels',
+    labels.map((m) => ({ ...m, met: true })),
+  );
 });
 // Seed real marks, a rubric and four scored trials through the API. Each
 // mutation test has its own eligibility, budget and recorded score versions.
 async function scored() {
   const setup = await rubric();
-  const { admin, project, name, content, validate, save, path, id } = setup;
+  const { admin, project, name, content, release, save, path, id } = setup;
   const first = await save({ ...content, answer: { finalAnswer: '42' } }, null);
   await admin.call('POST', setup.task + '/draft', { fromVersionId: first });
   const versionId = await save(content, first);
-  expect(await validate(versionId)).toMatchObject({ state: 'passed' });
   await release(versionId);
   const plan = { main: [name, 'Order total'], analysis: { rubricPassMark: 70 } };
   const address = await makeDraft(admin, project, plan);
-  for (let n = 1; n <= 30; n++) {
-    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
-      200,
-    );
-  }
-  await calibrate(path);
+  await makeEligible(path);
   const draftForJudge = await readExperiment(admin, address);
   draftForJudge.plan.prices[id] = { inputUsdPerMillion: 1, outputUsdPerMillion: 3 };
-  expect(
-    (await admin.call('PUT', address, { name: draftForJudge.name, plan: draftForJudge.plan }))
-      .status,
-  ).toBe(200);
+  await admin.ok(200, 'PUT', address, { name: draftForJudge.name, plan: draftForJudge.plan });
   const review = (await readExperiment(admin, address)).review;
-  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
-  const worked = await waitFor(
-    address + '/results',
-    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
-  );
+  await admin.ok(202, 'POST', address + '/start', {});
+  const worked = await waitForResults(address);
   const versions = address + '/score-versions';
   const read = async () =>
     z
@@ -271,7 +248,7 @@ async function scored() {
           ),
         }),
       )
-      .parse((await platform.admin.call('GET', versions)).body);
+      .parse(await platform.admin.read('GET', versions));
   const initial = await read();
 
   return {
@@ -358,19 +335,15 @@ test('judge spend, warnings and retry evidence keep reference answers private', 
   expect(trial.judgeCalls).toBeGreaterThan(0);
   expect(trial.judgeCostUsd).toBeGreaterThan(0);
   expect(trial.totals.modelCalls).toBe(1);
-  const budget = projectBudgetSchema.parse((await admin.call('GET', base + '/budget')).body);
+  const budget = projectBudgetSchema.parse(await admin.read('GET', base + '/budget'));
   const spent = (purpose: string) => budget.byPurpose.find((p) => p.purpose === purpose)?.spentUsd;
   expect(spent('calibration')).toBeCloseTo(0.3);
   expect(spent('judge')).toBeGreaterThan(0);
   await admin.call('PUT', base + '/budget', { amountUsd: 0 });
   try {
-    expect((await admin.call('POST', versions, { reason: 'Judge again' })).status).toBe(409);
-    expect((await admin.call('POST', path + '/calibrations', { projectId: project })).status).toBe(
-      409,
-    );
-    expect(
-      (await admin.call('POST', tries, { step: 1, versionId: first, reply: '42' })).status,
-    ).toBe(409);
+    await admin.ok(409, 'POST', versions, { reason: 'Judge again' });
+    await admin.ok(409, 'POST', path + '/calibrations', { projectId: project });
+    await admin.ok(409, 'POST', tries, { step: 1, versionId: first, reply: '42' });
   } finally {
     await admin.call('PUT', base + '/budget', { amountUsd: null });
   }
@@ -412,7 +385,7 @@ test('an external Oracle rescores blinded replies before the revised results bec
   expect(original.map((s) => s.ending).sort()).toEqual(['not_scored_judge_fault', 'passed']);
   const path = address + '/oracle-scores';
   const reason = { reason: 'Check both saved replies against the total.' };
-  expect((await engineer.call('POST', path, reason)).status).toBe(403);
+  await engineer.ok(403, 'POST', path, reason);
   const started = await admin.call('POST', path, reason);
   expect(started).toMatchObject({ status: 201, body: { number: 2, state: 'waiting' } });
   const score = path + '/' + z.object({ id: z.guid() }).parse(started.body).id;
@@ -423,7 +396,7 @@ test('an external Oracle rescores blinded replies before the revised results bec
     });
   const waiting = await until('awaiting_marks');
   expect(waiting).toMatchObject({ state: 'awaiting_marks', pending: 2, official: false });
-  expect((await admin.call('POST', versions + '/2/official')).status).toBe(409);
+  await admin.ok(409, 'POST', versions + '/2/official');
   const { assessments } = z
     .object({
       assessments: z.array(z.object({ id: z.guid(), position: z.literal(1) })).length(2),
@@ -432,7 +405,7 @@ test('an external Oracle rescores blinded replies before the revised results bec
   const replies: string[] = [];
   for (const { id } of assessments) {
     const assessment = score + '/' + id;
-    expect((await engineer.call('GET', assessment)).status).toBe(403);
+    await engineer.ok(403, 'GET', assessment);
     const evidence = (await admin.call('GET', assessment)).body;
     const { reply } = z.object({ reply: z.string() }).parse(evidence);
     replies.push(reply);
@@ -477,7 +450,7 @@ test('an external Oracle rescores blinded replies before the revised results bec
         ? { ending: 'passed', score: 100 }
         : { ending: 'failed_wrong_result', score: 0 },
     );
-  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  await admin.ok(201, 'POST', versions + '/2/official');
   expect((await read()).map((v) => v.official)).toEqual([false, true]);
   expect((await admin.call('GET', address + '/results')).body).toMatchObject({
     scoreVersion: 2,
@@ -497,7 +470,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
     task,
     taskId,
     save,
-    validate,
+    addressOf,
     content,
     versions,
     read,
@@ -525,11 +498,8 @@ test('a revised rubric changes official scoring and leaves published evidence an
     calls: 2,
     costUsd: null,
   });
-  expect((await engineer.call('POST', versions, { reason: 'Not mine' })).status).toBe(403);
-  expect(
-    (await admin.call('POST', versions, { reason: 'Exclude', excluded: [{ taskId, reason: ' ' }] }))
-      .status,
-  ).toBe(400);
+  await engineer.ok(403, 'POST', versions, { reason: 'Not mine' });
+  await admin.ok(400, 'POST', versions, { reason: 'Exclude', excluded: [{ taskId, reason: ' ' }] });
   const excluded = [{ taskId, reason: 'Ambiguous wording' }];
   expect((await admin.call('POST', versions + '/estimate', { excluded })).body).toMatchObject({
     calls: 0,
@@ -537,7 +507,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   });
   const order = z
     .array(z.object({ taskId: z.string(), name: z.string() }))
-    .parse((await admin.call('GET', base + '/tasks')).body)
+    .parse(await admin.read('GET', base + '/tasks'))
     .find((t) => t.name === 'Order total');
   const changed = await save(
     {
@@ -563,15 +533,12 @@ test('a revised rubric changes official scoring and leaves published evidence an
   );
   const replacement = { reason: 'Revised scoring', changes: [{ taskId, versionId: changed }] };
   for (const suffix of ['', '/estimate'])
-    expect((await admin.call('POST', versions + suffix, replacement)).status).toBe(409);
-  expect(await validate(changed)).toMatchObject({ state: 'passed' });
-  expect((await admin.call('POST', base + '/task-versions/' + changed + '/ready')).status).toBe(
-    201,
-  );
+    await admin.ok(409, 'POST', versions + suffix, replacement);
+  await accept(platform, addressOf(changed));
   const runPath = base + '/runs';
   const runBefore = z
     .object({ runs: z.array(z.object({ id: z.string() })) })
-    .parse((await admin.call('GET', runPath)).body).runs[0];
+    .parse(await admin.read('GET', runPath)).runs[0];
   const detail = runPath + '/' + (runBefore?.id ?? '');
   const pinned = (await admin.call('GET', detail)).body;
   expect(pinned).toMatchObject({ judge: { modelEntryId: id } });
@@ -585,18 +552,11 @@ test('a revised rubric changes official scoring and leaves published evidence an
   expect((await admin.call('GET', runPath)).body).toMatchObject({
     leftOutTasks: [{ taskId, rescore: true }],
   });
-  expect(await validate(question)).toMatchObject({ state: 'passed' });
-  expect((await admin.call('POST', base + '/task-versions/' + question + '/ready')).status).toBe(
-    201,
-  );
-  expect(
-    (
-      await admin.call('POST', versions, {
-        reason: 'Question',
-        changes: [{ taskId, versionId: question }],
-      })
-    ).status,
-  ).toBe(409);
+  await accept(platform, addressOf(question));
+  await admin.ok(409, 'POST', versions, {
+    reason: 'Question',
+    changes: [{ taskId, versionId: question }],
+  });
   expect((await admin.call('GET', runPath)).body).toMatchObject({
     leftOutTasks: [{ taskId, why: 'The question changed. Rerun this task.' }],
   });
@@ -606,12 +566,12 @@ test('a revised rubric changes official scoring and leaves published evidence an
     changes: [{ taskId, versionId: changed }],
     excluded: [{ taskId: order?.taskId, reason: 'Invalid order file' }],
   };
-  expect((await admin.call('POST', versions, change)).status).toBe(201);
+  await admin.ok(201, 'POST', versions, change);
   await waitFor(
     versions,
     (v) => z.array(z.object({ state: z.string() })).parse(v)[1]?.state === 'running',
   );
-  expect((await admin.call('POST', versions + '/2/official')).status).toBe(409);
+  await admin.ok(409, 'POST', versions + '/2/official');
   await platform.compose('kill', 'orchestrator');
   await platform.compose('start', 'orchestrator');
   await waitFor(
@@ -622,7 +582,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   expect(after[0]).toEqual(initial[0]);
   expect(after[1]?.scores).toHaveLength(2);
   expect(after[1]?.scores.every((s) => s.taskVersionId === changed)).toBe(true);
-  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  await admin.ok(201, 'POST', versions + '/2/official');
   expect((await read()).map((v) => v.official)).toEqual([false, true]);
   expect((await admin.call('GET', address + '/results')).body).toMatchObject({
     scoreVersion: 2,
@@ -643,7 +603,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   const experimentId = address.split('/').at(-1);
   const list = z
     .array(z.object({ id: z.string(), mainTasks: z.number(), scoreVersion: z.number().optional() }))
-    .parse((await admin.call('GET', base + '/experiments')).body);
+    .parse(await admin.read('GET', base + '/experiments'));
   expect(list.find((e) => e.id === experimentId)).toMatchObject({ mainTasks: 1, scoreVersion: 2 });
   const report = z
     .object({
@@ -651,7 +611,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
       judge: z.object({ actualUsd: z.number() }),
       none: z.array(z.string()),
     })
-    .parse((await admin.call('GET', address + '/results/spend')).body);
+    .parse(await admin.read('GET', address + '/results/spend'));
   expect(report.agentCostOnly).toBe(false);
   expect(report.none).not.toContain('Judge');
   expect(report.judge.actualUsd).toBeGreaterThan(0);
@@ -665,7 +625,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   const file = await replayExport(exported);
   expect(file.trials).toHaveLength(4);
   expect(file.trials.filter((t) => t.compared === null)).toHaveLength(2);
-  const csv = z.string().parse((await admin.call('GET', address + '/export?format=csv')).body);
+  const csv = z.string().parse(await admin.read('GET', address + '/export?format=csv'));
   expect(csv).toContain('scoreVersion,excluded');
   expect(csv).toContain(',2,true,');
   expect(csv).toContain(',2,false,');
@@ -691,7 +651,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
       ).comparisons;
       if (!recorded) throw new Error('Missing planned comparison');
       const query = 'scoring=' + scoring + '&awaiting-diagnosis=' + choice;
-      const rows = historyRows.parse((await admin.call('GET', runPath + '?' + query)).body);
+      const rows = historyRows.parse(await admin.read('GET', runPath + '?' + query));
       const a = rows.runs.find((r) => r.role === 'baseline'),
         b = rows.runs.find((r) => r.role === 'compared');
       if (!a || !b) throw new Error('Missing runs');
@@ -719,7 +679,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
         }),
       ),
     })
-    .parse((await admin.call('GET', base + '/trail?changed=judge')).body).entries;
+    .parse(await admin.read('GET', base + '/trail?changed=judge')).entries;
   expect(trail.map((e) => [e.number, e.reason])).toEqual([
     [3, 'Go back'],
     [2, 'Try another'],
@@ -731,8 +691,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   const assignment =
     z
       .object({ entries: z.array(z.object({ versionId: z.string() })) })
-      .parse((await admin.call('GET', base + '/trail?kind=judge')).body).entries[0]?.versionId ??
-    '';
+      .parse(await admin.read('GET', base + '/trail?kind=judge')).entries[0]?.versionId ?? '';
   expect(
     (
       await admin.call(
@@ -756,7 +715,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   expect(hidden.grade?.checks[0]?.found).toBeNull();
   expect(updated.attempts).toHaveLength(1);
   expect(updated.attempts[0]?.ending).toBe('passed');
-  expect((await admin.call('POST', versions + '/1/official')).status).toBe(201);
+  await admin.ok(201, 'POST', versions + '/1/official');
   expect((await admin.call('GET', address + '/results')).body).toEqual(worked);
   await admin.call('POST', task + '/draft', { fromVersionId: question });
   await admin.call('PUT', task + '/draft', {
@@ -767,9 +726,7 @@ test('a revised rubric changes official scoring and leaves published evidence an
   expect((await admin.call('GET', detail)).body).toEqual(pinned);
   const preview = await admin.call('GET', address + '/repeat-preview');
   expect(JSON.stringify(preview.body)).toContain('original judge');
-  expect(
-    (await admin.call('POST', address + '/score-versions', { reason: 'Changed judge' })).status,
-  ).toBe(409);
+  await admin.ok(409, 'POST', address + '/score-versions', { reason: 'Changed judge' });
 });
 
 test('new calibration replies are blind until marked and preserve the experiment they came from', async () => {
@@ -777,7 +734,7 @@ test('new calibration replies are blind until marked and preserve the experiment
   const trial = await platform.runTrial(name, 'House config');
   const candidates = z
     .array(z.looseObject({ trialId: z.string() }))
-    .parse((await admin.call('GET', collection + '/candidates')).body);
+    .parse(await admin.read('GET', collection + '/candidates'));
   const candidate = candidates.find((r) => r.trialId === trial.id);
   expect(candidate).toMatchObject({ hidden: true });
   expect(candidate).not.toHaveProperty('judge');
@@ -786,13 +743,13 @@ test('new calibration replies are blind until marked and preserve the experiment
   const add = async (trialId: string) =>
     z
       .looseObject({ id: z.string(), hidden: z.literal(true), state: z.literal('marking') })
-      .parse((await admin.call('POST', added, { trialId, knownBad: false })).body);
+      .parse(await admin.read('POST', added, { trialId, knownBad: false }));
   const reply = await add(trial.id);
   expect(reply).not.toHaveProperty('judge');
   const item = added + '/' + reply.id;
-  expect((await admin.call('POST', item + '/finish')).status).toBe(409);
+  await admin.ok(409, 'POST', item + '/finish');
   const human = [{ id: 'sum', met: true, note: 'Correct total' }];
-  expect((await admin.call('PUT', item + '/marks', human)).status).toBe(200);
+  await admin.ok(200, 'PUT', item + '/marks', human);
   const resumed = (await admin.call('GET', added)).body;
   expect(resumed).toMatchObject([{ marks: human, hidden: true }]);
   expect(resumed).not.toHaveProperty('0.judge');
@@ -812,19 +769,15 @@ test('new calibration replies are blind until marked and preserve the experiment
   );
   await admin.call('POST', remove + '/restore');
   const marking = await add(another.trialId);
-  const refusal = await admin.call('DELETE', remove);
-  expect(refusal.status).toBe(409);
+  const refusal = await admin.ok(409, 'DELETE', remove);
   expect(
-    z
-      .object({ dependents: z.array(z.object({ kind: z.string(), id: z.string() })) })
-      .parse(refusal.body).dependents,
+    z.object({ dependents: z.array(z.object({ kind: z.string(), id: z.string() })) }).parse(refusal)
+      .dependents,
   ).toContainEqual({ kind: 'calibration_reply', id: marking.id });
   expect((await admin.call('POST', path + '/calibrations/estimate')).body).toMatchObject({
     calls: 31,
   });
-  expect((await admin.call('POST', path + '/calibrations', { projectId: project })).status).toBe(
-    201,
-  );
+  await admin.ok(201, 'POST', path + '/calibrations', { projectId: project });
   await waitFor(
     path,
     (v) =>
@@ -838,7 +791,7 @@ test('new calibration replies are blind until marked and preserve the experiment
 });
 
 test('a changed check cannot rescore through a previously skipped step, even on a history read', async () => {
-  const { admin, project, base, name, taskId, save, validate } = await rubric();
+  const { admin, project, base, name, taskId, save, release } = await rubric();
   const steps = (expected: string) => [
     {
       prompt: 'Calculate the total.',
@@ -853,7 +806,6 @@ test('a changed check cannot rescore through a previously skipped step, even on 
     },
   ];
   const original = await save(steps('43'), null);
-  expect(await validate(original)).toMatchObject({ state: 'passed' });
   await release(original);
   const trial = await platform.runTrial(name, 'House config');
   expect(trial).toMatchObject({
@@ -870,14 +822,10 @@ test('a changed check cannot rescore through a previously skipped step, even on 
     main: [name],
     inspection: { retainedFiles: 'none' },
   });
-  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
-  await waitFor(
-    address + '/results',
-    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
-  );
+  await admin.ok(202, 'POST', address + '/start', {});
+  await waitForResults(address);
   // Files were discarded, but the only check needing them is still skipped.
   const stillStopped = await save(steps('44'), original);
-  expect(await validate(stillStopped)).toMatchObject({ state: 'passed' });
   await release(stillStopped);
   expect((await admin.call('GET', base + '/runs?scoring=current')).body).toMatchObject({
     leftOutTasks: [],
@@ -889,32 +837,27 @@ test('a changed check cannot rescore through a previously skipped step, even on 
     changes: [{ taskId, versionId }],
   });
   const scores = z.array(z.object({ state: z.string() }));
-  expect((await admin.call('POST', path, changeTo(stillStopped))).status).toBe(201);
+  await admin.ok(201, 'POST', path, changeTo(stillStopped));
   await waitFor(path, (v) => scores.parse(v)[1]?.state === 'completed');
   const revised = await save(steps('42'), stillStopped);
-  expect(await validate(revised)).toMatchObject({ state: 'passed' });
   await release(revised);
   const why: unknown = expect.stringMatching(/rerun/i);
   expect((await admin.call('GET', base + '/runs?scoring=current')).body).toMatchObject({
     leftOutTasks: [{ taskId, why, rescore: false }],
   });
-  expect((await admin.call('POST', path, changeTo(revised))).status).toBe(201);
+  await admin.ok(201, 'POST', path, changeTo(revised));
   const result = await waitFor(path, (v) => scores.parse(v)[2]?.state === 'failed');
   expect(result).toMatchObject([
     { official: true },
     { state: 'completed' },
     { state: 'failed', official: false, error: why },
   ]);
-  expect((await admin.call('POST', path + '/3/official')).status).toBe(409);
+  await admin.ok(409, 'POST', path + '/3/official');
 });
 
 test('a history refresh needs new task marks when a changed stop rule shortens the trajectory', async () => {
-  const { admin, path, project, base, name, taskId, content, save, validate } = await rubric();
-  for (let n = 1; n <= 30; n++)
-    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
-      200,
-    );
-  await calibrate(path);
+  const { admin, path, project, base, name, taskId, content, save, release } = await rubric();
+  await makeEligible(path);
   const steps = (stopOnFailure: boolean) => [
     {
       prompt: 'Prepare the workspace. ' + script('step-evidence'),
@@ -930,22 +873,17 @@ test('a history refresh needs new task marks when a changed stop rule shortens t
   ];
   const task = { answer: content.answer, criteria: content.criteria };
   const original = await save(steps(false), null, task);
-  expect(await validate(original)).toMatchObject({ state: 'passed' });
   await release(original);
   const address = await makeDraft(admin, project, {
     main: [name],
     baseline: 'Script tools',
     compared: ['Script comparison'],
   });
-  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
-  await waitFor(
-    address + '/results',
-    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
-  );
+  await admin.ok(202, 'POST', address + '/start', {});
+  await waitForResults(address);
   const current = () => admin.call('GET', base + '/runs?scoring=current');
   expect((await current()).body).toMatchObject({ leftOutTasks: [] });
   const revised = await save(steps(true), original, task);
-  expect(await validate(revised)).toMatchObject({ state: 'passed' });
   await release(revised);
   expect((await current()).body).toMatchObject({
     leftOutTasks: [{ taskId, rescore: true }],
@@ -953,12 +891,8 @@ test('a history refresh needs new task marks when a changed stop rule shortens t
 });
 
 test('a private stop decision reuses the judge marks and includes the whole task once', async () => {
-  const { admin, path, name, content, save, validate } = await rubric();
-  for (let n = 1; n <= 30; n++)
-    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
-      200,
-    );
-  await calibrate(path);
+  const { path, name, content, save, release } = await rubric();
+  await makeEligible(path);
   const check = { name: 'Total', type: 'final_answer_contains', expected: '42' };
   const final = { answer: { finalAnswer: '42' }, checks: [check] };
   const version = await save(
@@ -969,7 +903,6 @@ test('a private stop decision reuses the judge marks and includes the whole task
     null,
     { ...final, taskWeight: 2 },
   );
-  expect(await validate(version)).toMatchObject({ state: 'passed' });
   await release(version);
   const trial = await platform.runTrial(name, 'House config');
   // The canned judge needs exactly one retry, and refuses any future prompt.
@@ -990,7 +923,7 @@ test('a private stop decision reuses the judge marks and includes the whole task
 test.each(['none', 'failed_trials'] as const)(
   'cancelling after a saved step respects retainedFiles=%s during cleanup',
   async (retainedFiles) => {
-    const { admin, base, project, name, save, validate } = await rubric();
+    const { admin, base, project, name, save, release } = await rubric();
     const path = 'planted.txt';
     const version = await save(
       [
@@ -1009,7 +942,6 @@ test.each(['none', 'failed_trials'] as const)(
       ],
       null,
     );
-    expect(await validate(version)).toMatchObject({ state: 'passed' });
     await release(version);
     const address = await makeDraft(admin, project, {
       main: [name],
@@ -1017,10 +949,10 @@ test.each(['none', 'failed_trials'] as const)(
       compared: ['Script comparison'],
       inspection: { retainedFiles, traceDetail: 'without_tool_output' },
     });
-    expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+    await admin.ok(202, 'POST', address + '/start', {});
     const [{ id }] = z
       .tuple([z.object({ id: z.guid() })], z.unknown())
-      .parse((await admin.call('GET', address + '/trials')).body);
+      .parse(await admin.read('GET', address + '/trials'));
     await platform.waitForTrial(id, (trial) =>
       trial.attempts.some((attempt) =>
         attempt.trace.some(
@@ -1028,7 +960,7 @@ test.each(['none', 'failed_trials'] as const)(
         ),
       ),
     );
-    expect((await admin.call('POST', address + '/cancel')).status).toBe(200);
+    await admin.ok(200, 'POST', address + '/cancel');
     const omitted = async () => {
       const trial = await platform.readTrial(id);
       expect(trial).toMatchObject({
@@ -1054,22 +986,15 @@ test.each(['none', 'failed_trials'] as const)(
     await omitted();
     await platform.waitUntilClean();
     await omitted();
-    await waitFor(
-      address + '/results',
-      (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
-    );
+    await waitForResults(address);
     const estimate = await admin.call('POST', address + '/score-versions/estimate', {});
     expect(estimate.body).toMatchObject({ calls: 0, costUsd: 0 });
   },
 );
 
 test('a step judge credits a restored file but cannot cite an input or earlier file as new work', async () => {
-  const { admin, path, name, content, save, validate } = await rubric();
-  for (let n = 1; n <= 30; n++)
-    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
-      200,
-    );
-  await calibrate(path);
+  const { admin, path, name, content, save, release } = await rubric();
+  await makeEligible(path);
   const version = await save(
     [
       {
@@ -1083,7 +1008,6 @@ test('a step judge credits a restored file but cannot cite an input or earlier f
     null,
     { startingFiles: [{ path: 'total.txt', content: '42' }] },
   );
-  expect(await validate(version)).toMatchObject({ state: 'passed' });
   await release(version);
   // The scripted judge tries to quote 42 before 41. Only a new reply or file can support it.
   const trial = await platform.runTrial(name);
@@ -1123,7 +1047,7 @@ test('a step judge credits a restored file but cannot cite an input or earlier f
 });
 
 test('a file name survives the size limit, but a new check of its contents requires a rerun', async () => {
-  const { admin, project, base, name, taskId, save, validate } = await rubric();
+  const { admin, project, base, name, taskId, save, release } = await rubric();
   const path = 'large.txt';
   const step = {
     prompt: 'Write a file. ' + script('large-text'),
@@ -1133,43 +1057,37 @@ test('a file name survives the size limit, but a new check of its contents requi
     { ...step, checks: [{ name: 'Created', type: 'file_exists', path }] },
     null,
   );
-  expect(await validate(first)).toMatchObject({ state: 'passed' });
   await release(first);
   const address = await makeDraft(admin, project, {
     main: [name],
     baseline: 'Script tools',
     compared: ['Script comparison'],
   });
-  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
-  await waitFor(
-    address + '/results',
-    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
-  );
+  await admin.ok(202, 'POST', address + '/start', {});
+  await waitForResults(address);
   const versions = address + '/score-versions';
   const scores = z.array(z.object({ state: z.string() }));
-  expect((await admin.call('POST', versions, { reason: 'Check presence again' })).status).toBe(201);
+  await admin.ok(201, 'POST', versions, { reason: 'Check presence again' });
   const done = await waitFor(versions, (v) => scores.parse(v)[1]?.state === 'completed');
   expect(done).toMatchObject([{}, { scores: [{ ending: 'passed' }, { ending: 'passed' }] }]);
   const revised = await save(
     { ...step, checks: [{ name: 'Total', type: 'file_content_contains', path, expected: '42' }] },
     first,
   );
-  expect(await validate(revised)).toMatchObject({ state: 'passed' });
   await release(revised);
   const why: unknown = expect.stringMatching(/rerun/i);
   expect((await admin.call('GET', base + '/runs?scoring=current')).body).toMatchObject({
     leftOutTasks: [{ taskId, why, rescore: false }],
   });
   const change = { reason: 'Check the content', changes: [{ taskId, versionId: revised }] };
-  expect((await admin.call('POST', versions, change)).status).toBe(201);
+  await admin.ok(201, 'POST', versions, change);
   const failed = await waitFor(versions, (v) => scores.parse(v)[2]?.state === 'failed');
   expect(failed).toMatchObject([{}, {}, { official: false, error: why }]);
 });
 
 test('original Oracle grading waits for external marks without reserving the one experiment place', async () => {
-  const { admin, project, content, name, save, validate } = await rubric();
+  const { admin, project, content, name, save, release } = await rubric();
   const version = await save(content, null);
-  expect(await validate(version)).toMatchObject({ state: 'passed' });
   await release(version);
   const address = await makeDraft(admin, project, {
     main: [name],
@@ -1189,7 +1107,7 @@ test('original Oracle grading waits for external marks without reserving the one
   expect(start).toMatchObject({ status: 202 });
   const [original] = z
     .array(z.object({ id: z.guid(), number: z.literal(1), oracle: z.literal(true) }))
-    .parse((await admin.call('GET', address + '/score-versions')).body);
+    .parse(await admin.read('GET', address + '/score-versions'));
   if (!original) throw new Error('Missing original score version');
   const path = address + '/oracle-scores/' + original.id;
   const work = z.object({
@@ -1200,23 +1118,15 @@ test('original Oracle grading waits for external marks without reserving the one
   const { assessments } = work.parse(await waitFor(path, (r) => work.safeParse(r).success));
   for (const a of assessments) {
     const endpoint = path + '/' + a.id;
-    const { reply } = z
-      .object({ reply: z.string() })
-      .parse((await admin.call('GET', endpoint)).body);
-    expect(
-      (
-        await admin.call('POST', endpoint, {
-          marks: [
-            { id: 'sum', met: reply.includes('42'), reason: 'Check the total', quote: reply },
-          ],
-        })
-      ).status,
-    ).toBe(201);
+    const { reply } = z.object({ reply: z.string() }).parse(await admin.read('GET', endpoint));
+    await admin.ok(201, 'POST', endpoint, {
+      marks: [{ id: 'sum', met: reply.includes('42'), reason: 'Check the total', quote: reply }],
+    });
   }
   await waitFor(path, (v) => z.object({ state: z.literal('completed') }).safeParse(v).success);
   const [score] = z
     .array(z.object({ scores: z.object({ ending: z.string() }).array() }))
-    .parse((await admin.call('GET', address + '/score-versions')).body);
+    .parse(await admin.read('GET', address + '/score-versions'));
   expect(score?.scores.map((s) => s.ending).sort()).toEqual(['failed_wrong_result', 'passed']);
   expect((await admin.call('GET', address + '/results')).body).toMatchObject({
     state: 'worked out',

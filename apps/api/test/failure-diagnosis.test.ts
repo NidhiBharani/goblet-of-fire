@@ -5,7 +5,8 @@ import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema
 import { oracleFailureSchema, oracleFailuresSchema } from '../src/trials/trial.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { replayExport } from './replay-export.js';
-import { expect, test } from 'vitest';
+import { statusSchema } from '../src/status/status.schema.js';
+import { expect, onTestFinished, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { spendReportSchema } from '../src/experiments/results.schema.js';
@@ -18,7 +19,7 @@ test('the Oracle diagnoses a failure immediately and a Reviewer can correct it f
   const reviewer = await platform.reviewer();
   const address = await start({ main: ['Wrong answer', 'Recall 01, second model only'] });
   await waitForResults(address);
-  const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+  const rows = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials'));
   const failed = rows.find((t) => t.taskName === 'Wrong answer');
   const passed = rows.find((t) => t.countsAs === 'passed');
   if (!failed || !passed) throw new Error('Missing trials');
@@ -27,13 +28,13 @@ test('the Oracle diagnoses a failure immediately and a Reviewer can correct it f
   const path = root + '/trials/' + failed.id;
   const page = async (offset: number) =>
     oracleFailuresSchema.parse(
-      (await reviewer.call('GET', list + '?limit=1&offset=' + String(offset))).body,
+      await reviewer.read('GET', list + '?limit=1&offset=' + String(offset)),
     );
-  expect((await reviewer.call('GET', address)).status).toBe(403);
-  expect((await reviewer.call('GET', path)).status).toBe(403);
-  expect((await reviewer.call('PUT', path + '/category', { category: 'loop' })).status).toBe(403);
-  expect((await reviewer.call('GET', list + '?limit=101')).status).toBe(400);
-  expect((await reviewer.call('GET', list + '?offset=-1')).status).toBe(400);
+  await reviewer.ok(403, 'GET', address);
+  await reviewer.ok(403, 'GET', path);
+  await reviewer.ok(403, 'PUT', path + '/category', { category: 'loop' });
+  await reviewer.ok(400, 'GET', list + '?limit=101');
+  await reviewer.ok(400, 'GET', list + '?offset=-1');
   const first = await page(0);
   expect(first.failures).toHaveLength(1);
   expect(first.total).toBeGreaterThanOrEqual(3);
@@ -57,14 +58,10 @@ test('the Oracle diagnoses a failure immediately and a Reviewer can correct it f
   expect(before.attempts.at(-1)?.trace.some((e) => e.type === 'model_call')).toBe(true);
   const good = root + '/trials/' + passed.id;
   const input = { cause: 'platform', note: 'Unavailable test environment' };
-  expect((await reviewer.call('GET', good + '/oracle-failure')).status).toBe(409);
-  expect((await reviewer.call('POST', good + '/oracle-diagnoses', input)).status).toBe(409);
-  expect(
-    (await engineer.call('POST', path + '/diagnoses', { ...input, source: 'oracle' })).status,
-  ).toBe(400);
-  expect(
-    (await engineer.call('POST', path + '/oracle-diagnoses', { ...input, note: '  ' })).status,
-  ).toBe(400);
+  await reviewer.ok(409, 'GET', good + '/oracle-failure');
+  await reviewer.ok(409, 'POST', good + '/oracle-diagnoses', input);
+  await engineer.ok(400, 'POST', path + '/diagnoses', { ...input, source: 'oracle' });
+  await engineer.ok(400, 'POST', path + '/oracle-diagnoses', { ...input, note: '  ' });
   for (const [i, cause] of ['model', 'harness', 'config', 'task', 'platform'].entries()) {
     const result =
       cause === 'task' || cause === 'platform'
@@ -75,7 +72,7 @@ test('the Oracle diagnoses a failure immediately and a Reviewer can correct it f
     expect(saved).toMatchObject({ status: 201, body: diagnosis });
     expect(await evidence()).toMatchObject({ diagnosis, result });
   }
-  const excluded = oracleFailuresSchema.parse((await reviewer.call('GET', list)).body);
+  const excluded = oracleFailuresSchema.parse(await reviewer.read('GET', list));
   expect(excluded.failures.find((row) => row.trialId === failed.id)).toMatchObject({
     result: 'not_scored_platform_fault',
     diagnosis: { source: 'oracle', cause: 'platform' },
@@ -83,7 +80,7 @@ test('the Oracle diagnoses a failure immediately and a Reviewer can correct it f
   const sibling = rows.find((t) => t.taskName === failed.taskName && t.id !== failed.id);
   if (!sibling) throw new Error('Missing second failure');
   const offers = suggestionsSchema.parse(
-    (await engineer.call('GET', root + '/trials/' + sibling.id + '/suggestions')).body,
+    await engineer.read('GET', root + '/trials/' + sibling.id + '/suggestions'),
   );
   expect(offers.find((s) => s.fix === input.note)?.basedOn).toMatchObject([
     { trialId: failed.id, by: 'Oracle' },
@@ -119,7 +116,7 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   const original = await waitForResults(address);
   const { plan } = await readExperiment(admin, address);
   const list = async (q: string) =>
-    experimentTrialsSchema.parse((await admin.call('GET', address + '/trials?' + q)).body);
+    experimentTrialsSchema.parse(await admin.read('GET', address + '/trials?' + q));
   const pending = await list('awaiting-diagnosis=only');
   expect(pending).toHaveLength(2);
   expect(await list('awaiting-diagnosis=left-out&counts-as=not-scored')).toHaveLength(2);
@@ -137,20 +134,16 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   const root = '/api/projects/' + project;
   const path = root + '/trials/' + trial.id;
   for (const category of ['wrong_tool', 'loop'])
-    expect((await engineer.call('PUT', path + '/category', { category })).status).toBe(200);
+    await engineer.ok(200, 'PUT', path + '/category', { category });
   const labelled = await platform.readTrial(trial.id);
   expect(labelled.category).toBe('loop');
   expect(labelled.labels.map((l) => l.category)).toEqual(['loop', 'wrong_tool', 'unknown']);
-  const failures = async () =>
-    failuresSchema.parse((await admin.call('GET', address + '/failures')).body);
+  const failures = async () => failuresSchema.parse(await admin.read('GET', address + '/failures'));
   const diff = trial.configVersionId === plan.baselineId ? -1 : 1;
   expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(diff);
   expect(await list(filter)).toHaveLength(0);
   for (const cause of ['model', 'config', 'harness', 'platform', 'task']) {
-    expect(
-      (await engineer.call('POST', path + '/diagnoses', { cause, note: 'Evidence for ' + cause }))
-        .status,
-    ).toBe(201);
+    await engineer.ok(201, 'POST', path + '/diagnoses', { cause, note: 'Evidence for ' + cause });
     const read = await platform.readTrial(trial.id);
     expect(read.attempts[0]?.ending).toBe('failed_awaiting_diagnosis');
     expect(read.result).toBe(
@@ -195,14 +188,14 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   await replayExport(exported);
   const run = z
     .object({ runs: z.array(z.object({ number: z.number(), id: z.string() })) })
-    .parse((await admin.call('GET', root + '/runs?config-version=' + trial.configVersionId)).body)
+    .parse(await admin.read('GET', root + '/runs?config-version=' + trial.configVersionId))
     .runs.find((r) => r.number === trial.runNumber);
   if (!run) throw new Error('Missing diagnosed run');
   const detail = root + '/runs/' + run.id;
   for (const scoring of ['current', 'original']) {
     const row = z
       .object({ byTask: z.array(z.object({ taskId: z.string(), passRate: z.unknown() })) })
-      .parse((await admin.call('GET', detail + '?scoring=' + scoring)).body);
+      .parse(await admin.read('GET', detail + '?scoring=' + scoring));
     const rate = row.byTask.find((t) => t.taskId === trial.taskId)?.passRate;
     if (scoring === 'original') expect(rate).toMatchObject({ value: 0 });
     else expect(rate).toBeNull();
@@ -247,25 +240,23 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const path = (id: string) => '/api/projects/' + project + '/trials/' + id + '/cross-checks';
   const pair = await savedPair(admin, '/api/projects/' + project, 'Second model');
   const choice = { pairs: [pair], trialsPerConfig: 1 };
-  expect(
-    (await admin.call('POST', path(failed.id) + '/estimate', { pairs: [pair, pair] })).status,
-  ).toBe(409);
+  await admin.ok(409, 'POST', path(failed.id) + '/estimate', { pairs: [pair, pair] });
   const input = { ...choice, hypothesis: 'Another model may pass' };
-  expect((await admin.call('POST', path(passed.id) + '/estimate', choice)).status).toBe(409);
-  expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
+  await admin.ok(409, 'POST', path(passed.id) + '/estimate', choice);
+  await admin.ok(409, 'POST', path(failed.id), input);
   const preview = await admin.call('POST', path(failed.id) + '/estimate', choice);
   expect(preview.body).toMatchObject({ costUsd: null });
   expect(JSON.stringify(preview.body)).toContain('1000000');
   const budget = '/api/projects/' + project + '/budget';
   await admin.call('PUT', budget, { amountUsd: 0 });
   try {
-    expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
+    await admin.ok(409, 'POST', path(failed.id), input);
   } finally {
     await admin.call('PUT', budget, { amountUsd: null });
   }
   const { id } = z
     .object({ id: z.string() })
-    .parse((await admin.call('POST', path(failed.id), input)).body);
+    .parse(await admin.read('POST', path(failed.id), input));
   const grid = () => read(path(failed.id) + '/' + id).then((v) => crossCheckSchema.parse(v));
   const member = (await grid()).rows[0]?.trials[0];
   if (!member) throw new Error('Missing cross-check trial');
@@ -295,11 +286,9 @@ test.each([false, true])(
     const { admin, project } = platform;
     const models = z
       .array(z.object({ name: z.string(), modelEntryId: z.string() }))
-      .parse((await admin.call('GET', '/api/judges')).body);
+      .parse(await admin.read('GET', '/api/judges'));
     const modelEntryId = models.find((m) => m.name === 'mistral-5-nano')?.modelEntryId;
-    expect(
-      (await admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId })).status,
-    ).toBe(200);
+    await admin.ok(200, 'PUT', '/api/model-assignments/default_model', { modelEntryId });
     const address = await start({
       main: ['Suggestion evidence', 'Missing evidence'],
       baseline: 'Script tools',
@@ -309,11 +298,9 @@ test.each([false, true])(
     await waitForResults(address);
     const { plan } = await readExperiment(admin, address);
     const rows = experimentTrialsSchema.parse(
-      (await admin.call('GET', address + '/trials?config=' + String(plan.baselineId))).body,
+      await admin.read('GET', address + '/trials?config=' + String(plan.baselineId)),
     );
-    const spend = spendReportSchema.parse(
-      (await admin.call('GET', address + '/results/spend')).body,
-    );
+    const spend = spendReportSchema.parse(await admin.read('GET', address + '/results/spend'));
     if (on) expect(spend.failureSuggestions.actualUsd).toBeGreaterThan(0);
     else expect(spend.failureSuggestions.actualUsd).toBe(0);
     expect(rows).toHaveLength(2);
@@ -348,12 +335,13 @@ test('tools and files are omitted only after grading and categorisation', async 
       },
     });
     await waitForResults(address);
-    const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+    const rows = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials'));
     const trials = await Promise.all(rows.map((t) => platform.readTrial(t.id)));
     if (retainedFiles !== 'every_changed_file') {
-      const refused = await admin.call('POST', address + '/score-versions', { reason: 'Regrade' });
-      expect(refused.status).toBe(409);
-      expect(JSON.stringify(refused.body)).toContain('retainedFiles: ' + retainedFiles);
+      const refused = await admin.ok(409, 'POST', address + '/score-versions', {
+        reason: 'Regrade',
+      });
+      expect(JSON.stringify(refused)).toContain('retainedFiles: ' + retainedFiles);
     }
     const passed = trials.find((t) => t.task.name === 'Odd text');
     if (!passed) throw new Error('No trial of Odd text');
@@ -389,9 +377,8 @@ test('tools and files are omitted only after grading and categorisation', async 
     }));
   };
   const full = await run('every_changed_file');
-  const budget = await admin.call('GET', '/api/projects/' + platform.project + '/budget');
-  expect(budget.status).toBe(200);
-  expect(projectBudgetSchema.parse(budget.body).byPurpose.length).toBeGreaterThan(0);
+  const budget = await admin.ok(200, 'GET', '/api/projects/' + platform.project + '/budget');
+  expect(projectBudgetSchema.parse(budget).byPurpose.length).toBeGreaterThan(0);
   expect(await run('failed_trials')).toEqual(full);
   expect(await run('none')).toEqual(full);
 });
@@ -404,18 +391,14 @@ test('a diagnosis while running counts in the recorded comparison', async () => 
     execution: { concurrentTrials: 1 },
   });
   const first = await waitFor('a failure while running', async () => {
-    const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+    const rows = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials'));
     return rows.find((t) => t.state === 'graded');
   });
   expect((await admin.call('GET', address + '/failures')).body).toMatchObject({ rows: [] });
-  expect(
-    (
-      await admin.call('POST', '/api/projects/' + project + '/trials/' + first.id + '/diagnoses', {
-        cause: 'platform',
-        note: 'Bad environment',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/projects/' + project + '/trials/' + first.id + '/diagnoses', {
+    cause: 'platform',
+    note: 'Bad environment',
+  });
   const results = await waitForResults(address);
   expect(results.revised).toBeNull();
   expect(results.countedAsFailures.comparisons[0]?.stopped_by).toEqual(
@@ -447,7 +430,7 @@ test('only unanimous tasks scored in a majority of every config are low-signal',
     .parse(await get(address + '/trials'))
     .find((t) => t.taskVersionId === task?.taskVersionId);
   const taskItem = root + '/items/task/' + (row?.taskId ?? '');
-  expect((await admin.call('POST', taskItem + '/archive')).status).toBe(201);
+  await admin.ok(201, 'POST', taskItem + '/archive');
   expect(await get(root + '/low-signal-tasks')).not.toContainEqual(
     expect.objectContaining({ taskVersionId: task?.taskVersionId }),
   );
@@ -465,7 +448,7 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
   const address = await start({ main: ['Wrong answer'], trialsPerTask: { main: 2, other: 1 } });
   await waitForResults(address);
   const [source, second, target] = experimentTrialsSchema.parse(
-    (await admin.call('GET', address + '/trials')).body,
+    await admin.read('GET', address + '/trials'),
   );
   if (!source || !second || !target) throw new Error('Missing trials');
   const root = '/api/projects/' + project + '/trials/';
@@ -474,7 +457,7 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
   await diagnose(source.id, 'config', 'Raise the step budget');
   await diagnose(second.id, 'model', 'Try a different model');
   const path = root + target.id + '/suggestions';
-  const read = async () => suggestionsSchema.parse((await admin.call('GET', path)).body);
+  const read = async () => suggestionsSchema.parse(await admin.read('GET', path));
   const list = await read();
   const reject = list.find((s) => s.fix === 'Raise the step budget'),
     accept = list.find((s) => s.fix === 'Try a different model');
@@ -482,18 +465,12 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
   expect(reject.basedOn).toEqual(
     expect.arrayContaining([expect.objectContaining({ trialId: source.id })]),
   );
-  expect(
-    (
-      await admin.call('POST', path + '/' + reject.id + '/reject', {
-        reason: 'Budget was sufficient',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', path + '/' + reject.id + '/reject', {
+    reason: 'Budget was sufficient',
+  });
   expect((await read()).filter((s) => s.id === reject.id)).toMatchObject([{ state: 'rejected' }]);
   expect((await platform.readTrial(target.id)).diagnoses).toEqual([]);
-  expect(
-    (await admin.call('POST', path + '/' + accept.id + '/accept', { note: 'Confirmed' })).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', path + '/' + accept.id + '/accept', { note: 'Confirmed' });
   const expectString: unknown = expect.any(String);
   expect((await platform.readTrial(target.id)).diagnoses).toMatchObject([
     { cause: 'model', note: 'Confirmed', suggestionId: accept.id, byId: expectString },
@@ -505,4 +482,42 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
     status: 409,
     body: { dependents: containsRow({ kind: 'suggestion_response', id: target.id }) },
   });
+});
+
+test('without Redis a cross-check leaves nothing behind, and its estimate starts it again', async () => {
+  const { admin, project } = platform;
+  const address = await start({ main: ['Recall 01, second model only'] });
+  await waitForResults(address);
+  const trials = experimentTrialsSchema.parse(await admin.read('GET', address + '/trials'));
+  const failed = trials.find((t) => t.countsAs === 'failed');
+  if (!failed) throw new Error('Missing failure');
+  const root = '/api/projects/' + project;
+  const path = root + '/trials/' + failed.id + '/cross-checks';
+  const pairs = [await savedPair(admin, root, 'Second model')];
+  const choice = { pairs, trialsPerConfig: 2 };
+  const input = { ...choice, hypothesis: 'Another model may pass' };
+  await admin.read('POST', path + '/estimate', choice);
+
+  onTestFinished(async () => {
+    await platform.compose('start', 'redis');
+  });
+  await platform.compose('stop', 'redis');
+  expect(await admin.call('POST', path, input)).toMatchObject({
+    status: 503,
+    body: { notReachable: 'redis' },
+  });
+  expect((await platform.readTrial(failed.id)).crossChecks).toEqual([]);
+  await platform.compose('start', 'redis');
+  const redisIsReachable = async () => {
+    const { dependencies } = statusSchema.parse(await admin.read('GET', '/api/status'));
+    return dependencies.find(({ name }) => name === 'redis')?.reachable;
+  };
+  await expect.poll(redisIsReachable, { timeout: 20_000 }).toBe(true);
+
+  const { id } = z.object({ id: z.string() }).parse(await admin.read('POST', path, input));
+  const { rows } = crossCheckSchema.parse(await admin.read('GET', path + '/' + id));
+  const members = rows.flatMap((row) => row.trials);
+  expect(members).toHaveLength(2);
+  for (const { trialId } of members)
+    expect((await platform.waitForEnd(trialId)).result).toBe('passed');
 });

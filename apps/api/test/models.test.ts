@@ -5,39 +5,30 @@ import {
   modelConfigVersionSchema,
 } from '../src/configs/config.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
-import { versionsToRun, scriptHarness } from './platform.js';
+import { versionsToRun, scriptHarness, type StartedApi, startApi } from './platform.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { Visitor } from './platform.js';
 
 const anyText: unknown = expect.any(String);
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  api = await startApi();
+  ({ admin } = api);
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function read(path: string) {
-  const answer = await admin.call('GET', '/api/' + path);
-  expect(answer.status).toBe(200);
-  return answer.body;
+  const answer = await admin.ok(200, 'GET', '/api/' + path);
+  return answer;
 }
 
 test('setup imports five sourced model families and the installed adapter once', async () => {
-  await platform.setUp();
+  await api.platform.setUp();
   const settings = z.record(z.string(), z.object({ source: z.url() }));
   const rows = z
     .array(
@@ -75,7 +66,7 @@ test('capability edits keep the author, time and reason, reject invalid JSON and
   const entry = { ...first?.entry, label: 'Qwen family' };
   expect((await edit(entry)).status).toBe(201);
   expect((await edit(entry)).status).toBe(409);
-  await platform.setUp();
+  await api.platform.setUp();
   expect(await read(path)).toMatchObject([
     {
       number: 2,
@@ -133,15 +124,11 @@ test('the existing model is approved with its limits and unknown prices, and edi
   expect(saved.status).toBe(201);
   expect((await save({})).status).toBe(409);
   const previous = z.object({ id: z.string() }).parse(saved.body);
-  expect(
-    (
-      await admin.call('POST', '/api/' + path + '/restore', {
-        versionId: first?.currentVersion.id,
-        baseVersionId: previous.id,
-        reason: 'Correct price date',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/' + path + '/restore', {
+    versionId: first?.currentVersion.id,
+    baseVersionId: previous.id,
+    reason: 'Correct price date',
+  });
   expect(await read(path + '/versions')).toMatchObject([
     { number: 3, startedFromId: first?.currentVersion.id, content: { inputPricePerMillion: null } },
     { number: 2, content: { inputPricePerMillion: 2.5, priceDate: '2026-12-21' } },
@@ -188,7 +175,7 @@ test('config options intersect limits, explain conditional and unavailable setti
   const adapter = z.array(capabilityVersionSchema).parse(await read(url.slice(5)))[0]?.entry;
   if (adapter?.kind !== 'adapter') throw new Error('No adapter');
   const max = adapter.settings.max_output_tokens;
-  const edit = await admin.call('POST', url, {
+  await admin.ok(201, 'POST', url, {
     baseNumber: 1,
     reason: 'Smaller output',
     entry: {
@@ -196,7 +183,6 @@ test('config options intersect limits, explain conditional and unavailable setti
       settings: { ...adapter.settings, max_output_tokens: { ...max, max: 2048 } },
     },
   });
-  expect(edit.status).toBe(201);
   const projectId = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(await read('session')).projects[0]?.id;
@@ -227,15 +213,11 @@ test('config options intersect limits, explain conditional and unavailable setti
       },
     },
   };
-  expect(
-    (
-      await admin.call('POST', '/api/capability-entries/pair/example/versions', {
-        baseNumber: 0,
-        reason: 'This pair accepts more',
-        entry,
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/capability-entries/pair/example/versions', {
+    baseNumber: 0,
+    reason: 'This pair accepts more',
+    entry,
+  });
   expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 4096 } });
 });
 
@@ -264,7 +246,7 @@ test('trials keep their prices and map versions, and disabling the model names a
     adapterEntryId: anyText,
     modelEntryVersion: { inputPricePerMillion: null },
   });
-  const save = await admin.call('POST', '/api/' + path + '/versions', {
+  await admin.ok(201, 'POST', '/api/' + path + '/versions', {
     baseVersionId: first.id,
     content: {
       ...first.content,
@@ -274,7 +256,6 @@ test('trials keep their prices and map versions, and disabling the model names a
     },
     reason: 'New rates',
   });
-  expect(save.status).toBe(201);
   const next = await startTrial();
   expect(
     await read(next.path + '/' + z.object({ id: z.string() }).parse(next.started.body).id),
@@ -333,7 +314,7 @@ test('unknown tool support names the missing model information when saving a con
     reason: 'Check registration',
   });
   const { id } = modelSchema.parse(added.body);
-  expect((await admin.call('POST', '/api/model-entries/' + id + '/approve', {})).status).toBe(201);
+  await admin.ok(201, 'POST', '/api/model-entries/' + id + '/approve', {});
   const project = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(await read('session')).projects[0];
@@ -368,19 +349,14 @@ test('the config form explains locked tools even on an older capability map', as
     .find((b) => b.name === manifest.name);
   if (!build) throw new Error('Missing build');
   const tools = capabilities.settings.tools;
-  const change = await admin.call(
-    'POST',
-    '/api/capability-entries/adapter/' + manifest.name + '/versions',
-    {
-      baseNumber: 1,
-      reason: 'Reproduce the older map',
-      entry: {
-        ...capabilities,
-        settings: { ...capabilities.settings, tools: { ...tools, reason: 'CLI tool allowlist' } },
-      },
+  await admin.ok(201, 'POST', '/api/capability-entries/adapter/' + manifest.name + '/versions', {
+    baseNumber: 1,
+    reason: 'Reproduce the older map',
+    entry: {
+      ...capabilities,
+      settings: { ...capabilities.settings, tools: { ...tools, reason: 'CLI tool allowlist' } },
     },
-  );
-  expect(change.status).toBe(201);
+  });
   const options = await read(
     'config-options?harnessBuildId=' + build.id + '&modelEntryId=' + model.id,
   );

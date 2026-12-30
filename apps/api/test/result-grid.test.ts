@@ -13,15 +13,8 @@ import { makeDraft } from './experiment-drafts.js';
 import { channelPair } from './channel-pair.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import { harnessesFolder } from './platform.js';
-import {
-  platform,
-  listed,
-  readResults,
-  start,
-  waitForResults,
-  waitFor,
-  recall,
-} from './result-fixture.js';
+import { platform, listed, readResults, start, waitForResults, recall } from './result-fixture.js';
+import { createTask, saveVersion, accept } from './task-authoring.js';
 
 const prompt =
   'The refund limit changed from 40 to 42. Which approval reference applies to a refund of 41? [canned-model: recall-reference]';
@@ -31,15 +24,14 @@ async function tryRefundConfig(root: string, previous: ConfigPair, selected: Con
   const id = z.object({ id: z.guid() });
   const deployments = root + '/deployments';
   async function deploy(channel: 'chat' | 'api') {
-    const created = await admin.call('POST', deployments, {
+    const created = await admin.ok(201, 'POST', deployments, {
       name: 'Refunds ' + channel,
       channel,
       ...previous,
       enabled: true,
       confirmed: true,
     });
-    expect(created.status).toBe(201);
-    return id.parse(created.body).id;
+    return id.parse(created).id;
   }
   const chatId = await deploy('chat');
   const apiId = await deploy('api');
@@ -72,12 +64,11 @@ async function tryRefundConfig(root: string, previous: ConfigPair, selected: Con
     const chat = id.parse(created.body).id;
     const path = root + '/chats/' + chat;
     try {
-      if (!replayOf)
-        expect((await admin.call('POST', path + '/messages', { text: prompt })).status).toBe(202);
+      if (!replayOf) await admin.ok(202, 'POST', path + '/messages', { text: prompt });
       await expect
         .poll(async () => (await admin.call('GET', path)).body, { timeout: 60_000 })
         .toMatchObject({ state: 'ready', sessions: [{ replies: [{ reply: answer }] }] });
-      if (!deploymentId) expect((await platform.engineer.call('GET', path)).status).toBe(404);
+      if (!deploymentId) await platform.engineer.ok(404, 'GET', path);
       return chat;
     } finally {
       await admin.call('POST', path + '/end');
@@ -105,8 +96,7 @@ async function tryRefundConfig(root: string, previous: ConfigPair, selected: Con
       status: 200,
       body: { reply: 'Unknown.', config: previous },
     });
-    const disabled = await admin.call('PUT', api, { enabled: false, confirmed: true });
-    expect(disabled.status).toBe(200);
+    await admin.ok(200, 'PUT', api, { enabled: false, confirmed: true });
     expect(await askApi()).toMatchObject({
       status: 409,
       body: { error: { code: 'deployment_disabled' } },
@@ -133,26 +123,20 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
   const libraries = async () => ({
     models: modelConfigVersionSchema
       .array()
-      .parse((await admin.call('GET', root + '/model-configs')).body),
+      .parse(await admin.read('GET', root + '/model-configs')),
     harnesses: harnessConfigVersionSchema
       .array()
-      .parse((await admin.call('GET', root + '/harness-configs')).body),
+      .parse(await admin.read('GET', root + '/harness-configs')),
   });
   const before = await libraries();
   const name = 'Apply a changed refund limit';
-  const { taskId } = z.object({ taskId: z.guid() }).parse(
-    (
-      await platform.admin.call('POST', root + '/tasks', {
-        taskSetId: platform.project,
-        key: 'REFUND',
-        name,
-        reviewMode: 'none',
-        tags: { focus: 'Refunds', measures: 'memory' },
-      })
-    ).body,
-  );
-  const path = root + '/tasks/' + taskId;
-  await platform.admin.call('PUT', path + '/draft', {
+  const { task } = await createTask(admin, platform.project, {
+    key: 'REFUND',
+    name,
+    reviewMode: 'none',
+    tags: { focus: 'Refunds', measures: 'memory' },
+  });
+  const { versionId, version } = await saveVersion(admin, task, {
     steps: [
       {
         prompt,
@@ -161,31 +145,10 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
       },
     ],
   });
-  const { versionId } = z.object({ versionId: z.guid() }).parse(
-    (
-      await platform.admin.call('POST', path + '/versions', {
-        basedOnVersionId: null,
-        note: 'Changed limit',
-      })
-    ).body,
-  );
-  const version = root + '/task-versions/' + versionId;
-  expect((await platform.admin.call('POST', version + '/validation')).status).toBe(201);
-  await waitFor('validation', async () => {
-    const { state } = z
-      .object({ state: z.string() })
-      .parse((await platform.admin.call('GET', version + '/validation')).body);
-    if (state === 'failed') throw new Error('The refund answer did not validate');
-    return state === 'passed' || undefined;
+  await accept(platform, version);
+  await platform.admin.ok(201, 'POST', root + '/task-sets/' + platform.project + '/versions', {
+    note: 'Add refunds',
   });
-  expect((await platform.admin.call('POST', version + '/ready')).status).toBe(201);
-  expect(
-    (
-      await platform.admin.call('POST', root + '/task-sets/' + platform.project + '/versions', {
-        note: 'Add refunds',
-      })
-    ).status,
-  ).toBe(201);
   const address = await makeDraft(admin, platform.project, {
     main: [name],
     compared: [],
@@ -206,7 +169,7 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
     equivalentTo: matrix.cells[1]?.key,
     configVersionId: matrix.cells[1]?.configVersionId,
   });
-  expect((await admin.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
+  await admin.ok(202, 'POST', address + '/start', { seed: 7 });
   const { countedAsFailures: results, taskSetVersionId } = await waitForResults(address);
   expect(results.method.comparisons).toBe(2);
   for (const comparison of results.comparisons) {
@@ -217,16 +180,12 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
   }
   expect(await libraries()).toEqual(before);
   const reason = 'A different policy';
-  expect(
-    (
-      await admin.call('POST', root + '/harness-configs/' + harness.configId + '/versions', {
-        harnessBuildId: harness.harnessBuildId,
-        baseVersionId: harness.versionId,
-        reason,
-        settings: { ...harness.settings, instructions: reason },
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', root + '/harness-configs/' + harness.configId + '/versions', {
+    harnessBuildId: harness.harnessBuildId,
+    baseVersionId: harness.versionId,
+    reason,
+    settings: { ...harness.settings, instructions: reason },
+  });
   const viewer = await platform.decisionMaker();
   const { body } = await viewer.call('GET', address + '/results/tasks');
   expect(JSON.stringify(body)).not.toContain('Use the refund limit as');
@@ -286,21 +245,16 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
     reason: 'All five repetitions passed',
   };
   const names = { modelName: 'Refund model', harnessName: 'Refund harness' };
-  expect((await viewer.call('POST', save, { ...input, ...names })).status).toBe(403);
-  expect(
-    (await admin.call('POST', save, { ...input, ...names, configVersionId: harness.versionId }))
-      .status,
-  ).toBe(400);
+  await viewer.ok(403, 'POST', save, { ...input, ...names });
+  await admin.ok(400, 'POST', save, { ...input, ...names, configVersionId: harness.versionId });
   const library = await libraries();
-  const one = await admin.call('POST', save, { ...input, modelName: 'Model alone' });
-  expect(one.status).toBe(201);
-  expect(one.body).not.toHaveProperty('harness');
+  const one = await admin.ok(201, 'POST', save, { ...input, modelName: 'Model alone' });
+  expect(one).not.toHaveProperty('harness');
   expect((await libraries()).harnesses).toEqual(library.harnesses);
-  const other = await admin.call('POST', save, { ...input, harnessName: 'Harness alone' });
-  expect(other.status).toBe(201);
-  expect(other.body).not.toHaveProperty('model');
+  const other = await admin.ok(201, 'POST', save, { ...input, harnessName: 'Harness alone' });
+  expect(other).not.toHaveProperty('model');
   const saved = savedConfigsSchema.parse(
-    (await platform.engineer.call('POST', save, { ...input, ...names })).body,
+    await platform.engineer.read('POST', save, { ...input, ...names }),
   );
   expect(saved.model).toMatchObject({
     modelEntryVersionId: model.modelEntryVersionId,
@@ -343,17 +297,14 @@ test('saving both sides is atomic and keeps the skill and seed versions used by 
   ];
   const resource = z.object({ id: z.guid(), versionId: z.guid() });
   const skill = resource.parse(
-    (await admin.call('POST', root + '/skills', { reason, files: files('Read the receipt.') }))
-      .body,
+    await admin.read('POST', root + '/skills', { reason, files: files('Read the receipt.') }),
   );
   const seed = resource.parse(
-    (
-      await admin.call('POST', root + '/seed-memories', {
-        name: 'Order policy',
-        reason,
-        text: 'Original order.',
-      })
-    ).body,
+    await admin.read('POST', root + '/seed-memories', {
+      name: 'Order policy',
+      reason,
+      text: 'Original order.',
+    }),
   );
   const address = await makeDraft(admin, project, { main: ['Order total'], compared: [] });
   const answer = await admin.call('POST', address + '/matrix', {
@@ -366,25 +317,17 @@ test('saving both sides is atomic and keeps the skill and seed versions used by 
     },
   });
   const { matrix } = matrixAnswerSchema.parse(answer.body);
-  expect((await admin.call('POST', address + '/start', { seed: 1 })).status).toBe(202);
+  await admin.ok(202, 'POST', address + '/start', { seed: 1 });
   await waitForResults(address);
   const skillPath = root + '/skills/' + skill.id;
-  expect(
-    (
-      await admin.call('POST', skillPath + '/versions', {
-        reason,
-        files: files('Check the amount.'),
-      })
-    ).status,
-  ).toBe(201);
-  expect(
-    (
-      await admin.call('POST', root + '/seed-memories/' + seed.id + '/versions', {
-        reason,
-        text: 'New policy.',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', skillPath + '/versions', {
+    reason,
+    files: files('Check the amount.'),
+  });
+  await admin.ok(201, 'POST', root + '/seed-memories/' + seed.id + '/versions', {
+    reason,
+    text: 'New policy.',
+  });
   const input = {
     configVersionId: matrix.cells[1]?.configVersionId,
     reason,
@@ -394,10 +337,10 @@ test('saving both sides is atomic and keeps the skill and seed versions used by 
   const save = () => admin.call('POST', address + '/results/save-configs', input);
   const models = async () => (await admin.call('GET', root + '/model-configs')).body;
   const before = await models();
-  expect((await admin.call('POST', skillPath + '/archive')).status).toBe(201);
+  await admin.ok(201, 'POST', skillPath + '/archive');
   expect((await save()).status).toBe(400);
   expect(await models()).toEqual(before);
-  expect((await admin.call('POST', skillPath + '/restore')).status).toBe(201);
+  await admin.ok(201, 'POST', skillPath + '/restore');
   expect(await save()).toMatchObject({
     status: 201,
     body: {
@@ -425,7 +368,7 @@ test.each(['measure', 'grader', 'off'] as const)(
     });
     const { countedAsFailures, leftOut } = await waitForResults(address);
     const tasks = taskResultsSchema.parse(
-      (await platform.admin.call('GET', address + '/results/tasks')).body,
+      await platform.admin.read('GET', address + '/results/tasks'),
     );
     const slow = tasks.find((t) => t.name === 'Slow check');
     expect(slow?.configs).toHaveLength(2);
@@ -470,10 +413,10 @@ test('cancelling the experiment stops the verdict in both forms even when no tri
     await platform.admin.call('POST', address + '/pause');
     const runs = '/api/projects/' + platform.project + '/runs';
     expect(
-      z.object({ runs: z.array(z.unknown()) }).parse((await platform.admin.call('GET', runs)).body)
+      z.object({ runs: z.array(z.unknown()) }).parse(await platform.admin.read('GET', runs))
         .runs[0],
     ).toMatchObject({ state: 'paused', passRate: null, verdict: null });
-    expect((await platform.admin.call('POST', `${address}/cancel`)).status).toBe(200);
+    await platform.admin.ok(200, 'POST', `${address}/cancel`);
   } finally {
     await platform.compose('unpause', 'orchestrator');
   }
@@ -481,7 +424,7 @@ test('cancelling the experiment stops the verdict in both forms even when no tri
   expect(
     z
       .object({ runs: z.array(z.unknown()) })
-      .parse((await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body)
+      .parse(await platform.admin.read('GET', '/api/projects/' + platform.project + '/runs'))
       .runs[0],
   ).toMatchObject({ verdict: 'no_verdict' });
   expect(await listed(address)).toMatchObject({ state: 'cancelled', verdicts: [] });
@@ -502,7 +445,7 @@ test('a repeat of a completed experiment reaches the same verdicts with a fresh 
   const address = await start({ main: recall });
   const original = await waitForResults(address);
   const { id } = madeExperimentSchema.parse(
-    (await platform.admin.call('POST', address + '/repeats')).body,
+    await platform.admin.read('POST', address + '/repeats'),
   );
   const again = await waitForResults(`/api/projects/${platform.project}/experiments/${id}`);
   for (const form of ['countedAsFailures', 'leftOut'] as const) {
@@ -526,14 +469,12 @@ test('equivalent OpenCode 1.19.6 choices share trial evidence when previewing a 
     '1.19.6',
   );
   const alternative = harnessConfigVersionSchema.parse(
-    (
-      await admin.call('POST', root + '/harness-configs', {
-        name: 'Selected tools',
-        harnessBuildId: harness.harnessBuildId,
-        reason: 'Use the same tools explicitly',
-        settings: { tools: ['terminal', 'files'], skills: 'profile_only' },
-      })
-    ).body,
+    await admin.read('POST', root + '/harness-configs', {
+      name: 'Selected tools',
+      harnessBuildId: harness.harnessBuildId,
+      reason: 'Use the same tools explicitly',
+      settings: { tools: ['terminal', 'files'], skills: 'profile_only' },
+    }),
   );
   const selection = { ...pair, harnessConfigVersionId: alternative.versionId };
   const preview = async (choice: ConfigPair) =>
@@ -550,7 +491,7 @@ test('equivalent OpenCode 1.19.6 choices share trial evidence when previewing a 
     settings: { tools: [null, ['files', 'terminal'], []], skills: ['off', 'profile_only'] },
   });
   expect(applied.body).toMatchObject({ runs: 2, trials: 2 });
-  expect((await admin.call('POST', address + '/start', { seed: 1 })).status).toBe(202);
+  await admin.ok(202, 'POST', address + '/start', { seed: 1 });
   await waitForResults(address);
   expect(await preview(selection)).toMatchObject({ evaluated: true });
   // The saved source also loads the harness's own skills. Neither scored run did.

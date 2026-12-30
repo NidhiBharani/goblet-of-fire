@@ -9,11 +9,10 @@ import { createApp } from '../../canned-model/src/app.js';
 import { sampleCatalogue } from '../../canned-model/src/models.controller.js';
 import { startGateway, type Gateway } from '../../gateway/src/gateway.js';
 import { readSettingsOrExit } from '../../gateway/src/settings.js';
-import { sampleProject, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { sampleProject, newPassword, Visitor, type StartedApi, startApi } from './platform.js';
 
 const anyText: unknown = expect.any(String);
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let gateway: Gateway;
 let canned: NestExpressApplication;
@@ -34,22 +33,18 @@ beforeAll(async () => {
   address = (await canned.getUrl()) + '/v1';
   gatewaySettings.upstream = { kind: 'canned_model', url: address };
   gateway = await startGateway(gatewaySettings, { chat: 0, control: 0 });
-  platform = await Platform.start({
+  api = await startApi({
     GATEWAY_CONTROL_URL: 'http://127.0.0.1:' + String(gateway.controlPort),
     PROXY_LINK_URL: 'http://127.0.0.1:1/v1',
     PROXY_LINK_KEY: newPassword(),
     SECRETS_KEY: secretsKey,
   });
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  ({ admin } = api);
 });
 afterAll(async () => {
-  await app.close();
+  await api.stop();
   await gateway.close();
   await canned.close();
-  await platform.stop();
 });
 
 test('a saved proxy link wins over the environment, even after restart, and never answers the key', async () => {
@@ -74,7 +69,7 @@ test('a saved proxy link wins over the environment, even after restart, and neve
     { timeoutSeconds: 0 },
     { retries: -1 },
   ]) {
-    expect((await admin.call('PUT', path, { address, key, limits: bad })).status).toBe(400);
+    await admin.ok(400, 'PUT', path, { address, key, limits: bad });
   }
   expect((await admin.call('GET', path)).body).toEqual({
     address: 'http://127.0.0.1:1/v1',
@@ -90,7 +85,7 @@ test('a saved proxy link wins over the environment, even after restart, and neve
     source: 'env',
     limits,
   });
-  expect((await admin.call('PUT', path, { address, limits })).status).toBe(400);
+  await admin.ok(400, 'PUT', path, { address, limits });
   const probe = async (body: object) => (await admin.call('POST', path + '/test', body)).body;
   expect(await probe({})).toMatchObject({ result: 'wrong_address' });
   expect(await probe({ address, key: newPassword() })).toMatchObject({ result: 'key_refused' });
@@ -113,7 +108,7 @@ test('a saved proxy link wins over the environment, even after restart, and neve
   expect((await admin.call('GET', '/api/status')).body).toMatchObject({ proxyLink: 'set' });
   expect(await probe({})).toMatchObject({ result: 'ok', modelCount: 4 });
   expect((await admin.call('PUT', path, { address, key })).body).toMatchObject({ limits });
-  expect((await admin.call('PUT', path, { address, limits: {} })).status).toBe(200);
+  await admin.ok(200, 'PUT', path, { address, limits: {} });
   expect((await admin.call('GET', path)).body).toEqual({
     address,
     defaults,
@@ -122,20 +117,19 @@ test('a saved proxy link wins over the environment, even after restart, and neve
     limits: {},
     savedAt: anyText,
   });
-  const withoutKey = await platform.startApi({ env: { SECRETS_KEY: '' } });
+  const withoutKey = await api.platform.startApi({ env: { SECRETS_KEY: '' } });
   try {
     const visitor = new Visitor(withoutKey.origin);
     visitor.cookie = admin.cookie;
-    const refused = await visitor.call('PUT', path, { address, key: newPassword() });
-    expect(refused.status).toBe(400);
-    expect(JSON.stringify(refused.body)).toContain('SECRETS_KEY');
+    const refused = await visitor.ok(400, 'PUT', path, { address, key: newPassword() });
+    expect(JSON.stringify(refused)).toContain('SECRETS_KEY');
   } finally {
     await withoutKey.app.close();
   }
 });
 
 async function models() {
-  return z.array(modelSchema).parse((await admin.call('GET', '/api/model-entries')).body);
+  return z.array(modelSchema).parse(await admin.read('GET', '/api/model-entries'));
 }
 const sync = () => admin.call('POST', '/api/model-entries/sync', {});
 
@@ -144,16 +138,12 @@ test('sync matches families, applies reported prices, retires missing names and 
   const familyPath = '/api/capability-entries/model_family/qwen/versions';
   const [family] = z
     .array(z.object({ entry: z.record(z.string(), z.json()) }))
-    .parse((await admin.call('GET', familyPath)).body);
-  expect(
-    (
-      await admin.call('POST', familyPath, {
-        baseNumber: 1,
-        reason: 'Exercise retirement of a test alias',
-        entry: { ...family?.entry, retired: [{ match: 'retired-demo', date: '2026-07-24' }] },
-      })
-    ).status,
-  ).toBe(201);
+    .parse(await admin.read('GET', familyPath));
+  await admin.ok(201, 'POST', familyPath, {
+    baseNumber: 1,
+    reason: 'Exercise retirement of a test alias',
+    entry: { ...family?.entry, retired: [{ match: 'retired-demo', date: '2026-07-24' }] },
+  });
   catalogue.models.push({
     model_name: 'retired-demo',
     litellm_params: { model: 'retired-demo' },
@@ -183,7 +173,7 @@ test('sync matches families, applies reported prices, retires missing names and 
   const project = '/api/projects/' + (await sampleProject(admin)) + '/';
   const house = modelConfigVersionSchema
     .array()
-    .parse((await admin.call('GET', project + 'model-configs')).body)
+    .parse(await admin.read('GET', project + 'model-configs'))
     .find((config) => config.model === 'gpt-6-luna');
   if (!house) throw new Error('Missing saved model config');
   const position = catalogue.models.findIndex((m) => m.model_name === 'gpt-6-luna');
@@ -290,12 +280,11 @@ test('registration uses the proxy template, requires approval for every assignme
       },
     },
   });
-  const version = await admin.call('POST', path + '/versions', {
+  await admin.ok(201, 'POST', path + '/versions', {
     content: template.body,
     baseVersionId: model.currentVersion.id,
     reason: 'Use reported limits',
   });
-  expect(version.status).toBe(201);
   for (const job of ['judge', 'ai_reviewer', 'default_model'])
     expect((await assign(job)).status).toBe(400);
   const approve = () => admin.call('POST', path + '/approve', {});
@@ -348,13 +337,11 @@ test('the assigned default drafts from public pages only, keeps verified sources
   if (!model || !writer) throw new Error('Missing model');
   const assign = (id: string) =>
     admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId: id });
-  expect(
-    (await admin.call('POST', '/api/model-entries/' + writer.id + '/approve', {})).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/model-entries/' + writer.id + '/approve', {});
   expect((await assign(writer.id)).status).toBe(200);
   const { projects } = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
-    .parse((await admin.call('GET', '/api/session')).body);
+    .parse(await admin.read('GET', '/api/session'));
   const path = '/api/model-entries/' + model.id;
   const draft = (page: string) =>
     admin.call('POST', path + '/web-drafts', { projectId: projects[0]?.id, pages: [page] });
@@ -399,11 +386,11 @@ test('the assigned default drafts from public pages only, keeps verified sources
     });
     expect((await admin.call('GET', path)).body).toMatchObject({ state: 'draft' });
     expect((await assign(model.id)).status).toBe(400);
-    expect((await admin.call('POST', path + '/approve', {})).status).toBe(201);
+    await admin.ok(201, 'POST', path + '/approve', {});
     expect((await assign(model.id)).status).toBe(200);
     const build = z
       .array(z.object({ id: z.string() }))
-      .parse((await admin.call('GET', '/api/harness-builds')).body)[0];
+      .parse(await admin.read('GET', '/api/harness-builds'))[0];
     if (!build) throw new Error('No installed build');
     const options = await admin.call(
       'GET',
@@ -416,7 +403,7 @@ test('the assigned default drafts from public pages only, keeps verified sources
       },
     });
     const budget = projectBudgetSchema.parse(
-      (await admin.call('GET', '/api/projects/' + String(projects[0]?.id) + '/budget')).body,
+      await admin.read('GET', '/api/projects/' + String(projects[0]?.id) + '/budget'),
     );
     expect(
       budget.byPurpose.find((p) => p.purpose === 'web_draft')?.unknownPriceCalls,
@@ -436,15 +423,12 @@ test('capability probes charge the selected project and change only the settings
   const projectId = await sampleProject(admin);
   const entry = (await models()).find((m) => m.name === 'gpt-6-luna');
   if (!entry) throw new Error('No sample model');
-  expect((await admin.call('POST', '/api/model-entries/' + entry.id + '/approve', {})).status).toBe(
-    201,
-  );
+  await admin.ok(201, 'POST', '/api/model-entries/' + entry.id + '/approve', {});
   const url = '/api/model-entries/' + entry.id + '/capability-tests';
   const current = async () => (await models()).find((m) => m.id === entry.id)?.currentVersion;
   expect((await admin.call('GET', url + '/estimate')).body).toEqual({ calls: 7, costUsd: null });
   expect((await admin.call('GET', url)).body).toEqual([]);
-  const run = async () =>
-    capabilityTestSchema.parse((await admin.call('POST', url, { projectId })).body);
+  const run = async () => capabilityTestSchema.parse(await admin.read('POST', url, { projectId }));
   const result = await run();
   expect(result.results.find((r) => r.setting === 'tool_calls')).toMatchObject({
     outcome: 'differs',
@@ -456,7 +440,7 @@ test('capability probes charge the selected project and change only the settings
   expect((await admin.call('GET', url)).body).toEqual([result]);
   expect(await current()).toEqual(entry.currentVersion);
   const budget = projectBudgetSchema.parse(
-    (await admin.call('GET', '/api/projects/' + projectId + '/budget')).body,
+    await admin.read('GET', '/api/projects/' + projectId + '/budget'),
   );
   expect(budget.byPurpose.find((p) => p.purpose === 'model_test')).toMatchObject({
     unknownPriceCalls: 7,

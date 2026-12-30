@@ -4,30 +4,26 @@ import {
   adminEmail,
   hoursLater,
   newPassword,
-  Platform,
-  usePasswordLink,
   Visitor,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 import { readMail, tokenIn } from './inbox.js';
 import { startInbox } from './services.js';
 
 let inbox: Awaited<ReturnType<typeof startInbox>>;
-let platform: Platform;
-let api: Awaited<ReturnType<Platform['startApi']>>;
+let api: StartedApi;
 let admin: Visitor;
 beforeAll(async () => {
   inbox = await startInbox();
-  platform = await Platform.start({ INBOX_HOST: inbox.host, INBOX_SMTP_PORT: String(inbox.port) });
-  api = await platform.startApi();
-  admin = new Visitor(api.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  api = await startApi({ INBOX_HOST: inbox.host, INBOX_SMTP_PORT: String(inbox.port) });
+  ({ admin } = api);
 });
 afterEach(() => {
   vi.useRealTimers();
 });
 afterAll(async () => {
-  await api.app.close();
-  await platform.stop();
+  await api.stop();
   await inbox.stop();
 });
 const visitor = () => new Visitor(api.origin);
@@ -54,17 +50,15 @@ test('private sign-up, single-use confirmation, pending access and one request a
   );
   expect((await visitor().signIn(email, password)).status).toBe(204);
   expect((await who.call('GET', '/api/account')).body).toMatchObject({ state: 'pending', email });
-  expect((await who.call('GET', '/api/session')).status).toBe(403);
+  await who.ok(403, 'GET', '/api/session');
   expect((await who.call('GET', '/api/access-contacts')).body).toEqual([{ name: 'Mara' }]);
   expect(await readMail(inbox.url, adminEmail, 'Access requested')).toContain(email);
   for (let i = 0; i < 2; i++)
-    expect(
-      (await who.call('POST', '/api/access-requests', { permission: 'task.edit' })).status,
-    ).toBe(202);
+    await who.ok(202, 'POST', '/api/access-requests', { permission: 'task.edit' });
   expect(await readMail(inbox.url, adminEmail, 'Access requested', 1)).toContain('task.edit');
   const emails = z
     .array(z.object({ kind: z.string() }))
-    .parse((await admin.call('GET', '/api/emails')).body);
+    .parse(await admin.read('GET', '/api/emails'));
   expect(emails.filter((m) => m.kind === 'access_request')).toHaveLength(2);
 });
 
@@ -128,7 +122,7 @@ test('password changes and resets end other sessions, email changes only after c
   expect(await reset(next)).toEqual(await reset(email));
   const token = tokenIn(await readMail(inbox.url, next, 'Password reset'), 'reset-password');
   hoursLater(1.1);
-  expect((await visitor().call('POST', '/api/password-link/read', { token })).status).toBe(410);
+  await visitor().ok(410, 'POST', '/api/password-link/read', { token });
   await reset(next);
   const fresh = tokenIn(await readMail(inbox.url, next, 'Password reset', 1), 'reset-password');
   const use = () =>

@@ -1,5 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
 import { expect, test } from 'vitest';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { readExperiment } from './experiment-drafts.js';
 import { lastAttempt, oneAttempt, outcome, typesIn } from './trial-answers.js';
@@ -8,6 +9,7 @@ import {
   platform,
   start,
   follow,
+  readEvents,
   readTrials,
   startsOf,
   timesOf,
@@ -27,8 +29,7 @@ test('an experiment keeps to its own concurrent trials, which can change while i
     const { finished = 0 } = (await readExperiment(platform.admin, address)).lock?.trials ?? {};
     if (changedAt !== undefined || finished < 3) return;
     const body = { concurrentTrials: 3 };
-    const answer = await platform.admin.call('PUT', `${address}/concurrent-trials`, body);
-    expect(answer.status).toBe(200);
+    await platform.admin.ok(200, 'PUT', `${address}/concurrent-trials`, body);
     changedAt = Date.now();
     // An experiment that runs keeps what it has when the limit falls below it.
     await platform.setLimits({ concurrentTrials: 1 });
@@ -263,4 +264,34 @@ test('an experiment keeps to its own concurrent trials, and all together to the 
 
   expect(Math.max(...readings.map(({ lock }) => lock?.trials.running ?? 0))).toBe(1);
   expect(containers).toBe(PLACES);
+});
+
+test('the event log keeps why an unavailable config paused the run, also after it goes on', async () => {
+  const { admin } = platform;
+  const address = await start({
+    main: ['Recall 11, both models'],
+    trialsPerTask: { main: 3, other: 1 },
+    execution: { concurrentTrials: 1 },
+  });
+  await waitForCounts(address, ({ running }) => running > 0);
+  const [config] = configVersionListSchema.parse(
+    await admin.read('GET', address + '/config-versions'),
+  );
+  if (!config) throw new Error('Missing config');
+  const model = '/api/model-entries/' + config.modelEntryId;
+  const detail: unknown = expect.stringMatching(/disabled.*new experiment/i);
+  await admin.ok(201, 'POST', model + '/disable', {});
+  try {
+    expect((await follow(address)).at(-1)).toMatchObject({ state: 'paused', pause: { detail } });
+  } finally {
+    await admin.call('POST', model + '/approve', {});
+  }
+  await admin.ok(200, 'POST', address + '/resume');
+  expect((await follow(address)).at(-1)?.state).toBe('completed');
+  expect(await readEvents(address)).toMatchObject([
+    { type: 'started' },
+    { type: 'paused', by: null, reason: 'config unavailable', detail },
+    { type: 'resumed' },
+    { type: 'completed' },
+  ]);
 });

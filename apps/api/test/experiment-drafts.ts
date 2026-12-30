@@ -1,3 +1,4 @@
+import { expect } from 'vitest';
 import { z } from 'zod';
 import { type ExperimentAnswer, experimentSchema } from '../src/experiments/experiment.schema.js';
 import type { Plan } from '../src/experiments/plan.js';
@@ -42,11 +43,8 @@ async function applyMatrix(
     modelConfigVersionIds: [...new Set(pairs.map((p) => p.modelConfigVersionId))],
     harnessConfigVersionIds: [...new Set(pairs.map((p) => p.harnessConfigVersionId))],
   };
-  const matrix = async (path: string, body: object) => {
-    const answer = await visitor.call('POST', address + path, body);
-    if (answer.status >= 300) throw new Error(`No matrix: ${JSON.stringify(answer.body)}`);
-    return matrixAnswerSchema.parse(answer.body).matrix.cells;
-  };
+  const matrix = async (path: string, body: object) =>
+    matrixAnswerSchema.parse(await visitor.read('POST', address + path, body)).matrix.cells;
   const preview = await matrix('/matrix/preview', request);
   const keys = pairs.map((pair) => {
     const cell = preview.find(
@@ -93,17 +91,16 @@ export async function makeDraft(
     analysis = {},
   } = plan;
   const root = `/api/projects/${projectId}`;
-  const { body } = await visitor.call('POST', root + '/experiments', { name });
-  const address = `${root}/experiments/${z.object({ id: z.string() }).parse(body).id}`;
+  const made = await visitor.read('POST', root + '/experiments', { name });
+  const address = `${root}/experiments/${z.object({ id: z.string() }).parse(made).id}`;
   const labels =
     baseline && (await applyMatrix(visitor, root, address, baseline, compared, comparisons));
   const draft = (await readExperiment(visitor, address)).plan;
   const set = draft.taskSetVersionId;
   const allTasks = tasks.parse(
-    (await visitor.call('GET', root + (set ? '/task-versions?taskSetVersionId=' + set : '/tasks')))
-      .body,
+    await visitor.read('GET', root + (set ? '/task-versions?taskSetVersionId=' + set : '/tasks')),
   );
-  const saved = await visitor.call('PUT', address, {
+  await visitor.ok(200, 'PUT', address, {
     name,
     plan: {
       baselineId: draft.baselineId,
@@ -127,12 +124,54 @@ export async function makeDraft(
       },
     },
   });
-  if (saved.status !== 200) throw new Error(`Not saved: ${JSON.stringify(saved.body)}`);
   return address;
 }
 
+/** The tasks whose script needs a harness config that has tools. */
+const toolTasks = ['Harness crash', 'Long wait', 'Short wait'];
+
+/** Makes a draft and starts it, and returns its address. */
+export async function startPlan(
+  visitor: Visitor,
+  projectId: string,
+  plan: NamedPlan,
+  seed?: number,
+): Promise<string> {
+  const scripted = [...plan.main, ...(plan.other ?? [])].some((name) => toolTasks.includes(name));
+  const configs: Partial<NamedPlan> = scripted
+    ? { baseline: 'Script tools', compared: ['Script comparison'] }
+    : {};
+  const address = await makeDraft(visitor, projectId, { ...plan, ...configs });
+  expect(await visitor.ok(202, 'POST', `${address}/start`, { seed })).toMatchObject({
+    state: 'running',
+  });
+  return address;
+}
+
+/** The names of the first recall tasks, ten at most: the first model fails them, the second passes. */
+export function recallTasks(count: number): string[] {
+  return Array.from(
+    { length: count },
+    (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
+  );
+}
+
+/** A setting in the review of a plan that has the value of the platform. */
+export const platformDefault = <T>(value: T) => ({
+  value,
+  source: 'platform default',
+  reset: { value, source: 'platform default' },
+});
+
+/** A setting that the experiment changed, with the platform's value to put it back to. */
+export const ownValue = <T>(value: T, reset: T) => ({
+  value,
+  source: 'this experiment',
+  reset: { value: reset, source: 'platform default' },
+});
+
 export async function readExperiment(visitor: Visitor, address: string): Promise<ExperimentAnswer> {
-  return experimentSchema.parse((await visitor.call('GET', address)).body);
+  return experimentSchema.parse(await visitor.read('GET', address));
 }
 
 /** A plan with the place of each config in it, not its version. A copy gets versions of its own. */

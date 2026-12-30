@@ -56,9 +56,8 @@ test('invalid skill folders explain what to fix', async () => {
     [[...folder('Returns'), file('outside', '../other')], /outside|inside/i],
     [[...folder('Returns'), file('outside', '..\\other')], /outside|inside/i],
   ] as const) {
-    const answer = await admin.call('POST', sample + '/skills', { files, reason });
-    expect(answer.status).toBe(400);
-    expect(JSON.stringify(answer.body)).toMatch(problem);
+    const answer = await admin.ok(400, 'POST', sample + '/skills', { files, reason });
+    expect(JSON.stringify(answer)).toMatch(problem);
   }
 });
 test('seed memory is versioned with its reason and keeps earlier text', async () => {

@@ -197,7 +197,7 @@ test('a config that passes less is worse, and one that passes the same is inconc
       overrides: z.array(z.object({ setting: z.string(), default: z.string() })),
       limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
     })
-    .parse((await platform.admin.call('GET', address + '/report')).body);
+    .parse(await platform.admin.read('GET', address + '/report'));
   expect(draft.findings[1]?.words).toContain('more independent main tasks');
   expect(draft.findings[1]?.words).not.toMatch(/inconclusive/i);
   expect((await listed(address))?.verdicts[1]).toMatchObject({
@@ -237,7 +237,7 @@ test('a config that passes less is worse, and one that passes the same is inconc
       .object({ limitations: z.array(z.object({ code: z.string(), count: z.number() })) })
       .parse(followUpReport.body).limitations,
   ).toContainEqual({ code: 'earlier_attempts', count: 1 });
-  expect((await admin.call('POST', address + '/start')).status).toBe(409);
+  await admin.ok(409, 'POST', address + '/start');
   expect((await readExperiment(admin, address)).lock).toEqual(first.lock);
 });
 
@@ -306,21 +306,18 @@ test('three planned pairs share the same three runs, with exact trial links and 
     [reference, config],
     [config, reference],
   ] as const) {
-    expect(
-      (
-        await platform.admin.call(
-          'GET',
-          address + '/results/exploratory?baselineId=' + from + '&configVersionId=' + to,
-        )
-      ).status,
-    ).toBe(400);
+    await platform.admin.ok(
+      400,
+      'GET',
+      address + '/results/exploratory?baselineId=' + from + '&configVersionId=' + to,
+    );
   }
   const runs = '/api/projects/' + platform.project + '/runs';
   const history = z
     .object({
       runs: z.array(z.object({ id: z.guid(), configVersion: z.object({ versionId: z.guid() }) })),
     })
-    .parse((await platform.admin.call('GET', runs)).body);
+    .parse(await platform.admin.read('GET', runs));
   const runId = (versionId: string) =>
     history.runs.find((r) => r.configVersion.versionId === versionId)?.id;
   const original = runId(reference);
@@ -339,7 +336,7 @@ test('three planned pairs share the same three runs, with exact trial links and 
   }
   const trials = z
     .array(z.object({ id: z.string(), configVersionId: z.string() }))
-    .parse((await platform.admin.call('GET', address + '/trials')).body);
+    .parse(await platform.admin.read('GET', address + '/trials'));
   const url =
     address +
     '/tasks/' +
@@ -352,4 +349,36 @@ test('three planned pairs share the same three runs, with exact trial links and 
     left: trials.find((v) => v.configVersionId === reference)?.id,
     right: trials.find((v) => v.configVersionId === config)?.id,
   });
+});
+
+test('run pages and exploratory pairs say that grading is away, and a report draft still opens', async () => {
+  const { address, plan } = await recorded();
+  const [one, two] = plan.compared;
+  if (!one || !two) throw new Error('Missing configs');
+  const runs = '/api/projects/' + platform.project + '/runs';
+  const id = address.split('/').at(-1) ?? '';
+  const pair = `?baselineId=${one.configVersionId}&configVersionId=${two.configVersionId}`;
+  await platform.compose('stop', 'grading');
+  try {
+    expect(await platform.admin.call('GET', runs + '?experiment=' + id)).toMatchObject({
+      status: 503,
+      body: { message: 'Run figures are unavailable.' },
+    });
+    expect(await platform.admin.call('GET', address + '/results/exploratory' + pair)).toMatchObject(
+      {
+        status: 503,
+        body: { message: 'The grading service could not compare this pair. Try again later.' },
+      },
+    );
+    await platform.admin.ok(200, 'GET', address + '/report');
+  } finally {
+    await platform.compose('start', 'grading');
+  }
+  await expect
+    .poll(
+      async () =>
+        (await platform.admin.call('GET', address + '/results/exploratory' + pair)).status,
+      { timeout: 60_000 },
+    )
+    .toBe(200);
 });

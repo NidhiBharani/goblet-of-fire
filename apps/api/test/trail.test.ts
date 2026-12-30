@@ -1,9 +1,8 @@
 import { startGradingService, type RunningService } from './services.js';
 let grading: RunningService;
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Visitor, type StartedApi, startApi } from './platform.js';
 import { containsRow } from './contains-row.js';
 import {
   modelConfigVersionSchema,
@@ -11,34 +10,22 @@ import {
 } from '../src/configs/config.schema.js';
 import { draftBody } from '../src/trail/trail.schema.js';
 
-let platform: Platform,
-  app: NestExpressApplication,
-  admin: Visitor,
-  engineer: Visitor,
-  reviewer: Visitor,
-  root: string;
+let api: StartedApi, admin: Visitor, engineer: Visitor, reviewer: Visitor, root: string;
 beforeAll(async () => {
-  const password = newPassword();
   grading = await startGradingService();
-  platform = await Platform.start({
+  api = await startApi({
     GRADING_URL: grading.url,
     SECRETS_KEY: newPassword(),
     TEST_TASKS: '1',
-    TEST_ACCOUNTS_PASSWORD: password,
+    TEST_ACCOUNTS_PASSWORD: newPassword(),
   });
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  reviewer = new Visitor(started.origin);
-  await reviewer.signIn('reviewer@test.example', password);
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', password);
-  root = '/api/projects/' + (await sampleProject(engineer)) + '/';
+  ({ admin } = api);
+  reviewer = await api.signIn('reviewer');
+  engineer = await api.signIn('engineer');
+  root = '/api/projects/' + api.projectId + '/';
 });
 afterAll(async () => {
-  await app.close();
-  await platform.stop();
+  await api.stop();
   await grading.stop();
 });
 const get = async (path: string, who = admin) => (await who.call('GET', root + path)).body;
@@ -115,16 +102,13 @@ test('only visible sources appear, including usage and empty filters', async () 
   }
   const [a, b] = await entries('harness_config');
   if (!a || !b) throw new Error('Missing configs');
-  expect(
-    (
-      await admin.call(
-        'GET',
-        root + 'versions/compare?kind=harness_config&a=' + a.versionId + '&b=' + b.versionId,
-      )
-    ).status,
-  ).toBe(400);
+  await admin.ok(
+    400,
+    'GET',
+    root + 'versions/compare?kind=harness_config&a=' + a.versionId + '&b=' + b.versionId,
+  );
   for (const method of ['PUT', 'DELETE'])
-    expect((await admin.call(method, root + 'trail/' + a.versionId, {})).status).toBe(404);
+    await admin.ok(404, method, root + 'trail/' + a.versionId, {});
 });
 test('an engineer reads the whole trail, with the versions of model entries in it', async () => {
   const read = z.object({
@@ -228,17 +212,14 @@ test('only the editor sees a draft, including through save, and a delayed save n
     ['POST', '/save'],
     ['DELETE', ''],
   ] as const) {
-    expect(
-      (
-        await admin.call(
-          method,
-          root + path + suffix,
-          method === 'GET' ? undefined : { reason: 'Attempt', seenVersionId: versionId },
-        )
-      ).status,
-    ).toBe(404);
+    await admin.ok(
+      404,
+      method,
+      root + path + suffix,
+      method === 'GET' ? undefined : { reason: 'Attempt', seenVersionId: versionId },
+    );
   }
-  expect((await engineer.call('PUT', root + path, { text: 'New instructions' })).status).toBe(200);
+  await engineer.ok(200, 'PUT', root + path, { text: 'New instructions' });
   const save = (reason: string, seenVersionId: string) =>
     engineer.call('POST', root + path + '/save', { reason, seenVersionId });
   for (const reason of ['  ', 'two\nlines'])
@@ -280,9 +261,7 @@ test('the same task draft previews the widest effect and shows both check rules'
   const [first] = await entries('task');
   if (!first) throw new Error('No task');
   const fromVersionId = first.versionId;
-  expect(
-    (await engineer.call('POST', root + 'drafts', { kind: 'task', fromVersionId })).status,
-  ).toBe(403);
+  await engineer.ok(403, 'POST', root + 'drafts', { kind: 'task', fromVersionId });
   const draft = await start('task', fromVersionId);
   const path = 'drafts/' + draft.id;
   expect(await get('tasks/' + first.itemId + '/draft')).toMatchObject({ id: draft.id });
@@ -315,8 +294,8 @@ test('the same task draft previews the widest effect and shows both check rules'
       expect(diff[0]?.after).toContain('updated rule');
     }
   }
-  expect((await admin.call('DELETE', root + path)).status).toBe(200);
-  expect((await admin.call('GET', root + 'tasks/' + first.itemId + '/draft')).status).toBe(404);
+  await admin.ok(200, 'DELETE', root + path);
+  await admin.ok(404, 'GET', root + 'tasks/' + first.itemId + '/draft');
 });
 test('a harness config needs new runs and compares one or several settings', async () => {
   const configs = harnessConfigVersionSchema.array().parse(await get('harness-configs'));
@@ -349,14 +328,12 @@ test('a pin change names both catalog versions and lists only the config version
   const second = models.find((m) => m.name === 'Second model');
   if (!base || !second) throw new Error('Missing saved models');
   const next = modelConfigVersionSchema.parse(
-    (
-      await engineer.call('POST', root + 'model-configs/' + base.configId + '/versions', {
-        baseVersionId: base.versionId,
-        settings: base.settings,
-        modelEntryVersionId: second.modelEntryVersionId,
-        reason: 'Use a different model',
-      })
-    ).body,
+    await engineer.read('POST', root + 'model-configs/' + base.configId + '/versions', {
+      baseVersionId: base.versionId,
+      settings: base.settings,
+      modelEntryVersionId: second.modelEntryVersionId,
+      reason: 'Use a different model',
+    }),
   );
   expect(
     await get('versions/compare?kind=model_config&a=' + base.versionId + '&b=' + next.versionId),
@@ -380,19 +357,17 @@ test('a harness change names exact build, skill and memory pins and keeps both v
   const build = versions.find((v) => v.name === 'Second build');
   if (!first || !other || !build) throw new Error('Missing saved harnesses');
   const next = harnessConfigVersionSchema.parse(
-    (
-      await engineer.call('POST', root + 'harness-configs/' + first.configId + '/versions', {
-        baseVersionId: first.versionId,
-        harnessBuildId: build.harnessBuildId,
-        settings: {
-          ...first.settings,
-          skillVersionIds: other.settings.skillVersionIds,
-          seedMemoryVersionId: other.settings.seedMemoryVersionId,
-          stepBudget: 21,
-        },
-        reason: 'Prepare releases',
-      })
-    ).body,
+    await engineer.read('POST', root + 'harness-configs/' + first.configId + '/versions', {
+      baseVersionId: first.versionId,
+      harnessBuildId: build.harnessBuildId,
+      settings: {
+        ...first.settings,
+        skillVersionIds: other.settings.skillVersionIds,
+        seedMemoryVersionId: other.settings.seedMemoryVersionId,
+        stepBudget: 21,
+      },
+      reason: 'Prepare releases',
+    }),
   );
   const differences: unknown = expect.arrayContaining([
     { part: 'harness', name: 'Harness build', before: 'hermes 1.1.1', after: 'hermes 1.1.0' },

@@ -14,12 +14,10 @@ test(
     try {
       const project = `/api/projects/${platform.project}`;
       const builds = harnessBuildListSchema.parse(
-        (await platform.admin.call('GET', '/api/harness-builds')).body,
+        await platform.admin.read('GET', '/api/harness-builds'),
       );
       let taskVersionId: string | undefined;
-      const adapters = adapterListSchema.parse(
-        (await platform.admin.call('GET', '/api/adapters')).body,
-      );
+      const adapters = adapterListSchema.parse(await platform.admin.read('GET', '/api/adapters'));
       const names = adapters
         .filter((a) => a.settings.settings.memory_mode?.support === 'no')
         .map((a) => a.name);
@@ -40,14 +38,13 @@ test(
             refusals: [{ setting: 'memoryMode', reason: memoryReason }],
           },
         });
-        const created = await platform.admin.call('POST', `${project}/harness-configs`, {
+        const created = await platform.admin.ok(201, 'POST', `${project}/harness-configs`, {
           name: `Order total with ${harness}`,
           harnessBuildId: build.id,
           settings: { memoryMode: 'off' },
           reason: 'Compare the same task across harnesses',
         });
-        expect(created.status).toBe(201);
-        const config = harnessConfigVersionSchema.parse(created.body);
+        const config = harnessConfigVersionSchema.parse(created);
         expect(config.harness.name).toBe(harness);
 
         const trial = await platform.runTrial('Order total', ['House model', config.name]);

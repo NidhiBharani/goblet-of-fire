@@ -7,19 +7,16 @@ import {
   taskSetVersionSchema,
   privateDraftSchema,
 } from '../src/tasks/task.schema.js';
-import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
+import { startApi } from './platform.js';
 
 test('normal setup starts with an empty task set and never publishes tasks on restart', async () => {
-  const platform = await Platform.start();
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({}, { samples: true });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
-    const project = await sampleProject(admin);
+    const { admin, projectId: project } = api;
     const base = '/api/projects/' + project;
     const get = async (path: string) => (await admin.call('GET', base + path)).body;
     for (let i = 0; i < 2; i++) {
-      if (i) await platform.setUp({ samples: true });
+      if (i) await api.platform.setUp({ samples: true });
       expect(await get('/tasks')).toEqual([]);
       expect(await get('/task-sets/' + project + '/versions')).toEqual([]);
     }
@@ -29,19 +26,15 @@ test('normal setup starts with an empty task set and never publishes tasks on re
     ]);
     expect(await get('/harness-configs')).toHaveLength(5);
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });
 
 test('setup preserves existing publications, edited drafts and deletion protections', async () => {
-  const platform = await Platform.start();
-  const { app, origin } = await platform.startApi();
+  // The test fixture supplies one published version, as a used installation would.
+  const api = await startApi();
   try {
-    const admin = new Visitor(origin);
-    // The test fixture supplies one published version, as a used installation would.
-    await usePasswordLink(admin, await platform.setUp(), newPassword());
-    const project = await sampleProject(admin);
+    const { admin, projectId: project } = api;
     const base = '/api/projects/' + project;
     const get = async (path: string) => (await admin.call('GET', base + path)).body;
     const [task] = taskListSchema.parse(await get('/tasks'));
@@ -52,13 +45,13 @@ test('setup preserves existing publications, edited drafts and deletion protecti
     expect(published).toMatchObject([{ taskVersionIds: [task.versionId] }]);
     const draft = '/tasks/' + task.taskId + '/draft';
     const saved = privateDraftSchema.parse(
-      (await admin.call('POST', base + draft, { fromVersionId: task.versionId })).body,
+      await admin.read('POST', base + draft, { fromVersionId: task.versionId }),
     );
     const change = { ...saved.content, reasoning: 'Private change' };
-    expect((await admin.call('PUT', base + draft, change)).status).toBe(200);
+    await admin.ok(200, 'PUT', base + draft, change);
     const before = await get('/task-versions/' + task.versionId);
     const original = await get('/tasks');
-    await platform.setUp({ samples: true });
+    await api.platform.setUp({ samples: true });
     expect(await get('/tasks')).toEqual(original);
     expect(await get(versions)).toEqual(publications);
     expect(await get(draft)).toMatchObject({ source: 'written', content: change });
@@ -77,34 +70,31 @@ test('setup preserves existing publications, edited drafts and deletion protecti
       expect.objectContaining({ kind: 'task', id: task.taskId }),
     );
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });
 
 test('fresh setup and new projects can author the two independent configs', async () => {
-  const platform = await Platform.start();
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({}, { samples: true });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
+    const { admin } = api;
     const projects = '/api/projects';
     const id = z.object({ id: z.guid() });
     const sample = id
       .extend({ name: z.string() })
       .array()
-      .parse((await admin.call('GET', projects)).body)
+      .parse(await admin.read('GET', projects))
       .find((p) => p.name === 'Sample project');
     if (!sample) throw new Error('Missing sample project');
-    const empty = id.parse((await admin.call('POST', projects, { name: 'New project' })).body);
+    const empty = id.parse(await admin.read('POST', projects, { name: 'New project' }));
     const [entry] = id
       .extend({ currentVersion: id })
       .array()
-      .parse((await admin.call('GET', '/api/model-entries')).body);
+      .parse(await admin.read('GET', '/api/model-entries'));
     const [build] = id
       .extend({ name: z.string() })
       .array()
-      .parse((await admin.call('GET', '/api/harness-builds')).body);
+      .parse(await admin.read('GET', '/api/harness-builds'));
     if (!entry || !build) throw new Error('Missing setup model or harness');
     const reason = 'Review orders';
     const name = 'Review';
@@ -141,7 +131,7 @@ test('fresh setup and new projects can author the two independent configs', asyn
       });
       expect(matrix).toMatchObject({ status: 201, body: { runs: 2 } });
       const snapshots = configVersionListSchema.parse(
-        (await admin.call('GET', root + experiment + '/config-versions')).body,
+        await admin.read('GET', root + experiment + '/config-versions'),
       );
       const [snapshot] = snapshots;
       if (!snapshot) throw new Error('Missing private snapshot');
@@ -154,7 +144,6 @@ test('fresh setup and new projects can author the two independent configs', asyn
       );
     }
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });

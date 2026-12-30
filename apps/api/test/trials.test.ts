@@ -1,4 +1,3 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -9,51 +8,40 @@ import { trialSchema } from '../src/trials/trial.schema.js';
 import { Database } from '../src/database/database.js';
 import {
   newPassword,
-  Platform,
   runConfigName,
   savedPair,
-  usePasswordLink,
   versionsToRun,
   Visitor,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 import { freePort } from './services.js';
 
 const anyText: unknown = expect.any(String);
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
-const testPassword = newPassword();
 let project: string;
 let redis: Redis;
 /** The queue as the orchestrator sees it. */
 let queue: Queue;
 
 beforeAll(async () => {
-  platform = await Platform.start({
+  api = await startApi({
     TEST_TASKS: '1',
     SECRETS_KEY: newPassword(),
-    TEST_ACCOUNTS_PASSWORD: testPassword,
+    TEST_ACCOUNTS_PASSWORD: newPassword(),
   });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
-  const session = z
-    .object({ projects: z.array(z.object({ id: z.string() })) })
-    .parse((await engineer.call('GET', '/api/session')).body);
-  project = session.projects[0]?.id ?? '';
-  redis = new Redis(platform.settings().redisUrl);
+  ({ admin, projectId: project } = api);
+  engineer = await api.signIn('engineer');
+  redis = new Redis(api.platform.settings().redisUrl);
   queue = new Queue('trials', { connection: redis });
 });
 
 afterAll(async () => {
   await queue.close();
   redis.disconnect();
-  await app.close();
-  await platform.stop();
+  await api.stop();
 });
 
 async function start(taskName?: string, visitor = admin) {
@@ -111,7 +99,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
 });
 
 test('a trial keeps the platform defaults it was started under', async () => {
-  const other = await platform.startApi({
+  const other = await api.platform.startApi({
     env: {
       TRIAL_TIME_LIMIT_MINUTES: '0.5',
       TRIAL_PROCESSORS: '1',
@@ -155,7 +143,7 @@ test.each([
   { widest: 'internet', refused: {} },
 ])('with the widest network policy "$widest" a wider task is refused', async (allowed) => {
   const names: Record<string, string> = { limited: 'Limited' };
-  const other = await platform.startApi({ env: { WIDEST_NETWORK_POLICY: allowed.widest } });
+  const other = await api.platform.startApi({ env: { WIDEST_NETWORK_POLICY: allowed.widest } });
   const visitor = new Visitor(other.origin);
   visitor.cookie = admin.cookie;
   const refused: Record<string, string | undefined> = allowed.refused;
@@ -195,7 +183,7 @@ test('only versions of the project can be started', async () => {
 
 test('without Redis the start is refused with the reason, and leaves no trial behind', async () => {
   const redisUrl = `redis://127.0.0.1:${String(await freePort())}`;
-  const other = await platform.startApi({ env: { REDIS_URL: redisUrl } });
+  const other = await api.platform.startApi({ env: { REDIS_URL: redisUrl } });
   const visitor = new Visitor(other.origin);
   visitor.cookie = admin.cookie;
 
@@ -212,7 +200,7 @@ test('without Redis the start is refused with the reason, and leaves no trial be
 test('a saved version is never changed or removed, not even in the database', async () => {
   // No route changes a version, so this goes past the API: see Test seams in docs/agents/workflow.md.
   const { config, task } = trialSchema.parse((await read(await startedId())).body);
-  const database = new Database(platform.settings());
+  const database = new Database(api.platform.settings());
 
   const refusal = /never changed or deleted/;
   await expect(
@@ -248,16 +236,16 @@ test('a saved version is never changed or removed, not even in the database', as
 test('a proxy change while a trial runs requires confirmation, and only an admin can confirm', async () => {
   const id = await startedId();
   // Stand in for the existing orchestrator state transition, as in the retry test above.
-  const database = new Database(platform.settings());
+  const database = new Database(api.platform.settings());
   await database.trial.update({ where: { id }, data: { state: 'running' } });
   await database.$disconnect();
   const address = 'http://127.0.0.1:1/v1';
   const key = newPassword();
   const path = '/api/proxy-link';
-  expect((await engineer.call('PUT', path, { address, key, confirmed: true })).status).toBe(403);
-  expect((await admin.call('PUT', path, { address, key })).status).toBe(409);
+  await engineer.ok(403, 'PUT', path, { address, key, confirmed: true });
+  await admin.ok(409, 'PUT', path, { address, key });
   expect((await admin.call('GET', path)).body).toMatchObject({ source: 'env' });
-  expect((await admin.call('PUT', path, { address, key, confirmed: true })).status).toBe(200);
+  await admin.ok(200, 'PUT', path, { address, key, confirmed: true });
   expect((await admin.call('GET', path)).body).toMatchObject({ source: 'saved', keySet: true });
 });
 
@@ -268,22 +256,19 @@ test('a trial keeps the harness version it started with, and a capability change
     'Focused business',
   ]);
   const saved = harnessConfigVersionSchema.parse(
-    (await engineer.call('GET', root + '/harness-config-versions/' + pair.harnessConfigVersionId))
-      .body,
+    await engineer.read('GET', root + '/harness-config-versions/' + pair.harnessConfigVersionId),
   );
   const { harness, harnessBuildId, settings, configId, versionId, number: first } = saved;
   const reason = 'Check version selection';
-  const revised = await engineer.call('POST', root + '/harness-configs/' + configId + '/versions', {
+  await engineer.ok(201, 'POST', root + '/harness-configs/' + configId + '/versions', {
     harnessBuildId,
     baseVersionId: versionId,
     settings: { ...settings, instructions: 'Revised policy.' },
     reason,
   });
-  expect(revised.status).toBe(201);
   const choice = { taskVersionId, ...pair };
-  const started = await engineer.call('POST', root + '/trials', choice);
-  expect(started.status).toBe(202);
-  const { id } = z.object({ id: z.string() }).parse(started.body);
+  const started = await engineer.ok(202, 'POST', root + '/trials', choice);
+  const { id } = z.object({ id: z.string() }).parse(started);
   const evidence = await read(id, engineer);
   expect(evidence.body).toMatchObject({
     config: { ...pair, harnessConfigName: 'Focused business', harnessConfigNumber: first },
@@ -291,16 +276,15 @@ test('a trial keeps the harness version it started with, and a capability change
     harness,
   });
   expect(evidence.body).not.toHaveProperty('grading.answer');
-  const reviewer = new Visitor(await app.getUrl());
-  await reviewer.signIn('reviewer@test.example', testPassword);
+  const reviewer = await api.signIn('reviewer');
   expect((await read(id, reviewer)).status).toBe(403);
 
   const queued = await queue.count();
   const path = '/api/capability-entries/adapter/' + harness.name + '/versions';
-  const [current] = capabilityVersionSchema.array().parse((await admin.call('GET', path)).body);
+  const [current] = capabilityVersionSchema.array().parse(await admin.read('GET', path));
   if (!current) throw new Error('Missing adapter');
   const { entry, number } = current;
-  const changed = await admin.call('POST', path, {
+  await admin.ok(201, 'POST', path, {
     baseNumber: number,
     reason,
     entry: {
@@ -308,13 +292,9 @@ test('a trial keeps the harness version it started with, and a capability change
       settings: { ...entry.settings, skills: { ...entry.settings.skills, support: 'no' } },
     },
   });
-  expect(changed.status, JSON.stringify(changed.body)).toBe(201);
   try {
-    const refused = await engineer.call('POST', root + '/trials', choice);
-    expect(refused.status).toBe(400);
-    expect(z.object({ message: z.string() }).parse(refused.body).message).toMatch(
-      /cannot load skills/,
-    );
+    const refused = await engineer.ok(400, 'POST', root + '/trials', choice);
+    expect(z.object({ message: z.string() }).parse(refused).message).toMatch(/cannot load skills/);
     expect(await queue.count()).toBe(queued);
     expect((await read(id, engineer)).body).toEqual(evidence.body);
   } finally {
@@ -329,7 +309,7 @@ test('a standalone trial pins both chosen versions and rejects private snapshot 
   const chosen = async (kind: string, name: string) => {
     const row = pin
       .array()
-      .parse((await engineer.call('GET', root + '/' + kind + '-configs')).body)
+      .parse(await engineer.read('GET', root + '/' + kind + '-configs'))
       .find((v) => v.name === name);
     if (!row) throw new Error('Missing ' + name);
     return row;
@@ -403,11 +383,37 @@ test('a pilot estimate is bound to a saved pair, never an execution snapshot', a
     expect((await post(suffix, { ...pair, configVersionId })).status).toBe(400);
   }
   expect((await post('/validation/memory-required/estimate', pair)).status).toBe(409);
-  expect(
-    (
-      await admin.call('POST', root + '/trials/' + (trial?.id ?? '') + '/cross-checks/estimate', {
-        configVersionIds: [configVersionId],
-      })
-    ).status,
-  ).toBe(400);
+  await admin.ok(400, 'POST', root + '/trials/' + (trial?.id ?? '') + '/cross-checks/estimate', {
+    configVersionIds: [configVersionId],
+  });
+});
+
+test('without Redis a group of pilots leaves none behind, and its estimate starts it again', async () => {
+  const root = '/api/projects/' + project;
+  const { taskVersionId } = await versionsToRun(admin, project, 'Long wait');
+  const pilots = root + '/task-versions/' + taskVersionId + '/pilot-trials';
+  const choice = { ...(await savedPair(admin, root, 'House model', 'Coding')), count: 2 };
+  const { estimateId } = z
+    .object({ estimateId: z.string() })
+    .parse(await admin.read('POST', pilots + '/estimate', choice));
+  const redisUrl = `redis://127.0.0.1:${String(await freePort())}`;
+  const other = await api.platform.startApi({ env: { REDIS_URL: redisUrl } });
+  const visitor = new Visitor(other.origin);
+  visitor.cookie = admin.cookie;
+
+  expect(await visitor.call('POST', pilots, { ...choice, estimateId })).toMatchObject({
+    status: 503,
+    body: { notReachable: 'redis' },
+  });
+  await other.app.close();
+
+  const started = z
+    .array(z.object({ id: z.guid() }))
+    .parse(await admin.read('POST', pilots, { ...choice, estimateId }));
+  const answers = await Promise.all(started.map(({ id }) => read(id)));
+  // The first two of this pair and task.
+  expect(answers.map(({ body }) => body)).toMatchObject([
+    { index: 1, state: 'queued' },
+    { index: 2, state: 'queued' },
+  ]);
 });

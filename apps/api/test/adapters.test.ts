@@ -13,42 +13,32 @@ import { seedMemoryDetailSchema, seedMemoryListSchema } from '../src/profiles/pr
 import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { join } from 'node:path';
 import { parseHarnessManifest } from '@goblet/contracts';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { harnessBuildListSchema } from '../src/configs/config.schema.js';
 import {
   harnessesFolder,
-  newPassword,
-  Platform,
   sampleProject,
   savedPair,
   scriptHarness,
-  usePasswordLink,
   Visitor,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  app = started.app;
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  api = await startApi();
+  ({ admin } = api);
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function choices() {
-  const answer = await admin.call('GET', '/api/harness-builds');
-  expect(answer.status).toBe(200);
-  return harnessBuildListSchema.parse(answer.body);
+  const answer = await admin.ok(200, 'GET', '/api/harness-builds');
+  return harnessBuildListSchema.parse(answer);
 }
 
 test('setup registers every release once, and all the shipped builds can be chosen', async () => {
@@ -67,7 +57,7 @@ test('setup registers every release once, and all the shipped builds can be chos
     '1.1.0',
     '1.1.1',
   ]);
-  await platform.setUp();
+  await api.platform.setUp();
   expect(await choices()).toEqual(before);
 });
 
@@ -76,12 +66,11 @@ test('the adapters section explains failed and missing checks and neither build 
   const root = '/api/projects/' + project;
   const paired = await makeDraft(admin, project, { main: ['Order total'], compared: [] });
   const pair = await savedPair(admin, root);
-  const matrix = await admin.call('POST', paired + '/matrix', {
+  await admin.ok(201, 'POST', paired + '/matrix', {
     modelConfigVersionIds: [pair.modelConfigVersionId],
     harnessConfigVersionIds: [pair.harnessConfigVersionId],
     settings: { stepBudget: [30, 19] },
   });
-  expect(matrix.status).toBe(201);
   expect((await readExperiment(admin, paired)).review.ready).toBe(true);
   const folder = mkdtempSync(join(tmpdir(), 'build-kit-'));
   try {
@@ -102,10 +91,9 @@ test('the adapters section explains failed and missing checks and neither build 
         );
       }
     }
-    await platform.setUp({ env: { HARNESSES_FOLDER: folder } });
-    const answer = await admin.call('GET', '/api/adapters');
-    expect(answer.status).toBe(200);
-    const sections = adapterListSchema.parse(answer.body);
+    await api.platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    const answer = await admin.ok(200, 'GET', '/api/adapters');
+    const sections = adapterListSchema.parse(answer);
     for (const section of sections) {
       expect(section.settings.name).toBe(section.name);
       expect(section.settings.label).toBe(section.label);
@@ -129,30 +117,27 @@ test('the adapters section explains failed and missing checks and neither build 
     expect(
       (await readExperiment(admin, paired)).review.readiness.map((c) => c.text).join(),
     ).toContain('unavailable');
-    const refused = await admin.call('POST', paired + '/start');
-    expect(refused.status).toBe(409);
-    expect(JSON.stringify(refused.body)).toContain('unavailable');
+    const refused = await admin.ok(409, 'POST', paired + '/start');
+    expect(JSON.stringify(refused)).toContain('unavailable');
     expect((await readExperiment(admin, paired)).lock).toBeNull();
     for (const release of sections.flatMap(({ builds }) => builds)) {
-      const saved = await admin.call('POST', root + '/harness-configs', {
+      const saved = await admin.ok(400, 'POST', root + '/harness-configs', {
         name: 'Try a build',
         harnessBuildId: release.id,
         reason: 'Check the build',
       });
-      expect(saved.status).toBe(400);
-      expect(JSON.stringify(saved.body)).toContain(release.kit.failures[0]);
+      expect(JSON.stringify(saved)).toContain(release.kit.failures[0]);
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
-    await platform.setUp();
+    await api.platform.setUp();
   }
-  expect((await admin.call('POST', paired + '/start')).status).toBe(202);
+  await admin.ok(202, 'POST', paired + '/start');
 });
 
 async function builds() {
-  const answer = await admin.call('GET', '/api/adapters');
-  expect(answer.status).toBe(200);
-  return adapterListSchema.parse(answer.body).flatMap((section) => section.builds);
+  const answer = await admin.ok(200, 'GET', '/api/adapters');
+  return adapterListSchema.parse(answer).flatMap((section) => section.builds);
 }
 
 test('removing a build in use names every saved harness and leaves it installed', async () => {
@@ -178,7 +163,7 @@ test('an unused release stays removed after setup and can be installed again', a
     status: 200,
     body: { installed: false },
   });
-  await platform.setUp();
+  await api.platform.setUp();
   expect((await builds()).find(({ id }) => id === build.id)?.installed).toBe(false);
   expect((await choices()).map(({ id }) => id)).not.toContain(build.id);
   expect(await admin.call('POST', `${address}/install`)).toEqual({
@@ -215,7 +200,7 @@ test('adding a release imports its map once and keeps earlier releases on their 
         harness_versions: [version, ...capabilities.harness_versions],
       }),
     );
-    const setup = () => platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    const setup = () => api.platform.setUp({ env: { HARNESSES_FOLDER: folder } });
     await setup();
     await setup();
     const versions = await admin.call(
@@ -231,10 +216,10 @@ test('adding a release imports its map once and keeps earlier releases on their 
       },
     ]);
     const memories = '/api/projects/' + (await sampleProject(admin)) + '/seed-memories';
-    const [memory] = seedMemoryListSchema.parse((await admin.call('GET', memories)).body);
+    const [memory] = seedMemoryListSchema.parse(await admin.read('GET', memories));
     if (!memory) throw new Error('Missing sample seed memory');
     const { harnessSupport } = seedMemoryDetailSchema.parse(
-      (await admin.call('GET', memories + '/' + memory.id)).body,
+      await admin.read('GET', memories + '/' + memory.id),
     );
     const limit = (release: string) =>
       harnessSupport.find((b) => b.name === manifest.name && b.version === release)?.maxCharacters;
@@ -242,6 +227,6 @@ test('adding a release imports its map once and keeps earlier releases on their 
     expect(limit(manifest.version)).toBe(2200);
   } finally {
     rmSync(folder, { recursive: true, force: true });
-    await platform.setUp();
+    await api.platform.setUp();
   }
 });

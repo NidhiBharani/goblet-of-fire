@@ -1,7 +1,6 @@
 import { readHarnesses } from '../src/setup/harness-folder.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { randomUUID } from 'node:crypto';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
@@ -10,22 +9,26 @@ import {
   modelConfigVersionSchema,
 } from '../src/configs/config.schema.js';
 import { Database } from '../src/database/database.js';
-import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
+import {
+  makeDraft,
+  readExperiment,
+  type NamedPlan,
+  platformDefault,
+  ownValue,
+} from './experiment-drafts.js';
 import {
   harnessesFolder,
   newPassword,
-  Platform,
-  usePasswordLink,
   Visitor,
   type TestConfig,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 
-const testPassword = newPassword();
 const idSchema = z.object({ id: z.string() });
 const anyId: unknown = expect.any(String);
 
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
 /** The address of the project the Engineer has a role in. */
@@ -36,14 +39,10 @@ let tasks: Map<string, string>;
 let taskSetVersionId: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
-  project = `/api/projects/${await projectNamed('Sample project')}`;
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword(), TEST_TASKS: '1' });
+  ({ admin } = api);
+  engineer = await api.signIn('engineer');
+  project = `/api/projects/${api.projectId}`;
   otherProject = `/api/projects/${await projectNamed('Other project')}`;
   await addConfigs();
   const versions = await admin.call(
@@ -54,10 +53,7 @@ beforeAll(async () => {
   tasks = await versionsOf(project, 'task-versions?taskSetVersionId=' + taskSetVersionId);
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function projectNamed(name: string): Promise<string> {
   const { body } = await admin.call('GET', '/api/session');
@@ -82,8 +78,7 @@ async function addConfigs(): Promise<void> {
   const read = async (path: string) => (await admin.call('GET', path)).body;
   const make = async (kind: string, body: object) => {
     const path = `${project}/${kind}-configs`;
-    const { status } = await admin.call('POST', path, { ...body, reason: 'Made for a test' });
-    expect(status).toBe(201);
+    await admin.ok(201, 'POST', path, { ...body, reason: 'Made for a test' });
   };
   const model = await houseModel();
   const harness = harnessConfigVersionSchema
@@ -163,8 +158,7 @@ function comparing(compared: TestConfig[], name: string, changes: Partial<NamedP
 
 /** Makes a draft and returns its address. */
 async function newDraft(who: Visitor, name: string, inProject = project): Promise<string> {
-  const { status, body } = await who.call('POST', `${inProject}/experiments`, { name });
-  expect(status).toBe(201);
+  const body = await who.ok(201, 'POST', `${inProject}/experiments`, { name });
   return `${inProject}/experiments/${idSchema.parse(body).id}`;
 }
 
@@ -208,10 +202,8 @@ test('name or variable search combines with owner and status, and clearing retur
   expect(await admin.call('GET', list + query + 'model')).toEqual(matches);
   expect((await admin.call('GET', list + query + 'absent%25')).body).toEqual([]);
   expect((await admin.call('GET', list + '?status=completed&search=needle')).body).toEqual([]);
-  expect(z.array(z.unknown()).parse((await admin.call('GET', list)).body).length).toBeGreaterThan(
-    1,
-  );
-  expect((await engineer.call('GET', otherProject + '/experiments')).status).toBe(403);
+  expect(z.array(z.unknown()).parse(await admin.read('GET', list)).length).toBeGreaterThan(1);
+  await engineer.ok(403, 'GET', otherProject + '/experiments');
 });
 test('manual comparisons name a single setting or several on the searchable list', async () => {
   const name = 'Manual steps';
@@ -258,7 +250,7 @@ test('only its owner or an admin changes a draft, which includes its hypothesis'
     },
   });
   expect((await engineer.call('GET', admins)).body).toMatchObject({ name: 'Of the admin' });
-  expect((await admin.call('PUT', engineers, change)).status).toBe(200);
+  await admin.ok(200, 'PUT', engineers, change);
   // Who changes it does not become its owner.
   expect((await engineer.call('GET', engineers)).body).toMatchObject({
     name: 'Changed',
@@ -276,11 +268,11 @@ test('an experiment that is not in the project is neither read nor changed', asy
   ];
   for (const id of ids) {
     const address = `${project}/experiments/${id}`;
-    expect((await engineer.call('GET', address)).status, id).toBe(404);
-    expect((await engineer.call('PUT', address, change)).status, id).toBe(403);
-    expect((await admin.call('PUT', address, change)).status, id).toBe(404);
+    await engineer.ok(404, 'GET', address);
+    await engineer.ok(403, 'PUT', address, change);
+    await admin.ok(404, 'PUT', address, change);
   }
-  expect((await engineer.call('GET', elsewhere)).status).toBe(403);
+  await engineer.ok(403, 'GET', elsewhere);
   expect(await engineer.call('PUT', elsewhere, change)).toMatchObject({
     status: 403,
     body: { permission: 'experiment.run' },
@@ -291,11 +283,10 @@ test('an experiment that is not in the project is neither read nor changed', asy
 async function refusalOf(changes: object): Promise<string> {
   const draft = await newDraft(engineer, 'Refused');
   const before = await engineer.call('GET', draft);
-  const { status, body } = await engineer.call('PUT', draft, {
+  const body = await engineer.ok(400, 'PUT', draft, {
     name: 'Refused',
     plan: planWith(changes),
   });
-  expect(status).toBe(400);
   expect(await engineer.call('GET', draft)).toEqual(before);
   const messages = z.union([z.string(), z.array(z.string())]);
   return [z.object({ message: messages }).parse(body).message].flat().join('\n');
@@ -349,19 +340,18 @@ test('an archived publication stays readable but cannot supply a new plan', asyn
   const set = id.parse(body).id;
   const taskVersionId = idOf(tasks, 'Order total');
   // Publishing needs a reviewed task, so this goes past the API: see Test seams in docs/agents/workflow.md.
-  const database = new Database(platform.settings());
+  const database = new Database(api.platform.settings());
   const published = await database.taskSetVersion.create({
     data: { setId: set, number: 1, note: 'First', taskVersionIds: [taskVersionId] },
   });
   await database.$disconnect();
-  const archived = await admin.call('POST', project + '/items/task_set/' + set + '/archive');
-  expect(archived.status).toBe(201);
+  await admin.ok(201, 'POST', project + '/items/task_set/' + set + '/archive');
 
   const address = await newDraft(engineer, 'Active sets only');
   const { name, plan, taskSetChoices } = await readExperiment(engineer, address);
   expect(taskSetChoices.map((choice) => choice.id)).not.toContain(published.id);
   const chosen = { ...plan, taskSetVersionId: published.id };
-  expect((await engineer.call('PUT', address, { name, plan: chosen })).status).toBe(400);
+  await engineer.ok(400, 'PUT', address, { name, plan: chosen });
   expect(
     (await engineer.call('GET', project + '/task-sets/' + set + '/versions')).body,
   ).toMatchObject([{ id: published.id }]);
@@ -401,8 +391,7 @@ test('a plan that is not whole or not of the right kind is refused with the reas
 async function reviewOf(changes: object, compared: TestConfig[] = ['Fewer steps']) {
   const address = await comparing(compared, 'Reviewed');
   const { name, plan } = await readExperiment(engineer, address);
-  const { status } = await engineer.call('PUT', address, { name, plan: { ...plan, ...changes } });
-  expect(status).toBe(200);
+  await engineer.ok(200, 'PUT', address, { name, plan: { ...plan, ...changes } });
   const { review } = await readExperiment(engineer, address);
   const named = (state: string) =>
     review.readiness.filter((item) => item.state === state).map(({ text }) => text);
@@ -483,9 +472,7 @@ test('each compared config is shown with what it changes from the baseline', asy
 const choices = z.array(z.looseObject({ id: z.string(), name: z.string() }));
 
 test('the harness builds and model entries that exist can be read', async () => {
-  const builds = harnessBuildListSchema.parse(
-    (await engineer.call('GET', '/api/harness-builds')).body,
-  );
+  const builds = harnessBuildListSchema.parse(await engineer.read('GET', '/api/harness-builds'));
   const expected = readHarnesses(harnessesFolder)
     .flatMap(({ manifest: { name, version, other_versions } }) =>
       [version, ...(other_versions ?? [])].map((release) => ({ name, version: release })),
@@ -495,7 +482,7 @@ test('the harness builds and model entries that exist can be read', async () => 
         a.name.localeCompare(b.name) || a.version.localeCompare(b.version, 'en', { numeric: true }),
     );
   expect(builds.map(({ name, version }) => ({ name, version }))).toEqual(expected);
-  const entries = choices.parse((await engineer.call('GET', '/api/model-entries')).body);
+  const entries = choices.parse(await engineer.read('GET', '/api/model-entries'));
   expect(entries.map(({ name }) => name)).toEqual(['gpt-6-luna', 'mistral-5-nano']);
 });
 
@@ -510,12 +497,6 @@ async function settingsOf(draft: string) {
   const { body } = await engineer.call('GET', draft);
   return settingsAnswer.parse(z.object({ review: z.unknown() }).parse(body).review);
 }
-
-const platformDefault = <T>(value: T) => ({
-  value,
-  source: 'platform default',
-  reset: { value, source: 'platform default' },
-});
 
 /** The defaults of the Settings sheet (docs/prd/settings.md), before any tasks are selected. */
 const defaults = {
@@ -545,12 +526,6 @@ test('each setting of a new experiment is the platform default, and says so', as
   const draft = await newDraft(engineer, 'Untouched');
 
   expect(await settingsOf(draft)).toEqual({ settings: defaults, overrides: [], limitations: [] });
-});
-
-const ownValue = <T>(value: T, reset: T) => ({
-  value,
-  source: 'this experiment',
-  reset: { value: reset, source: 'platform default' },
 });
 
 /** The storyboard's defaults, each changed. */
@@ -587,11 +562,10 @@ test('a setting put back to the value of its reset has the source of the level a
   const draft = await newDraft(engineer, 'Reset');
   const allTasks = [...tasks.values()].map((taskVersionId) => ({ taskVersionId, main: false }));
   const save = async (changes: object) => {
-    const { status } = await engineer.call('PUT', draft, {
+    await engineer.ok(200, 'PUT', draft, {
       name: 'Reset',
       plan: planWith({ ...tuned, tasks: allTasks, ...changes }),
     });
-    expect(status).toBe(200);
     return (await settingsOf(draft)).settings;
   };
 
@@ -602,7 +576,7 @@ test('a setting put back to the value of its reset has the source of the level a
   });
   const { analysis } = z
     .object({ plan: z.object({ analysis: z.unknown() }) })
-    .parse((await engineer.call('GET', await newDraft(engineer, 'New'))).body).plan;
+    .parse(await engineer.read('GET', await newDraft(engineer, 'New'))).plan;
   expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 }, execution: {} })).toEqual({
     ...defaults,
     tasksUsed: platformDefault([...tasks.values()]),
@@ -662,11 +636,10 @@ test('every value that differs from its default is listed, with the default besi
 test('an analysis that is looser than the default is a limitation, in words, and a stricter one is not', async () => {
   const limitationsWith = async (analysis: object) => {
     const draft = await newDraft(engineer, 'Limitations');
-    const { status } = await engineer.call('PUT', draft, {
+    await engineer.ok(200, 'PUT', draft, {
       name: 'Limitations',
       plan: planWith({ analysis }),
     });
-    expect(status).toBe(200);
     return (await settingsOf(draft)).limitations;
   };
 
@@ -719,13 +692,12 @@ test('the plan lists its spending cap as an override until it is reset', async (
 
 test('a model config refuses every unsupported setting together, including temperature with the model’s default thinking', async () => {
   const { modelEntryVersionId } = await houseModel();
-  const { status, body } = await engineer.call('POST', project + '/model-configs', {
+  const body = await engineer.ok(400, 'POST', project + '/model-configs', {
     name: 'Unsupported',
     modelEntryVersionId,
     settings: { temperature: 0.3, maxOutputTokens: 400000 },
     reason: 'To try it',
   });
-  expect(status).toBe(400);
   const { message } = z.object({ message: z.string() }).parse(body);
   expect(message).toContain('Temperature');
   expect(message).toContain('thinkingEffort to none');
@@ -735,18 +707,17 @@ test('a model config refuses every unsupported setting together, including tempe
 test('a new thinking effort in the capability map is usable when saving a model config', async () => {
   const { modelEntryId } = await houseModel();
   const path = '/api/model-entries/' + modelEntryId;
-  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
+  const { currentVersion } = modelSchema.parse(await admin.read('GET', path));
   const content = currentVersion.content;
   const effort = content.capabilities.settings.thinking_effort;
   if (!effort?.values) throw new Error('No effort levels');
   effort.values.push('extended');
-  const saved = await admin.call('POST', path + '/versions', {
+  await admin.ok(201, 'POST', path + '/versions', {
     baseVersionId: currentVersion.id,
     content,
     reason: 'New effort level',
   });
-  expect(saved.status).toBe(201);
-  const after = modelSchema.parse((await admin.call('GET', path)).body);
+  const after = modelSchema.parse(await admin.read('GET', path));
   expect(
     await engineer.call('POST', project + '/model-configs', {
       name: 'Extended thinking',

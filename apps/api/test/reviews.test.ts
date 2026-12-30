@@ -1,12 +1,12 @@
 import { savedPair } from './platform.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
-import { setTimeout } from 'node:timers/promises';
 import { beforeAll, afterAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { WholePlatform } from './whole-platform.js';
 import type { Visitor } from './platform.js';
+import { createTask, saveVersion } from './task-authoring.js';
 let platform: WholePlatform, admin: Visitor, base: string;
 const id = z.object({ id: z.string() });
 beforeAll(async () => {
@@ -14,16 +14,18 @@ beforeAll(async () => {
   admin = platform.admin;
   base = '/api/projects/' + platform.project;
 });
-afterAll(async () => {
-  await platform.stop();
-});
+afterAll(() => platform.stopClean());
 async function wait(path: string, state: string) {
-  for (let i = 0; i < 180; i++) {
-    const { body } = await admin.call('GET', path);
-    if (z.object({ state: z.literal(state) }).safeParse(body).success) return body;
-    await setTimeout(500);
-  }
-  throw new Error(path + ' did not reach ' + state);
+  let body: unknown;
+  return platform.waitFor(
+    () => `${path} to be ${state}, not ${JSON.stringify(body)}`,
+    async () => {
+      ({ body } = await admin.call('GET', path));
+      return z.object({ state: z.literal(state) }).safeParse(body).success ? body : undefined;
+    },
+    90,
+    500,
+  );
 }
 const instruction = {
   prompt: 'Give 42',
@@ -31,45 +33,25 @@ const instruction = {
   checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
 };
 const content = { steps: [instruction] };
-async function save(task: string, input: object, basedOnVersionId: string | null = null) {
-  await admin.call('PUT', task + '/draft', input);
-  const saved = await admin.call('POST', task + '/versions', { note: 'Review', basedOnVersionId });
-  const { versionId } = z.object({ versionId: z.string() }).parse(saved.body);
-  return { versionId, version: base + '/task-versions/' + versionId };
-}
+const save = (task: string, input: object, basedOnVersionId: string | null = null) =>
+  saveVersion(admin, task, input, basedOnVersionId);
 async function create(key: string, reviewMode?: string, input: object = content) {
-  const { taskId } = z.object({ taskId: z.string() }).parse(
-    (
-      await admin.call('POST', base + '/tasks', {
-        key,
-        name: key,
-        taskSetId: platform.project,
-        tags: { focus: 'Totals', measures: 'control' },
-        reviewMode,
-      })
-    ).body,
-  );
-  const task = base + '/tasks/' + taskId;
-  return { task, taskId, ...(await save(task, input)) };
+  const made = await createTask(admin, platform.project, { key, reviewMode });
+  return { ...made, ...(await save(made.task, input)) };
 }
 async function validate(version: string) {
   await admin.call('POST', version + '/validation');
   await wait(version + '/validation', 'passed');
 }
 async function policy(incompleteReview: string) {
-  expect(
-    (
-      await admin.call('PUT', base + '/review-policy', {
-        startingMode: 'human_only',
-        incompleteReview,
-      })
-    ).status,
-  ).toBe(200);
+  await admin.ok(200, 'PUT', base + '/review-policy', {
+    startingMode: 'human_only',
+    incompleteReview,
+  });
 }
 async function reviewerFor(task: string) {
-  return z
-    .object({ reviewers: z.array(id) })
-    .parse((await admin.call('GET', task + '/reviewers')).body).reviewers[0]?.id;
+  return z.object({ reviewers: z.array(id) }).parse(await admin.read('GET', task + '/reviewers'))
+    .reviewers[0]?.id;
 }
 test('project defaults, mode changes and lock-time policy stay visible after a policy change', async () => {
   expect((await admin.call('GET', base + '/review-policy')).body).toEqual({
@@ -80,27 +62,20 @@ test('project defaults, mode changes and lock-time policy stay visible after a p
   const { task, version, versionId } = await create('POLICY');
   expect((await admin.call('GET', version)).body).toMatchObject({ reviewMode: 'human_only' });
   for (const reviewMode of ['none', 'human_only'])
-    expect((await admin.call('PATCH', task, { reviewMode })).status).toBe(200);
+    await admin.ok(200, 'PATCH', task, { reviewMode });
   await validate(version);
-  expect(
-    (await admin.call('POST', version + '/reviews', { reviewerId: await reviewerFor(task) }))
-      .status,
-  ).toBe(201);
-  expect((await admin.call('PATCH', task, { reviewMode: 'none' })).status).toBe(409);
-  expect(
-    (
-      await admin.call('POST', base + '/task-sets/' + platform.project + '/versions', {
-        note: 'Publish unfinished',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', version + '/reviews', { reviewerId: await reviewerFor(task) });
+  await admin.ok(409, 'PATCH', task, { reviewMode: 'none' });
+  await admin.ok(201, 'POST', base + '/task-sets/' + platform.project + '/versions', {
+    note: 'Publish unfinished',
+  });
   for (const mode of ['record', 'warn']) {
     const path = await makeDraft(admin, platform.project, { main: ['POLICY', 'Order total'] });
     await policy('block');
     expect((await readExperiment(admin, path)).savedChecks).toEqual([
       { state: 'missing', text: 'Task review not finished for POLICY.' },
     ]);
-    expect((await admin.call('POST', path + '/start', {})).status).toBe(409);
+    await admin.ok(409, 'POST', path + '/start', {});
     await policy(mode);
     expect((await readExperiment(admin, path)).savedChecks).toEqual([
       {
@@ -111,7 +86,7 @@ test('project defaults, mode changes and lock-time policy stay visible after a p
             : '1 task set to no review, 1 not finished',
       },
     ]);
-    expect((await admin.call('POST', path + '/start', {})).status).toBe(202);
+    await admin.ok(202, 'POST', path + '/start', {});
     await policy('block');
     const result = await wait(path + '/results', 'worked out');
     expect(result).toMatchObject({ incompleteReviewIds: [versionId] });
@@ -130,9 +105,8 @@ test('project defaults, mode changes and lock-time policy stay visible after a p
   }
 });
 async function send(version: string, reviewerId?: string) {
-  const response = await admin.call('POST', version + '/reviews', { reviewerId });
-  expect(response.status).toBe(201);
-  return base + '/reviews/' + id.parse(response.body).id;
+  const response = await admin.ok(201, 'POST', version + '/reviews', { reviewerId });
+  return base + '/reviews/' + id.parse(response).id;
 }
 const keep = { decision: 'keep' };
 const change = {
@@ -142,7 +116,7 @@ const change = {
 };
 async function approve(person: Visitor, path: string) {
   for (const check of ['prompt', 'scoring', 'alignment'])
-    expect((await person.call('PUT', path + '/answers/' + check, keep)).status).toBe(200);
+    await person.ok(200, 'PUT', path + '/answers/' + check, keep);
   return person.call('POST', path + '/finish');
 }
 test('human review excludes the saver, requires answers, carries only unaffected checks and never calls AI', async () => {
@@ -154,14 +128,10 @@ test('human review excludes the saver, requires answers, carries only unaffected
     message: 'Ask an admin to add another reviewer.',
   });
   await admin.call('PUT', base + '/people/' + (reviewerId ?? ''), { roles: ['reviewer'] });
-  expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
+  await admin.ok(409, 'POST', version + '/reviews', { reviewerId });
   await validate(version);
-  const { authorId } = z
-    .object({ authorId: z.string() })
-    .parse((await admin.call('GET', version)).body);
-  expect((await admin.call('POST', version + '/reviews', { reviewerId: authorId })).status).toBe(
-    409,
-  );
+  const { authorId } = z.object({ authorId: z.string() }).parse(await admin.read('GET', version));
+  await admin.ok(409, 'POST', version + '/reviews', { reviewerId: authorId });
   const reviewer = await platform.reviewer();
   const path = await send(version, reviewerId);
   const expectedPendingactions: unknown = expect.arrayContaining([
@@ -170,7 +140,7 @@ test('human review excludes the saver, requires answers, carries only unaffected
   expect((await admin.call('GET', base + '/dashboard')).body).toMatchObject({
     pendingActions: expectedPendingactions,
   });
-  const mine = z.array(id).parse((await reviewer.call('GET', base + '/reviews')).body);
+  const mine = z.array(id).parse(await reviewer.read('GET', base + '/reviews'));
   expect(mine.some((r) => path.endsWith(r.id))).toBe(true);
   expect((await reviewer.call('GET', path)).body).toMatchObject({
     state: 'open',
@@ -185,32 +155,24 @@ test('human review excludes the saver, requires answers, carries only unaffected
   expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
     undecided: ['prompt', 'scoring', 'alignment'],
   });
-  expect(
-    (await reviewer.call('PUT', path + '/answers/prompt', { decision: 'change' })).status,
-  ).toBe(400);
-  expect(
-    (await reviewer.call('POST', base + '/rubric-tries', { versionId, reply: '42' })).status,
-  ).toBe(403);
+  await reviewer.ok(400, 'PUT', path + '/answers/prompt', { decision: 'change' });
+  await reviewer.ok(403, 'POST', base + '/rubric-tries', { versionId, reply: '42' });
   expect((await approve(reviewer, path)).body).toMatchObject({
     outcome: 'accepted',
     review: { label: 'approved by Reviewer' },
   });
   await policy('record');
-  expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
-  expect(
-    (
-      await admin.call('POST', base + '/task-sets/' + platform.project + '/versions', {
-        note: 'Published once',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(409, 'POST', version + '/reviews', { reviewerId });
+  await admin.ok(201, 'POST', base + '/task-sets/' + platform.project + '/versions', {
+    note: 'Published once',
+  });
   for (let i = 0; i < 2; i++) {
     const experiment = await makeDraft(admin, platform.project, { main: ['HUMAN', 'Order total'] });
-    expect((await admin.call('POST', experiment + '/start', {})).status).toBe(202);
+    await admin.ok(202, 'POST', experiment + '/start', {});
     await wait(experiment + '/results', 'worked out');
     const tasks = z
       .array(z.object({ taskVersionId: z.string(), review: z.object({ label: z.string() }) }))
-      .parse((await admin.call('GET', experiment + '/results/tasks')).body);
+      .parse(await admin.read('GET', experiment + '/results/tasks'));
     expect(tasks.find((t) => t.taskVersionId === versionId)?.review.label).toBe(
       'approved by Reviewer',
     );
@@ -265,13 +227,13 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
   ).toContain('withdrawn');
   const path = await send(version, reviewerId);
   await reviewer.call('PUT', path + '/answers/prompt', keep);
-  expect((await reviewer.call('POST', path + '/decline', { reason: ' ' })).status).toBe(400);
+  await reviewer.ok(400, 'POST', path + '/decline', { reason: ' ' });
   expect((await reviewer.call('POST', path + '/decline', { reason: 'Away' })).body).toMatchObject({
     state: 'declined',
   });
   const accounts = z
     .array(id.extend({ email: z.string() }))
-    .parse((await admin.call('GET', '/api/accounts')).body);
+    .parse(await admin.read('GET', '/api/accounts'));
   const other = accounts.find((p) => p.email === 'engineer@test.example')?.id ?? '';
   await admin.call('PUT', base + '/people/' + other, { roles: ['engineer', 'reviewer'] });
   const changed = (await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body;
@@ -283,11 +245,8 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
     answers: [],
     state: 'open',
   });
-  expect((await reviewer.call('POST', path + '/finish')).status).toBe(403);
-  expect(
-    (await platform.engineer.call('POST', path + '/findings', { ...change, check: 'prompt' }))
-      .status,
-  ).toBe(201);
+  await reviewer.ok(403, 'POST', path + '/finish');
+  await platform.engineer.ok(201, 'POST', path + '/findings', { ...change, check: 'prompt' });
   expect((await approve(platform.engineer, path)).body).toMatchObject({
     outcome: 'changes_requested',
     findings: [{ ...change, source: 'reviewer' }],
@@ -297,7 +256,7 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
   ).toMatchObject({ messages: [{ message: 'Which currency?' }] });
   const mail = z
     .array(z.object({ kind: z.string(), to: z.string() }))
-    .parse((await admin.call('GET', '/api/emails')).body);
+    .parse(await admin.read('GET', '/api/emails'));
   expect(
     mail.filter((m) => m.kind === 'review_request' && m.to === 'reviewer@test.example').length,
   ).toBeGreaterThanOrEqual(3);
@@ -349,7 +308,7 @@ test('checks that never fail and unverifiable file links are findings alongside 
   const unscored = findings.find((f) => f.reason.startsWith('No grader scores'))?.id ?? '';
   await reviewer.call('PUT', path + '/findings/' + unscored, keep);
   const link = { id: 'Policy exists', kind: 'check', words: 'Use policy.md' };
-  expect((await admin.call('POST', path + '/links', link)).status).toBe(403);
+  await admin.ok(403, 'POST', path + '/links', link);
   expect(
     (await reviewer.call('POST', path + '/links', { ...link, words: 'Read policy.md' })).body,
   ).toMatchObject({ message: 'These words are not in the prompt. Copy them exactly.' });
@@ -363,16 +322,12 @@ test('checks that never fail and unverifiable file links are findings alongside 
 async function assignModel() {
   const judges = z
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
-    .parse((await admin.call('GET', '/api/judges')).body);
+    .parse(await admin.read('GET', '/api/judges'));
   const modelEntryId = judges.find((j) => j.name === 'mistral-5-nano')?.modelEntryId;
-  expect(
-    (
-      await admin.call('PUT', '/api/model-assignments/judge', {
-        modelEntryId,
-        reason: 'Review tasks',
-      })
-    ).status,
-  ).toBe(200);
+  await admin.ok(200, 'PUT', '/api/model-assignments/judge', {
+    modelEntryId,
+    reason: 'Review tasks',
+  });
 }
 async function scripted(key: string, script: string, mode = 'ai_only') {
   const created = await create(key, mode, {
@@ -411,7 +366,7 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
   const clean = await scripted('CLEAN', 'clear');
   await admin.call('PUT', base + '/budget', { amountUsd: 0 });
   try {
-    expect((await admin.call('POST', clean.version + '/reviews', {})).status).toBe(409);
+    await admin.ok(409, 'POST', clean.version + '/reviews', {});
   } finally {
     await admin.call('PUT', base + '/budget', { amountUsd: null });
   }
@@ -420,7 +375,7 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
     review: { label: 'checked by AI' },
     ai: { model: 'mistral-5-nano', costUsd: 0.01, judgeCalibrated: false },
   });
-  const budget = projectBudgetSchema.parse((await admin.call('GET', base + '/budget')).body);
+  const budget = projectBudgetSchema.parse(await admin.read('GET', base + '/budget'));
   expect(budget.byPurpose.find((p) => p.purpose === 'ai_review')?.spentUsd).toBeGreaterThanOrEqual(
     0.01,
   );
@@ -452,12 +407,12 @@ test('AI suggestions edit only a private draft and dismissal reasons follow acce
     ],
   });
   const finding = path + '/findings/' + firstFinding(review);
-  expect((await admin.call('POST', finding + '/apply')).status).toBe(201);
+  await admin.ok(201, 'POST', finding + '/apply');
   expect(JSON.stringify((await admin.call('GET', task + '/draft')).body)).toContain(
     'Give 42 dollars',
   );
   expect(JSON.stringify((await admin.call('GET', version)).body)).not.toContain('Give 42 dollars');
-  expect((await admin.call('POST', finding + '/dismiss', { reason: ' ' })).status).toBe(400);
+  await admin.ok(400, 'POST', finding + '/dismiss', { reason: ' ' });
   const reason = 'No currency requested';
   expect((await admin.call('POST', finding + '/dismiss', { reason })).body).toMatchObject({
     outcome: 'accepted',
@@ -524,11 +479,11 @@ test('an author tests a step rubric without a task assessment', async () => {
   const pair = await savedPair(admin, base);
   const { estimateId } = z
     .object({ estimateId: z.string() })
-    .parse((await admin.call('POST', pilots + '/estimate', pair)).body);
+    .parse(await admin.read('POST', pilots + '/estimate', pair));
   const [pilot] = z
     .array(id)
     .nonempty()
-    .parse((await admin.call('POST', pilots, { ...pair, estimateId })).body);
+    .parse(await admin.read('POST', pilots, { ...pair, estimateId }));
   const trialId = pilot?.id ?? '';
   await platform.waitForEnd(trialId);
   const replies = task + '/test-replies';
@@ -567,14 +522,12 @@ test('an author tests a step rubric without a task assessment', async () => {
       .parse(body)
       .replies.map((r) => r.id);
   const replyIds = [...ids(added.body).slice(1), ...ids(taskReply.body)];
-  expect((await admin.call('POST', tests + '/estimate', { step: 1, replyIds })).status).toBe(400);
-  expect((await admin.call('POST', tests + '/estimate', { step: 2 })).status).toBe(400);
+  await admin.ok(400, 'POST', tests + '/estimate', { step: 1, replyIds });
+  await admin.ok(400, 'POST', tests + '/estimate', { step: 2 });
   const estimate = z
     .object({ estimateId: z.string(), calls: z.literal(15) })
-    .parse((await admin.call('POST', tests + '/estimate', { step: 1 })).body);
-  expect(
-    (await admin.call('POST', tests, { step: 1, estimateId: estimate.estimateId })).status,
-  ).toBe(201);
+    .parse(await admin.read('POST', tests + '/estimate', { step: 1 }));
+  await admin.ok(201, 'POST', tests, { step: 1, estimateId: estimate.estimateId });
   await expect
     .poll(async () => (await admin.call('GET', tests)).body, { timeout: 90000 })
     .toMatchObject([{ step: 1, state: 'completed' }]);
@@ -618,10 +571,10 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   expect((await estimate()).status).toBe(400);
   const pair = await savedPair(admin, base);
   const preview = z.object({ estimateId: z.string(), costUsd: z.number().nullable() });
-  const pilot = preview.parse((await admin.call('POST', pilots + '/estimate', pair)).body);
+  const pilot = preview.parse(await admin.read('POST', pilots + '/estimate', pair));
   const started = z
     .array(id.extend({ pilot: z.literal(true) }))
-    .parse((await admin.call('POST', pilots, { ...pair, estimateId: pilot.estimateId })).body);
+    .parse(await admin.read('POST', pilots, { ...pair, estimateId: pilot.estimateId }));
   const trialId = started[0]?.id ?? '';
   expect(await platform.waitForEnd(trialId)).toMatchObject({
     pilot: true,
@@ -636,27 +589,18 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   const cost = (await admin.call('POST', tests + '/estimate', { replyIds })).body;
   await admin.call('PUT', base + '/budget', { amountUsd: 0 });
   try {
-    expect(
-      (await admin.call('POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId }))
-        .status,
-    ).toBe(409);
-    expect(
-      (await admin.call('POST', pilots, { ...pair, estimateId: pilot.estimateId })).status,
-    ).toBe(409);
+    await admin.ok(409, 'POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId });
+    await admin.ok(409, 'POST', pilots, { ...pair, estimateId: pilot.estimateId });
   } finally {
     await admin.call('PUT', base + '/budget', { amountUsd: null });
   }
   expect(cost).toMatchObject({ calls: 15, judgeCalibrated: false });
-  expect((await admin.call('POST', tests, { replyIds, estimateId: 'stale' })).status).toBe(409);
-  expect(
-    (await admin.call('POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId }))
-      .status,
-  ).toBe(201);
+  await admin.ok(409, 'POST', tests, { replyIds, estimateId: 'stale' });
+  await admin.ok(201, 'POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId });
   await expect
     .poll(
       async () =>
-        z.array(z.object({ state: z.string() })).parse((await admin.call('GET', tests)).body)[0]
-          ?.state,
+        z.array(z.object({ state: z.string() })).parse(await admin.read('GET', tests))[0]?.state,
       { timeout: 90000 },
     )
     .toBe('completed');
@@ -667,7 +611,7 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
         consistency: z.object({ label: z.string(), inconsistent: z.array(z.string()) }),
       }),
     )
-    .parse((await admin.call('GET', tests)).body);
+    .parse(await admin.read('GET', tests));
   for (const replyId of replyIds)
     expect(done?.results.filter((m) => m.replyId === replyId)).toHaveLength(3);
   expect(done?.consistency).toEqual({ label: '0 of 1 criteria', inconsistent: ['sum'] });
@@ -717,9 +661,9 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
   const { task } = first;
   const adminId = z
     .object({ authorId: z.string() })
-    .parse((await admin.call('GET', first.version)).body).authorId;
+    .parse(await admin.read('GET', first.version)).authorId;
   async function revise(fromVersionId: string, basedOnVersionId: string, edit?: object) {
-    expect((await author.call('POST', task + '/draft', { fromVersionId })).status).toBe(201);
+    await author.ok(201, 'POST', task + '/draft', { fromVersionId });
     if (edit) await author.call('PUT', task + '/draft', edit);
     const saved = await author.call('POST', task + '/versions', {
       note: 'Revision',
@@ -731,7 +675,7 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
   async function candidates() {
     const { reviewers } = z
       .object({ reviewers: z.array(id) })
-      .parse((await author.call('GET', task + '/reviewers')).body);
+      .parse(await author.read('GET', task + '/reviewers'));
     return reviewers.map((r) => r.id);
   }
   const second = await revise(first.versionId, first.versionId, {
@@ -747,8 +691,8 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
     author.call('POST', second.version + '/reviews', { reviewerId });
   expect((await sendTo(adminId)).status).toBe(409);
   const path = base + '/reviews/' + id.parse((await sendTo(available[0])).body).id;
-  expect((await author.call('PUT', path + '/reviewer', { reviewerId: adminId })).status).toBe(409);
-  expect((await admin.call('PUT', path + '/answers/prompt', keep)).status).toBe(403);
+  await author.ok(409, 'PUT', path + '/reviewer', { reviewerId: adminId });
+  await admin.ok(403, 'PUT', path + '/answers/prompt', keep);
   await author.call('POST', path + '/withdraw');
   const third = await revise(second.versionId, second.versionId, {
     steps: [
@@ -763,11 +707,10 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
   });
   expect(await candidates()).toContain(adminId);
   await validate(third.version);
-  const allowed = await author.call('POST', third.version + '/reviews', { reviewerId: adminId });
-  expect(allowed.status).toBe(201);
-  expect((await approve(admin, base + '/reviews/' + id.parse(allowed.body).id)).body).toMatchObject(
-    { outcome: 'accepted' },
-  );
+  const allowed = await author.ok(201, 'POST', third.version + '/reviews', { reviewerId: adminId });
+  expect((await approve(admin, base + '/reviews/' + id.parse(allowed).id)).body).toMatchObject({
+    outcome: 'accepted',
+  });
   await revise(first.versionId, third.versionId);
   expect(await candidates()).not.toContain(adminId);
 });
@@ -778,7 +721,7 @@ test('the author can edit a requested change from a check in a private draft', a
   const path = await send(version, await reviewerFor(task));
   const reviewer = await platform.reviewer();
   const item = base + '/items/task/' + taskId;
-  expect((await admin.call('POST', item + '/archive')).status).toBe(201);
+  await admin.ok(201, 'POST', item + '/archive');
   const reviewId = path.split('/').at(-1);
   expect((await admin.call('GET', base + '/dashboard')).body).not.toMatchObject({
     pendingActions: containsRow({ openAt: path.slice(4) }),
@@ -789,11 +732,11 @@ test('the author can edit a requested change from a check in a private draft', a
   expect((await admin.call('POST', path + '/answers/prompt/apply', {})).body).toMatchObject({
     message: 'Restore the archived item first.',
   });
-  expect((await admin.call('POST', item + '/restore')).status).toBe(201);
+  await admin.ok(201, 'POST', item + '/restore');
   expect((await reviewer.call('GET', base + '/reviews')).body).toContainEqual(
     expect.objectContaining({ id: reviewId }),
   );
-  expect((await reviewer.call('POST', path + '/answers/prompt/apply', {})).status).toBe(403);
+  await reviewer.ok(403, 'POST', path + '/answers/prompt/apply', {});
   await reviewer.call('PUT', path + '/answers/prompt', change);
   for (const key of ['scoring', 'alignment'])
     await reviewer.call('PUT', path + '/answers/' + key, keep);
@@ -839,7 +782,7 @@ test('two changes to the same words are applied one at a time, and the next vers
     new: 'Give 42 dollars',
   };
   await admin.call('POST', path + '/answers/prompt/apply', {});
-  expect(z.object({ applied: z.unknown() }).parse((await admin.call('GET', path)).body)).toEqual({
+  expect(z.object({ applied: z.unknown() }).parse(await admin.read('GET', path))).toEqual({
     applied: [dollars],
   });
   expect((await admin.call('POST', path + second + '/apply', {})).body).toMatchObject({
@@ -849,12 +792,10 @@ test('two changes to the same words are applied one at a time, and the next vers
     applied: [dollars, { path: second, new: 'Give 42 euros' }],
   });
   const next = z.object({ versionId: z.string() }).parse(
-    (
-      await admin.call('POST', task + '/versions', {
-        note: 'Currency',
-        basedOnVersionId: versionId,
-      })
-    ).body,
+    await admin.read('POST', task + '/versions', {
+      note: 'Currency',
+      basedOnVersionId: versionId,
+    }),
   );
   const saved = base + '/task-versions/' + next.versionId;
   await validate(saved);
@@ -877,28 +818,23 @@ test('reassignment respects a custom reviewer’s answer scope and email choices
   const path = await send(version, await reviewerFor(task));
   const account = z
     .object({ account: id })
-    .parse((await platform.engineer.call('GET', '/api/session')).body).account;
+    .parse(await platform.engineer.read('GET', '/api/session')).account;
   const grants = { 'task.review': 'not-own', 'rubric.view': 'yes', 'answer.view': 'own' };
   const role = id.parse(
-    (await admin.call('POST', '/api/roles', { name: 'Review coordinator', grants })).body,
+    await admin.read('POST', '/api/roles', { name: 'Review coordinator', grants }),
   );
   const person = base + '/people/' + account.id;
   const choices = '/api/account/emails';
   const mail = async () =>
     z
       .array(z.object({ kind: z.string(), to: z.string() }))
-      .parse((await admin.call('GET', '/api/emails')).body)
+      .parse(await admin.read('GET', '/api/emails'))
       .filter((m) => m.kind === 'review_request' && m.to === 'engineer@test.example');
   try {
     await admin.call('PUT', person, { roles: ['engineer', role.id] });
-    expect(
-      (await platform.engineer.call('PUT', choices, [{ kind: 'review_request', on: false }]))
-        .status,
-    ).toBe(200);
+    await platform.engineer.ok(200, 'PUT', choices, [{ kind: 'review_request', on: false }]);
     const before = await mail();
-    expect((await admin.call('PUT', path + '/reviewer', { reviewerId: account.id })).status).toBe(
-      200,
-    );
+    await admin.ok(200, 'PUT', path + '/reviewer', { reviewerId: account.id });
     expect(await mail()).toEqual(before);
     const detail = (await platform.engineer.call('GET', path)).body;
     expect(detail).toMatchObject({ mine: true, answersHidden: true });
@@ -917,16 +853,12 @@ test('a copy of an approved task starts a separate review with no carried answer
   await validate(source.version);
   const original = await send(source.version, reviewerId);
   expect((await approve(reviewer, original)).body).toMatchObject({ outcome: 'accepted' });
-  const set = id.parse(
-    (await admin.call('POST', base + '/task-sets', { name: 'Review copies' })).body,
-  );
+  const set = id.parse(await admin.read('POST', base + '/task-sets', { name: 'Review copies' }));
   const { taskId } = z.object({ taskId: z.guid() }).parse(
-    (
-      await admin.call('POST', source.version + '/copy', {
-        projectId: platform.project,
-        taskSetId: set.id,
-      })
-    ).body,
+    await admin.read('POST', source.version + '/copy', {
+      projectId: platform.project,
+      taskSetId: set.id,
+    }),
   );
   const task = base + '/tasks/' + taskId;
   await admin.call('PATCH', task, { reviewMode: 'human_only' });
@@ -956,8 +888,8 @@ test('a copy of an approved task starts a separate review with no carried answer
     note: 'Independent',
   });
   expect(publication.body).toMatchObject({ taskVersionIds: [versionId] });
-  expect((await admin.call('DELETE', base + '/items/task/' + taskId)).status).toBe(409);
-  expect((await admin.call('POST', base + '/items/task/' + taskId + '/archive')).status).toBe(201);
+  await admin.ok(409, 'DELETE', base + '/items/task/' + taskId);
+  await admin.ok(201, 'POST', base + '/items/task/' + taskId + '/archive');
   await admin.call('POST', base + '/items/task_set/' + set.id + '/archive');
   expect((await admin.call('GET', base + '/task-sets/' + set.id + '/versions')).body).toMatchObject(
     [{ taskVersionIds: [versionId] }],
@@ -980,15 +912,15 @@ test('Oracle makes a final, attributed decision on validated tasks and assigned 
   for (const mode of ['human_only', 'none', 'ai_only', 'ai_and_human']) {
     const { task, version, versionId } = await create('ORACLE-' + mode, mode);
     const path = base + '/oracle-reviews/' + versionId;
-    expect((await admin.call('POST', path, accept)).status).toBe(403);
-    expect((await reviewer.call('POST', path, accept)).status).toBe(409);
+    await admin.ok(403, 'POST', path, accept);
+    await reviewer.ok(409, 'POST', path, accept);
     await validate(version);
     const assigned = mode === 'human_only' ? await send(version, await reviewerFor(task)) : null;
     const { actions } = z
       .object({ actions: z.array(z.string()) })
-      .parse((await reviewer.call('GET', path)).body);
+      .parse(await reviewer.read('GET', path));
     expect(actions).toContain('accept');
-    expect((await reviewer.call('POST', path, { ...accept, links: [] })).status).toBe(409);
+    await reviewer.ok(409, 'POST', path, { ...accept, links: [] });
     const result = await reviewer.call('POST', path, accept);
     expect(result.body).toMatchObject({ state: 'finished', outcome: 'accepted' });
     const reviewId = z.object({ reviewId: z.guid() }).parse(result.body).reviewId;
@@ -1007,8 +939,8 @@ test('Oracle makes a final, attributed decision on validated tasks and assigned 
       inUseVersionId: versionId,
       review: { reviewId, mode, label: 'accepted by Oracle via Reviewer' },
     });
-    expect((await reviewer.call('POST', path, accept)).status).toBe(409);
-    expect((await reviewer.call('POST', path, { ...accept, action: 'feedback' })).status).toBe(201);
+    await reviewer.ok(409, 'POST', path, accept);
+    await reviewer.ok(201, 'POST', path, { ...accept, action: 'feedback' });
     expect((await admin.call('GET', version)).body).toMatchObject({
       state: 'accepted',
       review: { reviewId },
@@ -1037,7 +969,7 @@ test('Oracle resolves assigned findings and keeps the previous AI evidence', asy
     links: [{ ...quote, kind: 'check', id: 'Give 42' }],
     findings: [],
   };
-  expect((await reviewer.call('POST', path, decision)).status).toBe(409);
+  await reviewer.ok(409, 'POST', path, decision);
   const keep = [{ findingId, reason: 'The question asks for the number only.' }];
   expect((await reviewer.call('POST', path, { ...decision, keep })).body).toMatchObject({
     outcome: 'accepted',

@@ -1,7 +1,6 @@
 import { observeRealModel } from '../src/models/versions.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { sessionSchema } from '../src/accounts/account.schema.js';
@@ -21,47 +20,35 @@ import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.
 import { makeDraft, readExperiment, withoutVersions } from './experiment-drafts.js';
 import {
   newPassword,
-  Platform,
   runConfigName,
-  usePasswordLink,
   Visitor,
   type TestConfig,
+  type StartedApi,
+  startApi,
 } from './platform.js';
 
-const testPassword = newPassword();
-
 /** There is no orchestrator here, so what is started keeps running. */
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
 let secondEngineer: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({
-    TEST_ACCOUNTS_PASSWORD: testPassword,
+  api = await startApi({
+    TEST_ACCOUNTS_PASSWORD: newPassword(),
     TEST_TASKS: '1',
     WIDEST_NETWORK_POLICY: 'limited',
   });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
-  secondEngineer = new Visitor(started.origin);
-  await secondEngineer.signIn('second-engineer@test.example', testPassword);
-  project = await projectNamed('Sample project');
+  ({ admin, projectId: project } = api);
+  engineer = await api.signIn('engineer');
+  secondEngineer = await api.signIn('second-engineer');
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function projectNamed(name: string): Promise<string> {
-  const { projects } = sessionSchema.parse((await admin.call('GET', '/api/session')).body);
+  const { projects } = sessionSchema.parse(await admin.read('GET', '/api/session'));
   return projects.find((found) => found.name === name)?.id ?? '';
 }
 
@@ -87,13 +74,11 @@ test('a repeat previews the locked plan for free and only confirmation starts a 
   );
   const previewAddress = address + '/repeat-preview';
   const repeats = address + '/repeats';
-  expect((await secondEngineer.call('GET', previewAddress)).status).toBe(409);
-  expect((await secondEngineer.call('POST', repeats)).status).toBe(409);
-  expect((await engineer.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
+  await secondEngineer.ok(409, 'GET', previewAddress);
+  await secondEngineer.ok(409, 'POST', repeats);
+  await engineer.ok(202, 'POST', address + '/start', { seed: 7 });
   const source = await readExperiment(engineer, address);
-  const preview = repeatPreviewSchema.parse(
-    (await secondEngineer.call('GET', previewAddress)).body,
-  );
+  const preview = repeatPreviewSchema.parse(await secondEngineer.read('GET', previewAddress));
   expect(preview.plan).toEqual(source.plan);
   expect(preview.estimate).toEqual(source.estimate);
   expect(preview.checks.every((check) => check.matched)).toBe(true);
@@ -102,9 +87,8 @@ test('a repeat previews the locked plan for free and only confirmation starts a 
   );
   expect(preview.changes).toEqual([]);
   expect((await readExperiment(engineer, address)).repeats).toEqual([]);
-  const made = await secondEngineer.call('POST', repeats);
-  expect(made.status).toBe(201);
-  const { id } = madeExperimentSchema.parse(made.body);
+  const made = await secondEngineer.ok(201, 'POST', repeats);
+  const { id } = madeExperimentSchema.parse(made);
   const repeated = await readExperiment(engineer, `/api/projects/${project}/experiments/${id}`);
   expect(repeated).toMatchObject({
     name: 'Repeat of Original',
@@ -128,10 +112,10 @@ test('only the exact current reductions and removed addresses can be accepted, a
       ...plan,
       execution: { addresses: ['gone.example'], concurrentTrials: 4 },
     });
-    expect((await engineer.call('POST', address + '/start')).status).toBe(202);
+    await engineer.ok(202, 'POST', address + '/start');
     const original = await readExperiment(engineer, address);
     const preview = async () =>
-      repeatPreviewSchema.parse((await engineer.call('GET', address + '/repeat-preview')).body);
+      repeatPreviewSchema.parse(await engineer.read('GET', address + '/repeat-preview'));
     const confirm = (acceptedChanges: string[]) =>
       engineer.call('POST', address + '/repeats', { acceptedChanges });
     await setLimits({ addresses: [], concurrentTrials: 2 });
@@ -161,9 +145,7 @@ test('only the exact current reductions and removed addresses can be accepted, a
     );
     expect(repeated.repeatChanges).toEqual(changes);
     expect((await readExperiment(engineer, address)).repeats[0]?.repeatChanges).toEqual(changes);
-    const [trial] = experimentTrialsSchema.parse(
-      (await engineer.call('GET', target + '/trials')).body,
-    );
+    const [trial] = experimentTrialsSchema.parse(await engineer.read('GET', target + '/trials'));
     expect(
       (await engineer.call('GET', `/api/projects/${project}/trials/${trial?.id ?? ''}`)).body,
     ).toMatchObject({ terms: { tokenBudget: 150000, addresses: [] } });
@@ -184,8 +166,7 @@ test.each(experimentStateSchema.options.filter((state) => state !== 'completed')
   async (state) => {
     const address = await makeDraft(engineer, project, plan, 'Memory pilot');
     for (const step of steps[state]) {
-      const answer = await engineer.call('POST', `${address}/${step}`);
-      expect(answer.status).toBe(step === 'start' ? 202 : 200);
+      await engineer.ok(step === 'start' ? 202 : 200, 'POST', `${address}/${step}`);
     }
     const source = await readExperiment(engineer, address);
     expect(source.state).toBe(state);
@@ -242,7 +223,7 @@ test('every part of a plan that can be set is copied', async () => {
   const { id } = madeExperimentSchema.parse(made.body);
   const untouched = await readExperiment(engineer, `${experiments}/${id}`);
   await setLimits({ addresses: ['allowed.example'] });
-  const db = new Database(platform.settings());
+  const db = new Database(api.platform.settings());
   const judge = await db.modelEntry.findFirstOrThrow({ where: { state: 'approved' } });
   await db.$transaction(async (tx) => {
     await observeRealModel(tx, judge.id, judge.name);
@@ -257,13 +238,9 @@ test('every part of a plan that can be set is copied', async () => {
     });
   });
   await db.$disconnect();
-  expect(
-    (
-      await admin.call('POST', '/api/projects/' + project + '/task-sets/' + project + '/versions', {
-        note: 'Updated task set',
-      })
-    ).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/projects/' + project + '/task-sets/' + project + '/versions', {
+    note: 'Updated task set',
+  });
   const source = await makeDraft(engineer, project, plan, 'Tuned');
   const planned = await readExperiment(engineer, source);
   const tuned = {
@@ -357,8 +334,8 @@ test('an experiment that is not in the project is not copied', async () => {
 
   for (const id of [elsewhereId, 'not-an-id', '00000000-0000-7000-8000-000000000000']) {
     const address = `/api/projects/${project}/experiments/${id}`;
-    expect((await engineer.call('POST', `${address}/copies`)).status, id).toBe(404);
-    expect((await engineer.call('GET', `${address}/copy-preview`)).status, id).toBe(404);
+    await engineer.ok(404, 'POST', `${address}/copies`);
+    await engineer.ok(404, 'GET', `${address}/copy-preview`);
   }
   const theirs = `/api/projects/${other}/experiments/${elsewhereId}/copies`;
   expect(await engineer.call('POST', theirs)).toMatchObject({
@@ -372,7 +349,7 @@ async function saveNextVersion(
   name: string,
   changes: { networkPolicy?: 'limited'; allowedDomains?: string[] } = {},
 ): Promise<string> {
-  const database = new Database(platform.settings());
+  const database = new Database(api.platform.settings());
   try {
     const { id, number, startingFiles, checks, ...last } =
       await database.taskVersion.findFirstOrThrow({
@@ -444,9 +421,8 @@ test('a version to take that is not newer than one in the plan is refused, and n
   const newer = [await saveNextVersion(recall), await saveNextVersion(recall)];
   const latest = await copy(engineer, source, { newerTaskVersionIds: newer.slice(1) });
   const count = async () =>
-    experimentListSchema.parse(
-      (await engineer.call('GET', `/api/projects/${project}/experiments`)).body,
-    ).length;
+    experimentListSchema.parse(await engineer.read('GET', `/api/projects/${project}/experiments`))
+      .length;
   const before = await count();
 
   const notNewer = 'A task version to take is not a newer version of a task in the plan.';
@@ -491,9 +467,7 @@ async function setLimits(changes: {
   tokensPerTrial?: number;
   addresses?: string[];
 }) {
-  const { limits } = limitsInForceSchema.parse(
-    (await admin.call('GET', '/api/experiment-limits')).body,
-  );
+  const { limits } = limitsInForceSchema.parse(await admin.read('GET', '/api/experiment-limits'));
   const answer = await admin.call('POST', '/api/experiment-limits', { ...limits, ...changes });
   expect(answer.status).toBeLessThan(300);
 }
@@ -513,10 +487,10 @@ test('the readiness list of a copy names what is above a limit now, and it does 
   await setLimits({ tokensPerTrial: 150_000 });
   try {
     // A new copy would hold configs that are over the limit.
-    expect((await engineer.call('POST', `${source}/copies`)).status).toBe(409);
+    await engineer.ok(409, 'POST', `${source}/copies`);
     const { plan: planned } = await readExperiment(engineer, copied);
     const body = { name: 'Again', plan: { ...planned, hypothesis: 'It still holds.' } };
-    expect((await engineer.call('PUT', copied, body)).status).toBe(200);
+    await engineer.ok(200, 'PUT', copied, body);
 
     const over = (config: TestConfig) =>
       `${runConfigName(config)} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
@@ -534,8 +508,7 @@ test('the readiness list of a copy names what is above a limit now, and it does 
 });
 
 async function preview(source: string) {
-  const { status, body } = await engineer.call('GET', `${source}/copy-preview`);
-  expect(status).toBe(200);
+  const body = await engineer.ok(200, 'GET', `${source}/copy-preview`);
   return copyPreviewSchema.parse(body);
 }
 
@@ -646,9 +619,7 @@ test('a part that is above a limit or needs an address that is not allowed is ma
 test('every version of every task can be read at once, to choose from', async () => {
   const recall = 'Recall 08, second model only';
   const newer = await saveNextVersion(recall);
-  const { status, body } = await engineer.call('GET', `/api/projects/${project}/task-versions`);
-
-  expect(status).toBe(200);
+  const body = await engineer.ok(200, 'GET', `/api/projects/${project}/task-versions`);
   const versions = taskVersionListSchema.parse(body);
   const own = versions.filter(({ name }) => name === recall);
   expect(own).toMatchObject([
@@ -665,31 +636,30 @@ test('every version of every task can be read at once, to choose from', async ()
 test('a disabled model or unavailable build is marked on the copy and blocks its plan', async () => {
   const source = await makeDraft(engineer, project, plan);
   const { plan: original } = await readExperiment(engineer, source);
-  expect((await engineer.call('POST', source + '/start')).status).toBe(202);
+  await engineer.ok(202, 'POST', source + '/start');
   const copied = await copy(engineer, source);
   const ready = await makeDraft(engineer, project, plan);
   const repeat = async () =>
-    repeatPreviewSchema.parse((await engineer.call('GET', source + '/repeat-preview')).body);
+    repeatPreviewSchema.parse(await engineer.read('GET', source + '/repeat-preview'));
   const baseline = original.matrix?.cells.find((c) => c.configVersionId === original.baselineId);
   if (!baseline?.resolved) throw new Error('Missing baseline');
   const { modelEntryId, harnessBuildId } = baseline.resolved;
-  const db = new Database(platform.settings());
+  const db = new Database(api.platform.settings());
   const model = '/api/model-entries/' + modelEntryId;
   try {
-    expect((await admin.call('POST', model + '/disable')).status).toBe(201);
+    await admin.ok(201, 'POST', model + '/disable');
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('disabled');
     const disabled = await repeat();
     expect(disabled.checks.find((c) => c.part === 'Model entry')?.matched).toBe(false);
     expect(disabled.blockers.join()).toContain('disabled');
-    expect((await engineer.call('POST', source + '/repeats')).status).toBe(409);
-    expect((await engineer.call('POST', source + '/copies')).status).toBe(409);
+    await engineer.ok(409, 'POST', source + '/repeats');
+    await engineer.ok(409, 'POST', source + '/copies');
     expect((await obstaclesIn(copied)).join()).toContain('disabled');
     await admin.call('POST', model + '/approve');
     expect((await readExperiment(engineer, ready)).review.ready).toBe(true);
     await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: false } });
-    const refused = await engineer.call('POST', ready + '/start');
-    expect(refused.status).toBe(409);
-    expect(JSON.stringify(refused.body)).toContain('unavailable');
+    const refused = await engineer.ok(409, 'POST', ready + '/start');
+    expect(JSON.stringify(refused)).toContain('unavailable');
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('unavailable');
     expect((await obstaclesIn(copied)).join()).toContain('unavailable');
   } finally {

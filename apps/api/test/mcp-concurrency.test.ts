@@ -1,31 +1,24 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { httpClient, type Call } from '../src/mcp/client.js';
 import { current, digest, draftPath } from '../src/mcp/rubrics.js';
 import { privateDraftSchema } from '../src/tasks/task.schema.js';
-import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
+import { type StartedApi, startApi } from './platform.js';
 
-let platform: Platform;
-let app: NestExpressApplication;
-let caller: Visitor;
+let started: StartedApi;
 let call: Call;
 let project: string;
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  app = started.app;
-  caller = new Visitor(started.origin);
-  await usePasswordLink(caller, await platform.setUp(), newPassword());
-  project = await sampleProject(caller);
-  const api = httpClient(new URL(started.origin), caller.cookie.replace(/^goblet_session=/, ''));
+  started = await startApi();
+  project = started.projectId;
+  const api = httpClient(
+    new URL(started.origin),
+    started.admin.cookie.replace(/^goblet_session=/, ''),
+  );
   call = (method, path, body, revision) =>
     api(method, '/projects/' + project + path, body, revision);
 });
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => started.stop());
 
 const content = {
   steps: [
@@ -54,7 +47,7 @@ async function task(key: string) {
 test('a browser edit after the last read blocks stale MCP edit, save and discard', async () => {
   const { taskId, path, versions, revision } = await task('BROWSER');
   const changed = { ...content, reasoning: 'Edited in the browser.' };
-  expect((await caller.call('PUT', '/api/projects/' + project + path, changed)).status).toBe(200);
+  await started.admin.ok(200, 'PUT', '/api/projects/' + project + path, changed);
   await expect(call('PUT', path, content, revision)).rejects.toThrow('HTTP 412');
   await expect(
     call('POST', versions, { note: 'Old draft', basedOnVersionId: null }, revision),

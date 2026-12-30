@@ -16,16 +16,14 @@ test('the first draft belongs to the chosen project set and its human author', a
   const sets = base + '/task-sets';
   const tasks = base + '/tasks';
   const { id: taskSetId } = named.parse(await make(sets, { name: 'Refunds' }));
-  expect((await admin.call('POST', tasks, task)).status).toBe(400);
-  expect((await admin.call('POST', sample + '/tasks', { ...task, taskSetId })).status).toBe(404);
+  await admin.ok(400, 'POST', tasks, task);
+  await admin.ok(404, 'POST', sample + '/tasks', { ...task, taskSetId });
   const draft = privateDraftSchema.parse(await make(tasks, { ...task, taskSetId }));
   expect(await read(sets + '/' + taskSetId + '/changes')).toMatchObject({
     blocked: [draft.taskId],
     taskVersionIds: [],
   });
-  expect(
-    (await admin.call('POST', sets + '/' + taskSetId + '/versions', { note: 'Draft only' })).status,
-  ).toBe(409);
+  await admin.ok(409, 'POST', sets + '/' + taskSetId + '/versions', { note: 'Draft only' });
   const other = privateDraftSchema.parse(await make(tasks, { ...task, taskSetId: id }));
   expect(await read(sets)).toMatchObject([
     { id, name: 'Project tasks', taskIds: [other.taskId] },
@@ -34,14 +32,12 @@ test('the first draft belongs to the chosen project set and its human author', a
   expect(await read(tasks + '?taskSetId=' + taskSetId)).toMatchObject([
     { ...task, taskId: draft.taskId, taskSetId, agent: null, ownerId: account.id },
   ]);
-  expect((await admin.call('POST', tasks, { ...task, taskSetId })).status).toBe(409);
+  await admin.ok(409, 'POST', tasks, { ...task, taskSetId });
   const tags = { focus: 'Refunds', measures: 'skill' };
   await call('PATCH', tasks + '/' + draft.taskId, { tags });
   expect(await read(tasks + '?focus=Refunds&measures=skill')).toMatchObject([{ tags, taskSetId }]);
   expect(await read(tasks + '?focus=Refunds&measures=control')).toEqual([]);
-  expect((await admin.call('PATCH', tasks + '/' + draft.taskId, { taskSetId: id })).status).toBe(
-    400,
-  );
+  await admin.ok(400, 'PATCH', tasks + '/' + draft.taskId, { taskSetId: id });
 });
 
 test('copying a selected task version starts an independent private draft in another set', async () => {
@@ -94,7 +90,7 @@ test('copying a selected task version starts an independent private draft in ano
   const draft = privateDraftSchema.parse(await make(copy, destination));
   expect(draft.taskId).not.toBe(taskId);
   expect(draft).toMatchObject({ basedOnVersionId: null, content });
-  expect((await admin.call('POST', copy, destination)).status).toBe(409);
+  await admin.ok(409, 'POST', copy, destination);
   expect(await read(tasks + '?taskSetId=' + taskSetId)).toMatchObject([
     { ...task, taskId: draft.taskId, state: 'draft', number: 0, inUseVersionId: null },
   ]);
@@ -127,30 +123,27 @@ test('a project copy uses the destination set and never strands an archived task
   const destination = { projectId: id, taskSetId };
   const items = base + '/items/';
   const set = items + 'task_set/' + taskSetId;
-  expect(
-    (await admin.call('POST', path, { ...destination, projectId: sample.split('/').at(-1) }))
-      .status,
-  ).toBe(404);
+  await admin.ok(404, 'POST', path, { ...destination, projectId: sample.split('/').at(-1) });
   expect(await read(base + '/tasks')).toEqual([]);
   const { taskId } = privateDraftSchema.parse(await make(path, destination));
   const item = items + 'task/' + taskId;
   expect(await read(base + '/tasks')).toMatchObject([
     { taskId, taskSetId, number: 0, state: 'draft' },
   ]);
-  expect((await admin.call('DELETE', set)).status).toBe(409);
-  expect((await admin.call('POST', set + '/archive')).status).toBe(409);
+  await admin.ok(409, 'DELETE', set);
+  await admin.ok(409, 'POST', set + '/archive');
   await make(item + '/archive', {});
   await make(set + '/archive', {});
   expect(await read(base + '/task-sets')).toMatchObject([{ id, name: 'Project tasks' }]);
-  expect((await admin.call('POST', item + '/restore')).status).toBe(409);
-  expect((await admin.call('POST', path, { ...destination, key: 'NEXT' })).status).toBe(404);
-  expect((await admin.call('DELETE', set)).status).toBe(409);
+  await admin.ok(409, 'POST', item + '/restore');
+  await admin.ok(404, 'POST', path, { ...destination, key: 'NEXT' });
+  await admin.ok(409, 'DELETE', set);
   await make(set + '/restore', {});
   await make(item + '/restore', {});
   expect(await read(base + '/tasks')).toMatchObject([{ taskId, taskSetId }]);
   await call('DELETE', item);
   await call('DELETE', set);
-  expect((await admin.call('DELETE', items + 'task_set/' + id)).status).toBe(404);
+  await admin.ok(404, 'DELETE', items + 'task_set/' + id);
   expect(await read(sample + '/task-versions/' + original.versionId)).toMatchObject(original);
 });
 
@@ -251,16 +244,13 @@ test('disabled tasks remain readable but cannot be started by a saved version ID
   if (!first) throw new Error('Missing sample task');
   const { pair } = await channelPair(admin, sample, 'Single trial');
   const item = sample + '/items/task/' + first.taskId;
-  expect((await engineer.call('PUT', item + '/name', { name: 'Other name' })).status).toBe(403);
+  await engineer.ok(403, 'PUT', item + '/name', { name: 'Other name' });
   await call('PUT', item + '/availability', { disabled: true });
   try {
     expect(await read(sample + '/task-versions/' + first.versionId)).toMatchObject({
       disabled: true,
     });
-    expect(
-      (await admin.call('POST', sample + '/trials', { taskVersionId: first.versionId, ...pair }))
-        .status,
-    ).toBe(404);
+    await admin.ok(404, 'POST', sample + '/trials', { taskVersionId: first.versionId, ...pair });
   } finally {
     await call('PUT', item + '/availability', { disabled: false });
   }

@@ -24,14 +24,13 @@ test('a matrix estimates matching settings from earlier trials without sharing t
   const { pair, model } = await channelPair(admin, root, 'Estimate from use');
   for (const task of ['Priced calls', 'Order total']) {
     const { versionId: taskVersionId } = await platform.readTask(task);
-    const started = await engineer.call('POST', root + '/trials', { ...pair, taskVersionId });
-    expect(started.status).toBe(202);
-    await platform.waitForEnd(z.object({ id: z.guid() }).parse(started.body).id);
+    const started = await engineer.ok(202, 'POST', root + '/trials', { ...pair, taskVersionId });
+    await platform.waitForEnd(z.object({ id: z.guid() }).parse(started).id);
   }
   const address = await makeDraft(admin, project, { main: ['Order total'] });
   const { name, plan } = await readExperiment(admin, address);
   plan.prices[model.modelEntryVersionId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 5 };
-  expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
+  await admin.ok(200, 'PUT', address, { name, plan });
   const request = {
     modelConfigVersionIds: [pair.modelConfigVersionId],
     harnessConfigVersionIds: [pair.harnessConfigVersionId],
@@ -47,15 +46,13 @@ test('a matrix estimates matching settings from earlier trials without sharing t
     { source: 'platform default', tokens: 60000, costUsd: 0.1 },
   ];
   for (const path of ['/matrix/preview', '/matrix']) {
-    const result = matrixAnswerSchema.parse(
-      (await admin.call('POST', address + path, request)).body,
-    );
+    const result = matrixAnswerSchema.parse(await admin.read('POST', address + path, request));
     expect(result.estimate.configs).toMatchObject(expected);
   }
   const draft = await readExperiment(admin, address);
   expect(draft.estimate?.configs).toMatchObject(expected);
   expect(Object.keys(draft.trialAverages ?? {})).toEqual([draft.plan.baselineId]);
-  expect((await admin.call('POST', address + '/start')).status).toBe(202);
+  await admin.ok(202, 'POST', address + '/start');
   expect((await follow(address)).at(-1)?.estimate).toEqual(draft.estimate);
 });
 
@@ -76,7 +73,7 @@ test('the estimate uses earlier trials of the config version and stays fixed at 
   });
   expect(fewer?.averages.seconds).toBeGreaterThan(0);
   expect(fewer?.averages.seconds).toBeLessThan(71.25);
-  expect((await platform.admin.call('POST', address + '/start')).status).toBe(202);
+  await platform.admin.ok(202, 'POST', address + '/start');
   expect((await follow(address)).at(-1)?.estimate).toEqual(estimate);
 });
 
@@ -97,11 +94,8 @@ test('the estimate uses plan prices, but the spending cap counts reported cost f
   );
   const cap = { unit: 'usd', amount: 0.1 };
   const execution = { ...plan.execution, spendingCap: cap };
-  expect(
-    (await platform.admin.call('PUT', address, { name, plan: { ...plan, execution, prices } }))
-      .status,
-  ).toBe(200);
-  expect((await platform.admin.call('POST', address + '/start')).status).toBe(202);
+  await platform.admin.ok(200, 'PUT', address, { name, plan: { ...plan, execution, prices } });
+  await platform.admin.ok(202, 'POST', address + '/start');
   expect((await follow(address)).at(-1)).toMatchObject({
     state: 'paused',
     pause: { reason: 'spending cap reached', by: null },
@@ -116,13 +110,13 @@ test('the estimate uses plan prices, but the spending cap counts reported cost f
   expect(paused.budget?.shareUsed).toBeCloseTo(2.023);
   const raise = async (amount: number) =>
     platform.admin.call('PUT', address + '/spending-cap', { unit: 'usd', amount });
-  expect((await platform.admin.call('POST', address + '/resume')).status).toBe(409);
+  await platform.admin.ok(409, 'POST', address + '/resume');
   expect((await raise(0.2)).status).toBe(409);
   expect((await raise(0.2023)).status).toBe(409);
   const budgetPath = '/api/projects/' + platform.project + '/budget';
   const used = z
     .object({ spentUsd: z.number() })
-    .parse((await platform.admin.call('GET', budgetPath)).body);
+    .parse(await platform.admin.read('GET', budgetPath));
   await platform.admin.call('PUT', budgetPath, { amountUsd: used.spentUsd + 0.81 });
   expect((await raise(1.02)).status).toBe(409);
   expect(await raise(1)).toMatchObject({ status: 200, body: { state: 'running', pause: null } });
@@ -167,7 +161,7 @@ test('a token cap counts calls of all attempts, even when their cost is unknown'
   expect((await readTrials(address)).map(({ attempts }) => attempts.length)).toEqual([4, 0]);
   const budget = '/api/projects/' + platform.project + '/budget';
   try {
-    expect((await platform.admin.call('PUT', budget, { amountUsd: 0 })).status).toBe(200);
+    await platform.admin.ok(200, 'PUT', budget, { amountUsd: 0 });
     const raised = await platform.admin.call('PUT', address + '/spending-cap', {
       unit: 'tokens',
       amount: 9000,
@@ -185,7 +179,7 @@ test('agent calls reach the project budget during a run and the stream follows a
   const { project, admin } = platform;
   const url = '/api/projects/' + project + '/budget';
   const set = (amountUsd: number | null) => admin.call('PUT', url, { amountUsd });
-  const read = async () => projectBudgetSchema.parse((await admin.call('GET', url)).body);
+  const read = async () => projectBudgetSchema.parse(await admin.read('GET', url));
   const before = await read();
   await set(before.spentUsd + 0.2);
   try {

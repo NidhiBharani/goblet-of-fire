@@ -32,7 +32,7 @@ async function houseHarness() {
   const { admin, project } = platform;
   const harness = harnessConfigVersionSchema
     .array()
-    .parse((await admin.call('GET', '/api/projects/' + project + '/harness-configs')).body)
+    .parse(await admin.read('GET', '/api/projects/' + project + '/harness-configs'))
     .find((v) => v.name === 'House harness');
   if (!harness) throw new Error('Missing House harness');
   return harness;
@@ -46,9 +46,8 @@ async function prepareMemory() {
   const house = await houseHarness();
   const reason = 'Check memory across sessions';
   const make = async (path: string, body: Record<string, unknown>) => {
-    const answer = await admin.call('POST', root + '/' + path, { ...body, reason });
-    expect(answer.status).toBe(201);
-    return z.object({ versionId: z.string() }).parse(answer.body).versionId;
+    const answer = await admin.ok(201, 'POST', root + '/' + path, { ...body, reason });
+    return z.object({ versionId: z.string() }).parse(answer).versionId;
   };
   const seedMemoryVersionId = await make('seed-memories', {
     name: 'Blue',
@@ -159,7 +158,7 @@ test('standalone retries start from the pinned instructions, skills and seed aft
     memoryMode: 'on_from_seed',
   });
   const pinned = harnessConfigVersionSchema.parse(
-    (await admin.call('GET', root + '/harness-config-versions/' + harnessConfigVersionId)).body,
+    await admin.read('GET', root + '/harness-config-versions/' + harnessConfigVersionId),
   );
   await make('harness-configs/' + pinned.configId + '/versions', {
     baseVersionId: harnessConfigVersionId,
@@ -262,9 +261,8 @@ test('memory and the step budget are checked by what each harness loaded and whe
   const root = '/api/projects/' + project;
   const house = await houseHarness();
   const make = async (path: string, body: Record<string, unknown>) => {
-    const answer = await admin.call('POST', root + '/' + path, { ...body, reason: 'Evidence' });
-    expect(answer.status).toBe(201);
-    return z.object({ versionId: z.string() }).parse(answer.body).versionId;
+    const answer = await admin.ok(201, 'POST', root + '/' + path, { ...body, reason: 'Evidence' });
+    return z.object({ versionId: z.string() }).parse(answer).versionId;
   };
   const seedMemoryVersionId = await make('seed-memories', { name: 'Red', text: 'Orders are red.' });
   for (const [name, memoryMode, stepBudget] of [

@@ -19,13 +19,7 @@ beforeAll(async () => {
   platform = await WholePlatform.start({ WIDEST_NETWORK_POLICY: 'internet' });
 });
 
-afterAll(async () => {
-  try {
-    await platform.waitUntilClean();
-  } finally {
-    await platform.stop();
-  }
-});
+afterAll(() => platform.stopClean());
 
 test('under Limited the harness fetches pages of an allowed domain with its own tools', async () => {
   const trial = await platform.runTrial('Page fetch');
@@ -366,7 +360,7 @@ test("in an experiment a Limited task reaches its domains that the experiment's 
 
   const addresses = ['allowed.example', 'other.example'];
   const open = await makeDraft(admin, project, { ...pair, main: [task], execution: { addresses } });
-  expect((await admin.call('POST', `${open}/start`)).status).toBe(202);
+  await admin.ok(202, 'POST', `${open}/start`);
   await vi.waitFor(
     async () => {
       expect((await readExperiment(admin, open)).state).toBe('completed');

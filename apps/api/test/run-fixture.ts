@@ -1,5 +1,4 @@
-import { setTimeout } from 'node:timers/promises';
-import { afterAll, beforeAll, expect } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 import { z } from 'zod';
 import {
   experimentTrialsSchema,
@@ -8,11 +7,9 @@ import {
 import { runEventsSchema, type RunEvent } from '../src/experiments/run-event.schema.js';
 import { validitySchema, type Validity } from '../src/experiments/validity.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
-import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
+import { readExperiment, startPlan, type NamedPlan } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
-
-import { record } from './test-clock.js';
 
 /** Fewer than a round of these experiments holds trials, so that some always have to wait. */
 export const PLACES = 3;
@@ -28,13 +25,7 @@ beforeAll(async () => {
   });
 });
 
-afterAll(async () => {
-  try {
-    await platform.waitUntilClean();
-  } finally {
-    await platform.stop();
-  }
-});
+afterAll(() => platform.stopClean());
 
 const listSchema = z.array(z.object({ id: z.string(), name: z.string(), state: z.string() }));
 
@@ -47,39 +38,24 @@ export async function stateInList(address: string): Promise<string | undefined> 
 }
 
 export async function start(plan: NamedPlan, seed?: number): Promise<string> {
-  const scripted = [...plan.main, ...(plan.other ?? [])].some((name) =>
-    ['Harness crash', 'Long wait', 'Short wait'].includes(name),
-  );
-  const address = await makeDraft(
-    platform.admin,
-    platform.project,
-    scripted ? { ...plan, baseline: 'Script tools', compared: ['Script comparison'] } : plan,
-  );
-  const answer = await platform.admin.call('POST', `${address}/start`, { seed });
-  expect(answer).toMatchObject({ status: 202, body: { state: 'running' } });
-  return address;
+  return startPlan(platform.admin, platform.project, plan, seed);
 }
 
 /** Follows an experiment until it is no longer Running, and gives every reading of it on the way. */
 export async function follow(address: string, look: () => Promise<void> = async () => {}) {
-  const since = performance.now();
-  try {
-    const readings: ExperimentAnswer[] = [];
-    const deadline = Date.now() + 170_000;
-    for (;;) {
+  const readings: ExperimentAnswer[] = [];
+  return platform.waitFor(
+    () => `the experiment to end, and its lock is ${JSON.stringify(readings.at(-1)?.lock)}`,
+    async () => {
       const experiment = await readExperiment(platform.admin, address);
       readings.push(experiment);
       if (experiment.state !== 'running') return readings;
-      if (Date.now() > deadline) {
-        const log = await platform.compose('logs', '--tail', '40', 'orchestrator');
-        throw new Error(`Still running: ${JSON.stringify(experiment.lock)}\n${log}`);
-      }
       await look();
-      await setTimeout(100);
-    }
-  } finally {
-    record('wait', since, performance.now());
-  }
+      return undefined;
+    },
+    170,
+    100,
+  );
 }
 
 /** Every trial of an experiment as its own route gives it, in the run order. */
@@ -92,7 +68,7 @@ export async function readTrials(address: string): Promise<TrialAnswer[]> {
 }
 
 export async function readEvents(address: string): Promise<RunEvent[]> {
-  return runEventsSchema.parse((await platform.admin.call('GET', `${address}/run-events`)).body);
+  return runEventsSchema.parse(await platform.admin.read('GET', `${address}/run-events`));
 }
 
 /** When the first attempt of each trial started, the earliest first. */
@@ -118,14 +94,15 @@ export async function waitForCounts(
   address: string,
   until: (trials: NonNullable<ExperimentAnswer['lock']>['trials']) => boolean,
 ): Promise<ExperimentAnswer> {
-  const deadline = Date.now() + 90_000;
-  for (;;) {
-    const experiment = await readExperiment(platform.admin, address);
-    if (experiment.lock && until(experiment.lock.trials)) return experiment;
-    if (Date.now() > deadline) {
-      const log = await platform.compose('logs', '--tail', '40', 'orchestrator');
-      throw new Error(`Still waiting: ${JSON.stringify(experiment.lock)}\n${log}`);
-    }
-    await setTimeout(100);
-  }
+  let lock: ExperimentAnswer['lock'] = null;
+  return platform.waitFor(
+    () => `other counts of trials than in ${JSON.stringify(lock)}`,
+    async () => {
+      const experiment = await readExperiment(platform.admin, address);
+      ({ lock } = experiment);
+      return lock && until(lock.trials) ? experiment : undefined;
+    },
+    90,
+    100,
+  );
 }

@@ -133,7 +133,7 @@ Behaviour tests use these four boundaries. See the [assertion map](test-splits.m
 | Sign-in | Helpers use the API. The admin journey uses the single-use link and sign-in screen. |
 | `experiments.test.ts`, `deployments.test.ts` | Direct SQL adds a publication without a review, and dated model calls to a chat reply. The API shows what follows from them. |
 | `trials.test.ts`, `email.test.ts` | Direct SQL checks version and activity immutability. Only admin item deletion can remove versions via a transaction-local setting. |
-| `orchestrator.test.ts` | Lock rows to overlap grading and reading. The test relies on attempt-first writes and trial-first reads. Other cases reorder physical trace storage and send invalid JSON on Redis `trial-changes`. |
+| `orchestrator.test.ts` | Lock rows to overlap grading and reading. The test relies on attempt-first writes and trial-first reads. Direct SQL adds a rubric test that always fails, which no route can. Other cases reorder physical trace storage and send invalid JSON on Redis `trial-changes`. |
 | `model-calls.test.ts` | Compare stored rows and trace events before and after redeployment. The API exposes totals. |
 
 | Additional check | Files and scope |

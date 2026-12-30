@@ -2,25 +2,21 @@ import { containsRow } from './contains-row.js';
 import { Database } from '../src/database/database.js';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Visitor, type StartedApi, startApi } from './platform.js';
 import { startInbox } from './services.js';
 import { readMail } from './inbox.js';
 import { emailKinds } from '../src/email/email.schema.js';
 
 let inbox: Awaited<ReturnType<typeof startInbox>>;
-let platform: Platform;
-let api: Awaited<ReturnType<Platform['startApi']>>;
+let api: StartedApi;
 let admin: Visitor;
 beforeAll(async () => {
   inbox = await startInbox();
-  platform = await Platform.start({ INBOX_HOST: inbox.host, INBOX_SMTP_PORT: String(inbox.port) });
-  api = await platform.startApi();
-  admin = new Visitor(api.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  api = await startApi({ INBOX_HOST: inbox.host, INBOX_SMTP_PORT: String(inbox.port) });
+  ({ admin } = api);
 });
 afterAll(async () => {
-  await api.app.close();
-  await platform.stop();
+  await api.stop();
   await inbox.stop();
 });
 
@@ -44,7 +40,7 @@ test('local inbox, write-only credentials, a server error and retry without losi
   const password = newPassword();
   const refusal = await admin.call('PUT', '/api/mail-server', { ...server, password });
   expect(z.object({ message: z.string() }).parse(refusal.body).message).toContain('SECRETS_KEY');
-  const keyed = await platform.startApi({
+  const keyed = await api.platform.startApi({
     env: { SECRETS_KEY: newPassword() + newPassword() + newPassword().slice(0, 16) },
   });
   try {
@@ -66,9 +62,7 @@ test('local inbox, write-only credentials, a server error and retry without losi
     .object({ success: z.literal(false), error: z.string() })
     .parse((await send()).body);
   expect(failed.error).toMatch(/refused/i);
-  expect((await admin.call('POST', '/api/invitations', { email: to, admin: true })).status).toBe(
-    201,
-  );
+  await admin.ok(201, 'POST', '/api/invitations', { email: to, admin: true });
   const rows = async () =>
     z
       .array(
@@ -81,7 +75,7 @@ test('local inbox, write-only credentials, a server error and retry without losi
           })
           .loose(),
       )
-      .parse((await admin.call('GET', '/api/emails')).body);
+      .parse(await admin.read('GET', '/api/emails'));
   await expect
     .poll(async () => (await rows())[0]?.tries, { timeout: 15000 })
     .toBeGreaterThanOrEqual(2);
@@ -90,7 +84,7 @@ test('local inbox, write-only credentials, a server error and retry without losi
   expect(row?.lastError).toMatch(/refused/i);
   expect(row).not.toHaveProperty('text');
   await admin.call('PUT', '/api/mail-server', server);
-  expect((await admin.call('POST', `/api/emails/${row?.id ?? ''}/send-again`)).status).toBe(202);
+  await admin.ok(202, 'POST', `/api/emails/${row?.id ?? ''}/send-again`);
   expect(await readMail(inbox.url, to, 'Invitation to Goblet of Fire')).toContain('/invitation/');
   await expect.poll(async () => (await rows())[0]?.state).toBe('sent');
 });
@@ -111,24 +105,19 @@ test('all thirteen email kinds have wording and only the four account kinds are 
 test('mail preferences belong to the signed-in account and required emails stay on', async () => {
   const path = '/api/account/emails';
   for (const kind of ['email_confirmation', 'password_reset', 'invitation', 'access_change']) {
-    expect((await admin.call('PUT', path, [{ kind, on: false }])).status).toBe(400);
+    await admin.ok(400, 'PUT', path, [{ kind, on: false }]);
   }
   for (const on of [false, true]) {
-    const changed = await admin.call('PUT', path, [{ kind: 'access_request', on }]);
-    expect(changed.status).toBe(200);
+    await admin.ok(200, 'PUT', path, [{ kind: 'access_request', on }]);
     expect((await admin.call('GET', path)).body).toContainEqual({
       kind: 'access_request',
       required: false,
       on,
     });
   }
-  expect(
-    (
-      await admin.call('PUT', path, [
-        { kind: 'access_request', on: false, accountId: crypto.randomUUID() },
-      ])
-    ).status,
-  ).toBe(400);
+  await admin.ok(400, 'PUT', path, [
+    { kind: 'access_request', on: false, accountId: crypto.randomUUID() },
+  ]);
 });
 
 test('activity lists settings and sign-ins without mail credentials and refuses rewriting history', async () => {

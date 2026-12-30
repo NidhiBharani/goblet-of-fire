@@ -1,47 +1,27 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
-import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
-import {
-  newPassword,
-  Platform,
-  sampleProject,
-  usePasswordLink,
-  versionsToRun,
-  Visitor,
-} from './platform.js';
+import { makeDraft, readExperiment, type NamedPlan, recallTasks } from './experiment-drafts.js';
+import { newPassword, versionsToRun, Visitor, type StartedApi, startApi } from './platform.js';
 
 const anyId: unknown = expect.any(String);
 
-const testPassword = newPassword();
-
 /** There is no orchestrator here, so what is started stays as the start left it. */
 const anyText: unknown = expect.any(String);
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
 let secondEngineer: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
-  secondEngineer = new Visitor(started.origin);
-  await secondEngineer.signIn('second-engineer@test.example', testPassword);
-  project = await sampleProject(engineer);
+  api = await startApi({ TEST_ACCOUNTS_PASSWORD: newPassword(), TEST_TASKS: '1' });
+  ({ admin, projectId: project } = api);
+  engineer = await api.signIn('engineer');
+  secondEngineer = await api.signIn('second-engineer');
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 const small = { main: ['Recall 01, second model only'] };
 
@@ -62,7 +42,7 @@ test('only the owner or an admin starts a draft', async () => {
     status: 202,
     body: { state: 'running' },
   });
-  expect((await admin.call('POST', `${alsoEngineers}/start`)).status).toBe(202);
+  await admin.ok(202, 'POST', `${alsoEngineers}/start`);
   expect(await families()).toEqual(['gpt-6', 'mistral']);
   // Who starts it does not become its owner.
   expect(await readExperiment(engineer, alsoEngineers)).toMatchObject({
@@ -206,8 +186,7 @@ test('the settings applied wait for the last trial, and a draft has nothing to c
 });
 
 async function readTrials(address: string) {
-  const { status, body } = await engineer.call('GET', `${address}/trials`);
-  expect(status).toBe(200);
+  const body = await engineer.ok(200, 'GET', `${address}/trials`);
   return experimentTrialsSchema.parse(body);
 }
 
@@ -295,8 +274,7 @@ test('every round holds each config once, on one task and trial number, and the 
 test('the same seed gives the same order, and another seed another', async () => {
   const orderWith = async (body?: object) => {
     const address = await makeDraft(engineer, project, mixed);
-    const { status } = await engineer.call('POST', `${address}/start`, body);
-    expect(status).toBe(202);
+    await engineer.ok(202, 'POST', `${address}/start`, body);
     const { plan, lock } = await readExperiment(engineer, address);
     // Each draft has private versions of its configs, so name them by their place in the plan.
     const planned = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
@@ -317,7 +295,7 @@ test('the same seed gives the same order, and another seed another', async () =>
 
 test.each([-1, 1.5, 2 ** 31, 'seven'])('%s is no seed', async (seed) => {
   const address = await makeDraft(engineer, project, small);
-  expect((await engineer.call('POST', `${address}/start`, { seed })).status).toBe(400);
+  await engineer.ok(400, 'POST', `${address}/start`, { seed });
 });
 
 test('a trial started from a task is in no run and no experiment, and counts by itself', async () => {
@@ -365,10 +343,7 @@ test('a plan with more trials than can be written at once is refused', async () 
 });
 
 test('ten main tasks, three configs and five repetitions lock 150 trials and two comparisons', async () => {
-  const main = Array.from(
-    { length: 10 },
-    (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
-  );
+  const main = recallTasks(10);
   const address = await makeDraft(engineer, project, {
     main,
     compared: ['Second model', 'Second build'],
@@ -378,7 +353,7 @@ test('ten main tasks, three configs and five repetitions lock 150 trials and two
   expect(review).toMatchObject({ ready: true, mainTaskCount: 10, trialCount: 150 });
   expect(estimate?.configs.map((c) => c.trials)).toEqual([50, 50, 50]);
   const unset = { name, plan: { ...plan, taskSetVersionId: null } };
-  expect((await engineer.call('PUT', address, unset)).status).toBe(400);
+  await engineer.ok(400, 'PUT', address, unset);
   expect(await engineer.call('POST', address + '/start')).toMatchObject({
     status: 202,
     body: { plan, estimate, lock: { plannedComparisons: 2 } },
@@ -428,10 +403,10 @@ test('an exploratory pair gives no figures before completion and accepts no inst
   const { plan } = await readExperiment(engineer, address);
   const [one, two] = plan.compared.map(({ configVersionId }) => configVersionId);
   const pair = `${address}/results/exploratory?baselineId=${one ?? ''}&configVersionId=${two ?? ''}`;
-  expect((await engineer.call('GET', pair)).status).toBe(409);
+  await engineer.ok(409, 'GET', pair);
   await engineer.call('POST', `${address}/start`);
-  expect((await engineer.call('GET', pair)).status).toBe(409);
-  expect((await engineer.call('GET', `${pair}&exploratory=false`)).status).toBe(400);
+  await engineer.ok(409, 'GET', pair);
+  await engineer.ok(400, 'GET', `${pair}&exploratory=false`);
 });
 
 test('the locked grid counts tasks by distinct grader or by what each task measures', async () => {
@@ -573,19 +548,18 @@ test('a saved plan and the single trial both recheck a family edit before starti
   const versions = await versionsToRun(admin, project);
   const first = z
     .array(z.object({ entry: z.looseObject({ settings: z.record(z.string(), z.json()) }) }))
-    .parse((await admin.call('GET', path)).body)[0];
+    .parse(await admin.read('GET', path))[0];
   if (!first) throw new Error('Missing family');
   const entry = {
     ...first.entry,
     models: [],
     settings: { ...first.entry.settings, tool_calls: { support: 'unknown' } },
   };
-  const edit = await admin.call('POST', path, {
+  await admin.ok(201, 'POST', path, {
     baseNumber: 1,
     entry,
     reason: 'Tool calls under review',
   });
-  expect(edit.status).toBe(201);
   try {
     const after = await readExperiment(engineer, draft);
     expect(after.review.ready).toBe(false);
@@ -600,15 +574,11 @@ test('a saved plan and the single trial both recheck a family edit before starti
     ).toMatchObject(refusal);
     expect((await readExperiment(engineer, draft)).state).toBe('draft');
   } finally {
-    expect(
-      (
-        await admin.call('POST', path, {
-          baseNumber: 2,
-          entry: first.entry,
-          reason: 'Restore family support',
-        })
-      ).status,
-    ).toBe(201);
+    await admin.ok(201, 'POST', path, {
+      baseNumber: 2,
+      entry: first.entry,
+      reason: 'Restore family support',
+    });
   }
 });
 test('reordering keeps every task in its own set and publishes only the previewed order', async () => {
@@ -638,9 +608,9 @@ test('reordering keeps every task in its own set and publishes only the previewe
       taskSetId: id,
     }),
   );
-  expect((await admin.call('POST', sets, { name: 'Shared', taskIds: order })).status).toBe(400);
+  await admin.ok(400, 'POST', sets, { name: 'Shared', taskIds: order });
   for (const taskIds of [order.slice(1), [...order, other.taskId]]) {
-    expect((await admin.call('PUT', set + '/tasks', { taskIds })).status).toBe(409);
+    await admin.ok(409, 'PUT', set + '/tasks', { taskIds });
   }
   expect(await read(set + '/changes')).toMatchObject({ taskVersionIds: before });
   await admin.call('PUT', set + '/tasks', { taskIds: order.toReversed() });
@@ -655,7 +625,7 @@ test('reordering keeps every task in its own set and publishes only the previewe
   ).toEqual(order.toReversed());
   const versions = set + '/versions';
   const note = 'Reverse order';
-  expect((await admin.call('POST', versions, { taskVersionIds: before, note })).status).toBe(409);
+  await admin.ok(409, 'POST', versions, { taskVersionIds: before, note });
   const published = await make(versions, { taskVersionIds, note });
   expect(published).toMatchObject({ taskVersionIds });
   await admin.call('PUT', set + '/tasks', { taskIds: order });
@@ -678,18 +648,14 @@ test('reordering keeps every task in its own set and publishes only the previewe
     .array(z.object({ id: z.string() }))
     .parse(await read(versions))
     .at(-1);
-  expect(
-    (
-      await admin.call('PUT', draft, {
-        name: 'Outside',
-        plan: {
-          ...plan,
-          taskSetVersionId: firstSet?.id,
-          tasks: [{ taskVersionId: outside, main: true }],
-        },
-      })
-    ).status,
-  ).toBe(400);
+  await admin.ok(400, 'PUT', draft, {
+    name: 'Outside',
+    plan: {
+      ...plan,
+      taskSetVersionId: firstSet?.id,
+      tasks: [{ taskVersionId: outside, main: true }],
+    },
+  });
 });
 
 test('a duration estimate cannot use more places than the workers have', async () => {

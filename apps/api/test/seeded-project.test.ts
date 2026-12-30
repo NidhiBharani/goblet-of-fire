@@ -1,29 +1,20 @@
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { harnessesFolder, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { harnessesFolder, Visitor, type StartedApi, startApi } from './platform.js';
 
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  platform = await Platform.start();
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  const [first] = await projects();
-  project = `/api/projects/${first?.id ?? ''}`;
+  api = await startApi();
+  ({ admin } = api);
+  project = `/api/projects/${api.projectId}`;
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 async function projects() {
   const { body } = await admin.call('GET', '/api/session');
@@ -33,14 +24,12 @@ async function projects() {
 
 /** What a list route answers: at least the id of each version it names. */
 async function list(kind: string) {
-  const { status, body } = await admin.call('GET', `${project}/${kind}`);
-  expect(status).toBe(200);
+  const body = await admin.ok(200, 'GET', `${project}/${kind}`);
   return z.array(z.looseObject({ versionId: z.string() })).parse(body);
 }
 
 async function read(path: string): Promise<unknown> {
-  const { status, body } = await admin.call('GET', `${project}/${path}`);
-  expect(status).toBe(200);
+  const body = await admin.ok(200, 'GET', `${project}/${path}`);
   return body;
 }
 
@@ -101,9 +90,8 @@ test('setup pins a runnable House pair and four starter harnesses with independe
     modelConfigVersionId: house?.versionId,
     harnessConfigVersionId: saved.find((v) => v.name === 'House harness')?.versionId,
   };
-  const resolved = await admin.call('POST', project + '/resolve-config', pair);
-  expect(resolved.status).toBe(201);
-  expect(resolved.body).toMatchObject({
+  const resolved = await admin.ok(201, 'POST', project + '/resolve-config', pair);
+  expect(resolved).toMatchObject({
     ...pair,
     name: 'House model v1 / House harness v1',
     harness: z.object({ name: z.string(), version: z.string() }).parse(firstManifest()),
@@ -177,7 +165,7 @@ test('starting again changes nothing', async () => {
   ];
   const before = await readAll();
 
-  await platform.setUp();
+  await api.platform.setUp();
 
   expect(await readAll()).toEqual(before);
 });
@@ -186,7 +174,7 @@ test.each(['model-config-versions', 'harness-config-versions', 'task-versions'])
   'a version that is not there (%s)',
   async (kind) => {
     for (const id of ['not-an-id', '00000000-0000-7000-8000-000000000000']) {
-      expect((await admin.call('GET', `${project}/${kind}/${id}`)).status).toBe(404);
+      await admin.ok(404, 'GET', `${project}/${kind}/${id}`);
     }
   },
 );

@@ -2,7 +2,7 @@ import { taskVersionListSchema, taskVersionSchema } from '../src/tasks/task.sche
 import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { test, expect } from 'vitest';
-import { Platform, newPassword, Visitor, usePasswordLink } from './platform.js';
+import { startApi } from './platform.js';
 import { projectListSchema } from '../src/projects/project.schema.js';
 import {
   experimentListSchema,
@@ -13,15 +13,11 @@ import { resultsSchema, taskResultsSchema } from '../src/experiments/results.sch
 import { trialSchema } from '../src/trials/trial.schema.js';
 
 test('first start without keys serves one read-only recorded verdict and trace across restarts', async () => {
-  const platform = await Platform.start();
-  const { app, origin } = await platform.startApi();
+  const api = await startApi({}, { samples: true });
   try {
-    const admin = new Visitor(origin);
-    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
+    const { admin } = api;
     const demos = async () =>
-      projectListSchema
-        .parse((await admin.call('GET', '/api/projects')).body)
-        .filter((p) => p.demo);
+      projectListSchema.parse(await admin.read('GET', '/api/projects')).filter((p) => p.demo);
     const [project] = await demos();
     if (!project) throw new Error('Missing demo recording.');
     const root = '/api/projects/' + project.id;
@@ -68,17 +64,13 @@ test('first start without keys serves one read-only recorded verdict and trace a
     expect(taskVersionListSchema.parse(await get('/task-versions'))).toContainEqual(
       expect.objectContaining({ versionId: trial.task.versionId, taskSetId: project.id }),
     );
-    expect(
-      (await admin.call('GET', root + '/task-versions/' + trial.task.versionId + '/validation'))
-        .status,
-    ).toBe(200);
+    await admin.ok(200, 'GET', root + '/task-versions/' + trial.task.versionId + '/validation');
     expect(trial.demoSource).toContain('canned model');
     expect(trial.attempts[0]?.trace.length).toBeGreaterThan(0);
-    expect((await admin.call('POST', root + '/experiments', { name: 'New' })).status).toBe(403);
-    await platform.setUp({ samples: true });
+    await admin.ok(403, 'POST', root + '/experiments', { name: 'New' });
+    await api.platform.setUp({ samples: true });
     expect(await demos()).toEqual([project]);
   } finally {
-    await app.close();
-    await platform.stop();
+    await api.stop();
   }
 });

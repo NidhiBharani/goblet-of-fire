@@ -216,9 +216,7 @@ test('a copy of a completed experiment is a draft with its plan, and none of its
   if (!completed) throw new Error('Missing completed experiment');
   expect(completed).toMatchObject({ state: 'completed', lock: { trials: { finished: 2 } } });
 
-  const { status, body } = await platform.admin.call('POST', `${address}/copies`);
-
-  expect(status).toBe(201);
+  const body = await platform.admin.ok(201, 'POST', `${address}/copies`);
   const { id } = madeExperimentSchema.parse(body);
   const copy = `/api/projects/${platform.project}/experiments/${id}`;
   const copied = await readExperiment(platform.admin, copy);
@@ -238,7 +236,7 @@ test('a copy of a completed experiment is a draft with its plan, and none of its
 
 test('a comparison runs the same task in the exact releases selected by its configs', async () => {
   const { admin, project } = platform;
-  const sections = adapterListSchema.parse((await admin.call('GET', '/api/adapters')).body);
+  const sections = adapterListSchema.parse(await admin.read('GET', '/api/adapters'));
   const pair = sections.find(({ builds }) => builds.length > 1);
   const [latest, earlier] = pair?.builds ?? [];
   if (!latest || !earlier) throw new Error('Expected two shipped releases');
@@ -250,13 +248,12 @@ test('a comparison runs the same task in the exact releases selected by its conf
     ['Earlier release', earlier],
     ['Latest release', latest],
   ] as const) {
-    const made = await admin.call('POST', '/api/projects/' + project + '/harness-configs', {
+    await admin.ok(201, 'POST', '/api/projects/' + project + '/harness-configs', {
       name,
       harnessBuildId: build.id,
       settings: { memoryMode: 'on', stepBudget: 28 },
       reason: 'Independent release comparison',
     });
-    expect(made.status).toBe(201);
   }
   const baseline = ['House model', 'Earlier release'] as const;
   const compared = ['House model', 'Latest release'] as const;
@@ -266,7 +263,7 @@ test('a comparison runs the same task in the exact releases selected by its conf
     { baseline, compared: [compared], main: [task] },
     'Harness upgrade',
   );
-  expect((await admin.call('POST', `${address}/start`, {})).status).toBe(202);
+  await admin.ok(202, 'POST', `${address}/start`, {});
   await follow(address);
   const trials = await readTrials(address);
   expect(trials).toHaveLength(2);

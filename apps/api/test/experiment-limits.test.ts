@@ -1,16 +1,13 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
   limitsInForceSchema,
   type LimitsInForce,
 } from '../src/experiment-limits/experiment-limits.schema.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Visitor, type StartedApi, startApi } from './platform.js';
 
-let platform: Platform;
-let app: NestExpressApplication;
+let api: StartedApi;
 let admin: Visitor;
 let engineer: Visitor;
-const testPassword = newPassword();
 
 const address = '/api/experiment-limits';
 const anyTime: unknown = expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/);
@@ -27,22 +24,15 @@ const sheet = {
 };
 
 beforeAll(async () => {
-  platform = await Platform.start({
-    TEST_ACCOUNTS_PASSWORD: testPassword,
+  api = await startApi({
+    TEST_ACCOUNTS_PASSWORD: newPassword(),
     WIDEST_NETWORK_POLICY: 'limited',
   });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', testPassword);
+  ({ admin } = api);
+  engineer = await api.signIn('engineer');
 });
 
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
+afterAll(() => api.stop());
 
 test('a config editor can read just the token ceiling for a harness', async () => {
   expect(await engineer.call('GET', address + '/token-budget')).toEqual({
@@ -76,8 +66,7 @@ test('a fresh platform has the limits of the Settings sheet, set by the platform
 });
 
 async function inForce(): Promise<LimitsInForce> {
-  const { status, body } = await engineer.call('GET', address);
-  expect(status).toBe(200);
+  const body = await engineer.ok(200, 'GET', address);
   return limitsInForceSchema.parse(body);
 }
 
@@ -104,7 +93,7 @@ test('a save makes the next version, and each limit names who gave it its value'
     status: 200,
     body: [first, second, third].map(({ number, saved, limits }) => ({ number, saved, limits })),
   });
-  expect((await engineer.call('GET', versions)).status).toBe(403);
+  await engineer.ok(403, 'GET', versions);
 });
 
 test('saves made at once each get a version of their own', async () => {
@@ -179,7 +168,7 @@ test('an address is kept once, as the egress proxy compares it', async () => {
 
 test('under No internet no address is accepted, and under Internet one is', async () => {
   const saveUnder = async (widest: string, addresses: string[]) => {
-    const other = await platform.startApi({ env: { WIDEST_NETWORK_POLICY: widest } });
+    const other = await api.platform.startApi({ env: { WIDEST_NETWORK_POLICY: widest } });
     const visitor = new Visitor(other.origin);
     visitor.cookie = admin.cookie;
     const answer = await visitor.call('POST', address, { ...sheet, addresses });

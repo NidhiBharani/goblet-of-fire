@@ -22,18 +22,14 @@ test('Playground pins a private saved version and replays messages under unsaved
     },
   });
   const { id } = z.object({ id: z.guid() }).parse(original);
-  expect(
-    (await admin.call('POST', path + '/' + id + '/messages', { text: 'Refund limit?' })).status,
-  ).toBe(202);
+  await admin.ok(202, 'POST', path + '/' + id + '/messages', { text: 'Refund limit?' });
   const before = await read(path + '/' + id);
   const overrides = {
     maxOutputTokens: 512,
     stepBudget: 19,
     instructions: 'Always ask for a receipt.',
   };
-  expect((await engineer.call('POST', path, { ...pair, overrides, replayOf: id })).status).toBe(
-    404,
-  );
+  await engineer.ok(404, 'POST', path, { ...pair, overrides, replayOf: id });
   const replay = await make(path, { ...pair, overrides, replayOf: id });
   expect(replay).toMatchObject({
     deploymentId: null,
@@ -49,12 +45,12 @@ test('Playground pins a private saved version and replays messages under unsaved
   expect(await read(sample + '/deployments')).toEqual(deployments);
   expect(await read(sample + '/experiments')).toEqual(experiments);
   expect((await engineer.call('GET', path)).body).toEqual([]);
-  expect((await engineer.call('GET', path + '/' + id)).status).toBe(404);
+  await engineer.ok(404, 'GET', path + '/' + id);
   expect(await read(sample + '/model-config-versions')).toEqual(models);
   expect(await read(sample + '/harness-config-versions')).toEqual(harnesses);
   const budget = sample + '/budget';
   try {
-    expect((await admin.call('PUT', budget, { amountUsd: 0 })).status).toBe(200);
+    await admin.ok(200, 'PUT', budget, { amountUsd: 0 });
     expect(await admin.call('POST', path, { ...pair, overrides, replayOf: id })).toMatchObject({
       status: 409,
       body: { code: 'project_budget' },
@@ -94,7 +90,7 @@ test('Playground offers saved components and explains incompatible private overr
     { ...pair, deploymentId: model.versionId },
     { ...pair, overrides: { profiles: { mode: 'none' } } },
   ])
-    expect((await admin.call('POST', sample + '/chats', body)).status).toBe(400);
+    await admin.ok(400, 'POST', sample + '/chats', body);
   const ok = await make(sample + '/chat-options', { ...pair, overrides: { stepBudget: 9 } });
   expect(ok).toMatchObject({ name: 'Help v1 / Help v1', settings: { stepBudget: 9 } });
 });
@@ -106,9 +102,7 @@ test('Playground keeps private changes visible in history when the saved version
   expect(changed).toMatchObject({ config: { ...pair, overrides } });
   const chat = path + '/' + z.object({ id: z.guid() }).parse(changed).id;
   expect(await read(chat)).toMatchObject({ config: { ...pair, overrides } });
-  expect(
-    (await admin.call('POST', '/api/model-entries/' + model.modelEntryId + '/disable', {})).status,
-  ).toBe(201);
+  await admin.ok(201, 'POST', '/api/model-entries/' + model.modelEntryId + '/disable', {});
   const refused = await admin.call('POST', chat + '/messages', {
     text: 'Do not substitute a different version.',
   });

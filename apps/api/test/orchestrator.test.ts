@@ -1,4 +1,5 @@
 import { runConfigName, scriptHarness } from './platform.js';
+import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { Queue } from 'bullmq';
@@ -17,6 +18,7 @@ import {
   usesATool,
 } from './trial-answers.js';
 import { docker, waitToConnect } from './whole-platform.js';
+import { createTask, saveVersion, accept } from './task-authoring.js';
 
 const anyTime: unknown = expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/);
 
@@ -623,15 +625,11 @@ test('each installed harness gives a timed trace with usage at the corresponding
     .parse(await get('/api/harness-builds'));
   for (const harness of new Set(builds.map((b) => b.name))) {
     const name = 'Inspection ' + harness;
-    expect(
-      (
-        await platform.admin.call('POST', path + '/harness-configs', {
-          name,
-          reason: 'Inspect the trace',
-          harnessBuildId: builds.find((b) => b.name === harness)?.id,
-        })
-      ).status,
-    ).toBe(201);
+    await platform.admin.ok(201, 'POST', path + '/harness-configs', {
+      name,
+      reason: 'Inspect the trace',
+      harnessBuildId: builds.find((b) => b.name === harness)?.id,
+    });
     const trial = await platform.runTrial('Order total', ['House model', name]);
     const { trace, steps } = lastAttempt(trial);
     expect(trace.every((e) => Number.isFinite(Date.parse(e.time)))).toBe(true);
@@ -681,26 +679,18 @@ describe('ordered TaskSteps', () => {
     },
     calls?: number,
   ) {
-    const project = '/api/projects/' + platform.project;
-    const { taskId } = z.object({ taskId: z.guid() }).parse(
-      (
-        await platform.admin.call('POST', project + '/tasks', {
-          key: name,
-          name,
-          taskSetId: platform.project,
-          reviewMode: 'none',
-          tags: { focus: 'History', measures: 'control' },
-        })
-      ).body,
-    );
-    const task = project + '/tasks/' + taskId;
+    const { task } = await createTask(platform.admin, platform.project, {
+      key: name,
+      reviewMode: 'none',
+      tags: { focus: 'History', measures: 'control' },
+    });
     const step = (prompt: string, expected: string) => ({
       prompt,
       session: 1,
       answer: { finalAnswer: expected },
       checks: [{ type: 'final_answer_equals', name: 'Reply', expected }],
     });
-    await platform.admin.call('PUT', task + '/draft', {
+    const { version } = await saveVersion(platform.admin, task, {
       limits: { steps: calls },
       steps: [
         {
@@ -715,22 +705,7 @@ describe('ordered TaskSteps', () => {
         step('Withheld prompt.', 'Third reply.'),
       ],
     });
-    const { versionId } = z.object({ versionId: z.guid() }).parse(
-      (
-        await platform.admin.call('POST', task + '/versions', {
-          note: 'First version',
-          basedOnVersionId: null,
-        })
-      ).body,
-    );
-    const version = project + '/task-versions/' + versionId;
-    await platform.admin.call('POST', version + '/validation');
-    await expect
-      .poll(async () => (await platform.admin.call('GET', version + '/validation')).body, {
-        timeout: 30000,
-      })
-      .toMatchObject({ state: 'passed' });
-    expect((await platform.admin.call('POST', version + '/ready')).status).toBe(201);
+    await accept(platform, version);
     return platform.runTrial(name);
   }
   test('a local token limit fails the trial and skips later instructions, retaining the last reply', async () => {
@@ -793,4 +768,29 @@ describe('ordered TaskSteps', () => {
       );
     },
   );
+});
+
+test('work that always fails is logged by kind and id, and tried less and less often', async () => {
+  const { versionId } = await platform.readTask('Order total');
+  const id = randomUUID();
+  const sql = (command: string) =>
+    platform.compose(
+      ...['exec', '-T', 'postgres', 'psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1'],
+      ...['--command', command],
+    );
+  onTestFinished(async () => {
+    await sql(`DELETE FROM "RubricTest" WHERE id = '${id}'`);
+  });
+  // No route starts a rubric test of a task without a rubric. The worker refuses it every time.
+  await sql(`
+    INSERT INTO "RubricTest" (id, "versionId", "modelEntryId", "replyIds")
+    SELECT '${id}', '${versionId}', id, '{}' FROM "ModelEntry" LIMIT 1`);
+  const failures = async () => {
+    const log = await platform.compose('logs', '--no-log-prefix', 'orchestrator');
+    return log.split(`Task work rubric_test ${id} failed`).length - 1;
+  };
+  await expect.poll(failures, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+  await setTimeout(10_000);
+  // The waits are 1, 2, 4 and 8 seconds. One try a second would give more than ten.
+  expect(await failures()).toBeLessThanOrEqual(6);
 });
