@@ -21,8 +21,8 @@ import { NeedsNoSignIn } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { typedText } from '../typed-text.js';
 import { Chats, files, usage } from './chats.js';
-import { fail, missing, visible } from './config.js';
-import { digest, invalidKey } from './api-key-auth.js';
+import { fail, invalidKey, missing, visible } from './config.js';
+import { sha256 } from '../content-hash.js';
 
 const call = z.strictObject({
   message: typedText.pipe(z.string().min(1)),
@@ -89,7 +89,7 @@ export class ApiController {
     if (!token) invalidKey();
     const key = await this.db.apiKey.findUnique({
       where: {
-        hash: digest(token),
+        hash: sha256(token),
         revokedAt: null,
         deployment: {
           channel: 'api',

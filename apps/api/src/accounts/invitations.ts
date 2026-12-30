@@ -9,17 +9,17 @@ import {
 import type { Caller } from '../access/caller.js';
 import { roleName } from '../platform/roles.js';
 import { recordActivity } from '../platform/activity.js';
-import { Database } from '../database/database.js';
+import { Database, type Tx } from '../database/database.js';
 import { Emails } from '../email/emails.js';
 import type { Invitation } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import type { Accept, InvitationAnswer, Invite, InviteResult } from './account.schema.js';
 import { hashPassword } from './passwords.js';
-import { lockPeople, projectName, type Tx } from './people.js';
+import { lockPeople, projectName } from './people.js';
 import { checkPassword, Policy } from './policy.js';
-import { linkFor } from './registration.js';
-import { sha256 } from './secret-token.js';
+import { sha256 } from '../content-hash.js';
+import { linkFor } from './secret-token.js';
 
 function state(row: Invitation): InvitationAnswer['state'] {
   if (row.acceptedAt) return 'accepted';

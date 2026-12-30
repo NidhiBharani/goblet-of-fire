@@ -3,7 +3,6 @@ import { Prisma } from '../generated/prisma/client.js';
 import { platformCost } from '../experiments/priced-calls.js';
 import { isDeepStrictEqual } from 'node:util';
 import { admitSpend } from '../experiments/project-budget.js';
-import { startCalibrationSchema, type StartCalibration } from './judge.schema.js';
 import { rubricProblems } from '../reviews/checks.js';
 import {
   BadRequestException,
@@ -29,8 +28,10 @@ import { versionContent } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { currentJudge, judgeChoice, judgingCost, requireJudge } from './judge-choice.js';
 import {
+  startCalibrationSchema,
   labelSchema,
   trySchema,
+  type StartCalibration,
   type CalibrationReply,
   type JudgeAnswer,
   type RubricTry,

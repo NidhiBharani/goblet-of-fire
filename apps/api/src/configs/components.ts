@@ -15,8 +15,7 @@ import {
   type HarnessConfigChange,
   type ModelConfigChange,
 } from './config.schema.js';
-
-type Tx = Prisma.TransactionClient;
+import type { Tx } from '../database/database.js';
 
 const author = { select: { name: true } } as const;
 const withModel = {
@@ -240,44 +239,39 @@ export async function selectedVersions(
   };
 }
 
-export async function readModelConfigs(
-  tx: Tx,
-  projectId: string,
-  query: { configId?: string; versionId?: string; latest?: boolean } = {},
-) {
-  const { configId, versionId, latest } = query;
+interface VersionQuery {
+  configId?: string;
+  versionId?: string;
+  latest?: boolean;
+}
+
+/** One config's history, one version, the newest of each config, or every selectable version. */
+function versionQuery(projectId: string, { configId, versionId, latest }: VersionQuery) {
   const config = configId
     ? inProject(projectId, configId)
     : {
         projectId,
         ...(versionId ? {} : { archivedAt: null, ...(!latest && { disabled: false }) }),
       };
-  const rows = await tx.modelConfigVersion.findMany({
+  return {
     where: { config, ...(versionId ? { id: inProject(projectId, versionId).id } : {}) },
-    include: withModel,
     orderBy: [{ config: { createdAt: 'asc' } }, { configId: 'asc' }, { number: 'desc' }],
     ...(latest ? { distinct: ['configId'] } : {}),
+  } satisfies Prisma.ModelConfigVersionFindManyArgs & Prisma.HarnessConfigVersionFindManyArgs;
+}
+
+export async function readModelConfigs(tx: Tx, projectId: string, query: VersionQuery = {}) {
+  const rows = await tx.modelConfigVersion.findMany({
+    ...versionQuery(projectId, query),
+    include: withModel,
   });
   return rows.map(describeModel);
 }
 
-export async function readHarnessConfigs(
-  tx: Tx,
-  projectId: string,
-  query: { configId?: string; versionId?: string; latest?: boolean } = {},
-) {
-  const { configId, versionId, latest } = query;
-  const config = configId
-    ? inProject(projectId, configId)
-    : {
-        projectId,
-        ...(versionId ? {} : { archivedAt: null, ...(!latest && { disabled: false }) }),
-      };
+export async function readHarnessConfigs(tx: Tx, projectId: string, query: VersionQuery = {}) {
   const rows = await tx.harnessConfigVersion.findMany({
-    where: { config, ...(versionId ? { id: inProject(projectId, versionId).id } : {}) },
+    ...versionQuery(projectId, query),
     include: withBuild,
-    orderBy: [{ config: { createdAt: 'asc' } }, { configId: 'asc' }, { number: 'desc' }],
-    ...(latest ? { distinct: ['configId'] } : {}),
   });
   return rows.map(describeHarness);
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { typedText } from '../typed-text.js';
+import { reasonText, typedText } from '../typed-text.js';
 
 /** What each setting is called, on the page and in a refusal. */
 export const settingNames = {
@@ -224,13 +224,7 @@ export type ModelEntrySummary = z.infer<typeof modelEntryListSchema>[number];
 
 const component = z.strictObject({
   name: typedText.pipe(z.string().min(1)),
-  reason: typedText.pipe(
-    z
-      .string()
-      .min(1, 'Give a reason for each config change')
-      .max(500)
-      .regex(/^[^\r\n]+$/),
-  ),
+  reason: reasonText('Give a reason for each config change'),
 });
 export const newModelConfigSchema = component.extend({
   modelEntryVersionId: id,

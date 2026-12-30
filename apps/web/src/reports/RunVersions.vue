@@ -9,10 +9,10 @@ import { checkTypeNames } from '../tasks/check-types';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import { counted, harnessBuild, inWords } from '../ui/words';
-import type { Detail } from './runs';
+import type { RunDetail } from '@goblet/api/runs';
 
 /** The exact versions a run used, however many came after. */
-const props = defineProps<{ run: Detail; projectId: string }>();
+const props = defineProps<{ run: RunDetail; projectId: string }>();
 const version = computed(() => props.run.configVersion);
 const session = useSession();
 const { query } = useAwaitingDiagnosis();

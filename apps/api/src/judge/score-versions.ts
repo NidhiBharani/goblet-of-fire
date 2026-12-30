@@ -9,15 +9,14 @@ import { rubrics, needsFiles as requiresFiles } from './assessments.js';
 import { planJudge } from './plan-judge.js';
 import type { TrialScoring } from '../trials/failures.schema.js';
 import { changesSchema, excludedSchema, type Rescore } from './judge.schema.js';
+import type { Tx } from '../database/database.js';
 
-type Db = Prisma.TransactionClient;
-
-export function officialScore(db: Db, experimentId: string) {
+export function officialScore(db: Tx, experimentId: string) {
   return db.scoreVersion.findFirst({ where: { experimentId, official: true } });
 }
 
 // Unversioned pages follow live diagnoses. Comparison links use the same cutoffs as exports.
-export async function trialScoring(db: Db, experimentId: string, q: TrialScoring) {
+export async function trialScoring(db: Tx, experimentId: string, q: TrialScoring) {
   const number = q.scoreVersion ?? (q.scoring === 'recorded' ? 1 : undefined);
   if (number === undefined)
     return { version: await officialScore(db, experimentId), cutoff: false };
@@ -37,7 +36,7 @@ export async function trialScoring(db: Db, experimentId: string, q: TrialScoring
 
 /** Keep the original task version as the key for matching runs, including after an edit. */
 export async function scoringTasks(
-  db: Db,
+  db: Tx,
   plan: Plan,
   version: Pick<ScoreVersion, 'changes' | 'excluded'>,
 ) {
@@ -73,7 +72,7 @@ export async function scoringTasks(
 }
 
 /** Only a validated version released for use can replace a locked grader. */
-export async function requireReleased(db: Db, changes: unknown) {
+export async function requireReleased(db: Tx, changes: unknown) {
   const ids = changesSchema.parse(changes).map((c) => c.versionId);
   const reviews = await labels(db, ids);
   if (reviews.length !== ids.length || reviews.some((r) => unfinished(r.review)))
@@ -82,7 +81,7 @@ export async function requireReleased(db: Db, changes: unknown) {
     );
 }
 
-export async function prepare(db: Db, projectId: string, experimentId: string, input: Rescore) {
+export async function prepare(db: Tx, projectId: string, experimentId: string, input: Rescore) {
   const experiment = await db.experiment.findFirst({
     where: { id: experimentId, projectId },
     select: { plan: true, state: true, results: { select: { experimentId: true } } },
@@ -150,7 +149,7 @@ export const storedResults = z.object({
 });
 
 /** Read the same official figures for lists and run history, in a single query per page. */
-export async function officialFigures(db: Db, ids: string[]) {
+export async function officialFigures(db: Tx, ids: string[]) {
   const versions = await db.scoreVersion.findMany({
     where: { experimentId: { in: ids }, official: true, number: { gt: 1 } },
     select: { experimentId: true, results: true, excluded: true, number: true, scoredAt: true },
@@ -190,7 +189,7 @@ export async function officialFigures(db: Db, ids: string[]) {
 }
 
 // A revision includes diagnoses through the diagnosis time, not the later worker finish time.
-export async function latestRevisions(db: Db, ids: string[]) {
+export async function latestRevisions(db: Tx, ids: string[]) {
   const revisions = await db.revisedResults.findMany({
     where: { experimentId: { in: ids } },
     orderBy: [{ at: 'desc' }, { id: 'desc' }],
@@ -207,4 +206,19 @@ export async function latestRevisions(db: Db, ids: string[]) {
       { results: r.results, cutoff: dates.get(r.diagnosisId) },
     ]),
   );
+}
+
+/** Call under the lock on the experiment, so no two get the same number. The first is the original. */
+export async function addScoreVersion(
+  tx: Tx,
+  data: Omit<Prisma.ScoreVersionUncheckedCreateInput, 'number' | 'state'>,
+) {
+  const last = await tx.scoreVersion.aggregate({
+    where: { experimentId: data.experimentId },
+    _max: { number: true },
+  });
+  return tx.scoreVersion.create({
+    data: { ...data, number: (last._max.number ?? 1) + 1, state: 'waiting' },
+    select: { id: true, number: true, state: true },
+  });
 }

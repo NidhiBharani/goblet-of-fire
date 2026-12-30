@@ -7,7 +7,8 @@ import type { Caller } from '../access/caller.js';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { Policy } from './policy.js';
-import { newToken, sha256 } from './secret-token.js';
+import { sha256 } from '../content-hash.js';
+import { newToken } from './secret-token.js';
 
 const COOKIE = 'goblet_session';
 const DAY_MS = 86_400_000;

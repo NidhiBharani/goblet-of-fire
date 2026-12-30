@@ -1,20 +1,15 @@
 import { effectiveResult, resultFields } from '../trials/effective-result.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
-import type { ScoreVersion } from '../generated/prisma/client.js';
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
-import { ExperimentState, type Prisma } from '../generated/prisma/client.js';
+import type { ExperimentState, Prisma, ScoreVersion } from '../generated/prisma/client.js';
 import { planSchema, plannedPairs } from './plan.js';
 import { attemptFigures } from './spend.js';
 import { taskGroups } from './task-groups.js';
 import type { ExploratoryPair } from './results.schema.js';
 
-const cancelled = (state: string) => state === 'cancelled';
-
 /** Only these experiments have finished with their trials, including cancellation (#33). */
-export const endedStates: ExperimentState[] = Object.values(ExperimentState).filter(
-  (state) => state === 'completed' || cancelled(state),
-);
+export const endedStates: ExperimentState[] = ['completed', 'cancelled'];
 
 /** So many attempts have their traces in memory at once. */
 const BATCH = 200;
@@ -93,7 +88,7 @@ export async function readComparisonRequest(
       analysis.minimumDifference === null ? null : analysis.minimumDifference / 100,
     maximum_unscored: analysis.maximumUnscored / 100,
     shared_memory: shared.map(({ id }) => id),
-    cancelled: cancelled(state),
+    cancelled: state === 'cancelled',
     seed,
   };
 }
@@ -149,7 +144,7 @@ export async function readTrials(
 
   const byConfigAndTask = new Map<string, ComparedTrial[]>();
   for (const trial of trials) {
-    if (cancelled(trial.state)) continue;
+    if (trial.state === 'cancelled') continue;
     const last = lastOf.get(trial.id);
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
     // Use the original execution even if a later diagnosis changes the score.

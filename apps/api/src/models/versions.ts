@@ -7,11 +7,11 @@ import { toJson } from '../database/to-json.js';
 import type { Prisma, ModelEntry } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { modelContentSchema, type ModelContent, type ModelVersion } from './models.schema.js';
+import type { Tx } from '../database/database.js';
 
 export const withSaver = { savedBy: { select: { name: true } } } as const;
 export const withVersion = { currentVersion: { include: withSaver } } as const;
 type Version = Prisma.ModelEntryVersionGetPayload<{ include: typeof withSaver }>;
-type Tx = Prisma.TransactionClient;
 
 export function describeVersion(row: Version): ModelVersion {
   const {

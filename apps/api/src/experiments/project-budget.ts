@@ -1,5 +1,5 @@
 import { trialCalls, platformCalls, chatCalls } from './priced-calls.js';
-import { recordActivity } from '../platform/activity.js';
+import { recordSettingChange } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { Emails } from '../email/emails.js';
@@ -141,14 +141,7 @@ export async function setBudget(
   if (!(await tx.project.findUnique({ where: { id: projectId } }))) throw new NotFoundException();
   await lockProject(tx, projectId);
   await tx.projectBudget.create({ data: { projectId, savedBy, amountUsd, savedAt: new Date() } });
-  await recordActivity(tx, {
-    accountId: savedBy,
-    action: 'setting_changed',
-    targetKind: 'project',
-    targetId: projectId,
-    targetName: 'Project budget',
-    projectId,
-  });
+  await recordSettingChange(tx, savedBy, 'Project budget', projectId);
   return reconcileBudget(tx, projectId);
 }
 

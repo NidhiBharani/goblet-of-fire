@@ -8,6 +8,7 @@ import { repeatMatrix } from './matrix.js';
 import { estimatePlan } from './estimate.js';
 import { findOverLimits, held } from './over-limits.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import { isObstacle, reviewPlan, type PlanParts } from './review-plan.js';
 import { readTrialAverages } from './trial-averages.js';
 
@@ -36,10 +37,7 @@ export async function previewRepeat(
     checks.push({ part: 'Judge', name: first?.realModel ?? 'Original judge', matched });
     if (!matched) blockers.push('The original judge must be available and calibrated.');
   }
-  const ids = new Set([
-    original.baselineId,
-    ...original.compared.map((one) => one.configVersionId),
-  ]);
+  const ids = new Set(plannedIds(original));
   const selected = parts.configVersions.filter((one) => ids.has(one.versionId));
   if (selected.length !== ids.size) blockers.push('A config version is missing.');
   for (const config of selected) {

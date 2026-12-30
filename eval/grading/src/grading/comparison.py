@@ -757,12 +757,8 @@ def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
             figures=_figures(trials, request),
         )
 
-    agents: dict[str, list[RunTask]] = {}
-    for task in request.tasks:
-        agents.setdefault(task.agent, []).append(task)
     return RunFiguresResult(
         reliability=_reliability(request.clean_tasks, request.level),
         overall=measures("overall", request.tasks),
-        by_agent=[measures(agent, tasks) for agent, tasks in agents.items()],
         by_task=[measures(t.task, [t]) for t in request.tasks],
     )

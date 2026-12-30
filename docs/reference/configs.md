@@ -107,7 +107,7 @@ Three supported, distinct budgets yield **three runs and three comparisons**. Tw
 ## Item management
 
 <details>
-<summary><strong>Copy and archive library versions</strong></summary>
+<summary><strong>Copy library versions and check their use</strong></summary>
 
 Library kinds are `model-configs`, `harness-configs`, `skills` and `seed-memories`.
 
@@ -115,7 +115,6 @@ Library kinds are `model-configs`, `harness-configs`, `skills` and `seed-memorie
 | --- | --- |
 | `GET /library/{kind}/{versionId}/usage` | Inspect dependencies. |
 | `POST /{kind}/{id}/copy` | Supply destination `projectId`, source `versionId` and an optional new config `name`. Cross-project harness copies include independent resources. Editing needs destination permissions. |
-| `POST /{kind}/{id}/archive` or `/restore` | Requires `item.archive`. Check deployment dependencies on HTTP 409. |
 | `GET /library/{kind}/archived` | List archived entries. |
 
 </details>

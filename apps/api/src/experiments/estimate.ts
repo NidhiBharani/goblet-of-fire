@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { Plan, Price } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 
 /** The storyboard's 60k tokens per trial and 640 trials in 190 minutes at four at once. */
 export const DEFAULT_TRIAL_AVERAGES = {
@@ -23,7 +24,7 @@ const figures = {
   seconds: z.number(),
 };
 
-export interface EstimateBasis {
+interface EstimateBasis {
   tasks: { versionId: string; rubricCount: number }[];
   defaultJudgeId?: string | null | undefined;
   limits?: { workerLimit?: number | undefined } | null;
@@ -82,8 +83,7 @@ export type Estimate = z.infer<typeof estimateSchema>;
 export function draftEstimate(...args: Parameters<typeof estimatePlan>): Estimate | null {
   const [plan] = args;
   const estimate = estimatePlan(...args);
-  const selected = plan.compared.length + (plan.baselineId ? 1 : 0);
-  return estimate.configs.length === selected ? estimate : null;
+  return estimate.configs.length === plannedIds(plan).length ? estimate : null;
 }
 
 type ModelPin = Pick<ConfigVersionAnswer, 'modelEntryId' | 'modelEntryVersionId'>;
@@ -108,10 +108,8 @@ export function estimatePlan(
   const trials = mains * main + others * other;
   const count = `(${String(mains)} × ${String(main)} + ${String(others)} × ${String(other)})`;
   const byId = new Map(versions.map((version) => [version.versionId, version]));
-  const ids = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
   const configs: Estimate['configs'] = [];
-  for (const configVersionId of ids) {
-    if (!configVersionId) continue;
+  for (const configVersionId of plannedIds(plan)) {
     const version = byId.get(configVersionId);
     if (!version) continue;
     const { modelEntryId, modelEntryVersionId } = version;

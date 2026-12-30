@@ -109,7 +109,6 @@ export interface RunFiguresRequest {
 }
 export interface RunTask {
   task: string;
-  agent: string;
   trials: ComparedTrial[];
 }
 /**
@@ -136,7 +135,6 @@ export interface ComparedTrial {
 export interface RunFiguresResult {
   reliability?: RunReliability | null;
   overall: RunMeasures;
-  by_agent: RunMeasures[];
   by_task: RunMeasures[];
 }
 /**
@@ -921,11 +919,11 @@ export interface PlannedComparison {
  */
 export interface TaskGroup {
   /**
-   * What the tasks are grouped by, such as agent, grader type or what a task measures.
+   * What the tasks are grouped by, such as grader type or what a task measures.
    */
   grouping: string;
   /**
-   * The group's id, such as one agent's.
+   * The group's id.
    */
   group: string;
 }

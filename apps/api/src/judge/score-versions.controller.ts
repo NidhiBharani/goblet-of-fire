@@ -16,7 +16,7 @@ import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { experimentInAddress } from '../experiments/experiments.controller.js';
 import { labels } from '../reviews/labels.js';
-import { prepare, requireReleased, storedResults } from './score-versions.js';
+import { addScoreVersion, prepare, requireReleased, storedResults } from './score-versions.js';
 import {
   changesSchema,
   excludedSchema,
@@ -116,21 +116,12 @@ export class ScoreVersionsController {
       await tx.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${experimentId}::uuid FOR UPDATE`;
       const { judge, limitations, estimate } = await prepare(tx, projectId, experimentId, input);
       if (estimate.calls) await admitSpend(tx, projectId);
-      const last = await tx.scoreVersion.aggregate({
-        where: { experimentId },
-        _max: { number: true },
-      });
-      return tx.scoreVersion.create({
-        data: {
-          ...input,
-          experimentId,
-          number: (last._max.number ?? 1) + 1,
-          judgeModelEntryId: judge?.modelEntryId ?? null,
-          realModel: judge?.realModel ?? null,
-          limitations,
-          state: 'waiting',
-        },
-        select: { id: true, number: true, state: true },
+      return addScoreVersion(tx, {
+        ...input,
+        experimentId,
+        judgeModelEntryId: judge?.modelEntryId ?? null,
+        realModel: judge?.realModel ?? null,
+        limitations,
       });
     });
   }

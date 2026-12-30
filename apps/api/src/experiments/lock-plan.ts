@@ -13,6 +13,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { trialTermsSchema } from '../trials/trial.schema.js';
 import type { Estimate } from './estimate.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import { orderTrials } from './run-order.js';
 import { designOf, isWithinLimits } from './statistical-calibration.js';
 
@@ -48,7 +49,7 @@ export async function lockPlan(
     copies,
   }: Lock,
 ): Promise<void> {
-  const { baselineId, compared, tasks } = plan;
+  const { tasks } = plan;
   const { required, judge, limitations, oracleConflict } = await planJudge(transaction, plan);
   if (oracleConflict) throw new ConflictException(oracleConflict);
   const review = await planReviews(transaction, projectId, tasks);
@@ -85,10 +86,7 @@ export async function lockPlan(
     where: { projectId },
     _max: { number: true },
   });
-  const configVersionIds = [
-    baselineId ?? [],
-    compared.map(({ configVersionId }) => configVersionId),
-  ].flat();
+  const configVersionIds = plannedIds(plan);
   const snapshots = new Map<string, Awaited<ReturnType<typeof trialVersions>>>();
   for (const id of configVersionIds) snapshots.set(id, await trialVersions(transaction, id));
   const runs = await transaction.run.createManyAndReturn({

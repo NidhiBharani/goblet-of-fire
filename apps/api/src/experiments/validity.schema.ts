@@ -12,8 +12,7 @@ export const checkedSettingSchema = z.enum([
 export type CheckedSetting = z.infer<typeof checkedSettingSchema>;
 
 /** What the trace says of memory: none was loaded, or it was, without or with text at the start. */
-export const memoryFoundSchema = z.enum(['none', 'empty', 'text']);
-export type MemoryFound = z.infer<typeof memoryFoundSchema>;
+export type MemoryFound = 'none' | 'empty' | 'text';
 
 /** Null is a setting left to the model, which is not sent. */
 const valueSchema = z.union([z.string(), z.number()]).nullable();

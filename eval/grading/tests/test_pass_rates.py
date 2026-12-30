@@ -246,8 +246,8 @@ def test_run_figures_over_shared_tasks() -> None:
         "/run-figures",
         {
             "tasks": [
-                {"task": "a", "agent": "shop", "trials": first},
-                {"task": "b", "agent": "shop", "trials": trials("f")},
+                {"task": "a", "trials": first},
+                {"task": "b", "trials": trials("f")},
             ],
             "seed": 32,
             "level": 0.95,
@@ -259,7 +259,6 @@ def test_run_figures_over_shared_tasks() -> None:
         "value": 0.5,
         "interval": {"level": 0.95, "low": 0, "high": 1},
     }
-    assert data["by_agent"][0]["pass_rate"] == data["overall"]["pass_rate"]
     assert [t["pass_rate"]["value"] for t in data["by_task"]] == [1, 0]
     assert data["overall"]["figures"]["cost_per_trial_usd"]["state"] == "missing"
 

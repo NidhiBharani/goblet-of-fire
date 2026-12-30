@@ -54,7 +54,7 @@ export const matrixRequestSchema = z.strictObject({
 });
 export type MatrixRequest = z.infer<typeof matrixRequestSchema>;
 
-export const matrixCellSchema = z.strictObject({
+const matrixCellSchema = z.strictObject({
   key,
   selection: configPairSchema.extend({ overrides: overrides.partial() }),
   selected: z.boolean(),

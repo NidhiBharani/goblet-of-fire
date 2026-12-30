@@ -1,6 +1,6 @@
 import { parseComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { officialFigures } from '../judge/score-versions.js';
-import { describeEarlier } from '../experiments/follow-up.js';
+import { comparedMainTasks, describeEarlier } from '../experiments/follow-up.js';
 import { differencesBetween } from '../configs/config-difference.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
@@ -16,13 +16,7 @@ const counted = (count: number) =>
 export function fewTasks(plan: Plan, comparison: ComparisonResult | null): Limitation {
   const required = plan.sampleSize?.result.simulated.tasks_required;
   const planned = plan.tasks.filter((t) => t.main).length;
-  const counts =
-    comparison?.comparisons.map(
-      (c) =>
-        c.stopped_by.find((r) => r.rule === 'too_few_main_tasks')?.main_tasks ??
-        c.main_tasks?.tasks ??
-        0,
-    ) ?? [];
+  const counts = comparison?.comparisons.map((c) => comparedMainTasks(c) ?? 0) ?? [];
   const count = Math.min(planned, ...counts);
   const limits =
     required === 'too_many' || count < Math.max(10, typeof required === 'number' ? required : 10);

@@ -19,6 +19,7 @@ import { trialTermsSchema } from '../trials/trial.schema.js';
 import { endedStates } from './comparison-request.js';
 import { readRunOrder } from './experiment-trials.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import {
   checkedSettingSchema,
   type CheckedSetting,
@@ -138,7 +139,6 @@ async function readSettings(
     ];
   });
   const scored = checked.filter((one) => one.scored);
-  const configIds = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
   return {
     scored: scored.length,
     matching: scored.filter(({ steps, differs }) => steps && !differs.length).length,
@@ -147,10 +147,10 @@ async function readSettings(
         !differs.length && values.model.some(({ matches }) => matches === null),
     ).length,
     withoutEvidence: scored.filter(({ steps }) => !steps).length,
-    configs: configIds.flatMap((configVersionId) => {
+    configs: plannedIds(plan).flatMap((configVersionId) => {
       const trials = checked.filter(({ trial }) => trial.configVersionId === configVersionId);
       const [first] = trials;
-      if (!configVersionId || !first) return [];
+      if (!first) return [];
       const requested = requestOf(first.wanted);
       return [
         {

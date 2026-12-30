@@ -13,6 +13,7 @@ import { labels } from '../reviews/labels.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import type { TaskResults, SaveEvaluated, SavedConfigs } from './results.schema.js';
 
 /** A completed experiment's tasks and their trials. The trace stays on the trial's own route. */
@@ -63,7 +64,6 @@ export async function readTaskResults(
     experimentId,
     trials.flatMap((trial) => trial.attempts.slice(-1).map((a) => a.id)),
   );
-  const order = [plan.baselineId, ...plan.compared.map((c) => c.configVersionId)];
   const byTask = Map.groupBy(trials, (trial) => trial.taskVersionId);
   return plan.tasks
     .filter((t) => !selected || selected.has(t.taskVersionId))
@@ -72,9 +72,9 @@ export async function readTaskResults(
       const first = ofTask?.[0];
       if (!ofTask || !first) throw new Error('A completed task has no trials');
       const byConfig = Map.groupBy(ofTask, (trial) => trial.configVersionId);
-      const configs = order.map((configVersionId) => {
-        const rows = configVersionId && byConfig.get(configVersionId);
-        if (!configVersionId || !rows || !rows[0]) throw new Error('Missing config trials');
+      const configs = plannedIds(plan).map((configVersionId) => {
+        const rows = byConfig.get(configVersionId);
+        if (!rows?.[0]) throw new Error('Missing config trials');
         const { config, number, ...pair } = rows[0].configVersion;
         const trials = rows.map(({ id, index, place, attempts, scores, diagnoses }) => {
           const last = attempts.at(-1);

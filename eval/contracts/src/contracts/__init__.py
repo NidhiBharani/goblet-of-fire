@@ -643,11 +643,11 @@ class TaskGroup(Contract):
     )
     grouping: Annotated[str, Field(min_length=1)]
     """
-    What the tasks are grouped by, such as agent, grader type or what a task measures.
+    What the tasks are grouped by, such as grader type or what a task measures.
     """
     group: Annotated[str, Field(min_length=1)]
     """
-    The group's id, such as one agent's.
+    The group's id.
     """
 
 
@@ -1607,7 +1607,6 @@ class RunTask(Contract):
         extra="forbid",
     )
     task: Annotated[str, Field(min_length=1)]
-    agent: Annotated[str, Field(min_length=1)]
     trials: list[ComparedTrial]
 
 
@@ -2429,7 +2428,6 @@ class RunFiguresResult(Contract):
     )
     reliability: RunReliability | None = None
     overall: RunMeasures
-    by_agent: list[RunMeasures]
     by_task: list[RunMeasures]
 
 

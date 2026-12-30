@@ -33,10 +33,6 @@ export type ReplyCollection = {
   replies: { id: string; trialId: string | null; reply: string; good: boolean }[];
   pilots: { id: string; versionId: string; state: string; reply: string | null }[];
 };
-export type RubricEstimate = import('../judge/judge.schema.js').Estimate & {
-  estimateId: string;
-  judgeCalibrated: boolean;
-};
 export type PilotEstimate = ConfigPair & {
   costUsd: number | null;
   count: number;

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { chatCalls } from '../experiments/priced-calls.js';
 import { Prisma, type Deployment, type DeploymentChannel } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
-import { fail, missing, type Tx } from './config.js';
+import { fail, missing } from './config.js';
+import type { Tx } from '../database/database.js';
 
 /** Hold through admission only. All management writes lock the project first. */
 export async function requireDeployment(

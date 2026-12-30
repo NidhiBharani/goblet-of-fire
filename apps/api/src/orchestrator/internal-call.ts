@@ -37,6 +37,21 @@ export async function callInternal(
   }
 }
 
+/** Sends JSON to one of the platform's own services, once. The caller reads the status. */
+export function postInternal(
+  service: string,
+  url: string,
+  body: object,
+  limitMs = ANSWER_LIMIT_MS,
+): Promise<Response> {
+  return callInternal(service, url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(limitMs),
+  });
+}
+
 /**
  * Sends JSON to one of the platform's own services and reads the JSON it answers, however long that
  * takes up to the limit. `fetch` gives up after 5 minutes without an answer, whatever it is told.

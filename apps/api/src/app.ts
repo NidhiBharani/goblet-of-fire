@@ -15,7 +15,7 @@ import { ApiController, chatBodyError } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
 import { DeploymentsController } from './chat/deployments.controller.js';
 import { Chats } from './chat/chats.js';
-import { DiscoveryModule } from '@nestjs/core';
+import { DiscoveryModule, NestFactory } from '@nestjs/core';
 import { OperationsController } from './mcp/operations.controller.js';
 import { OracleValidationController } from './tasks/oracle-validation.controller.js';
 import { OracleGradesController } from './judge/oracle-grades.controller.js';
@@ -33,14 +33,12 @@ import {
   type DynamicModule,
   type Type,
 } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { AdaptersController } from './adapters/adapters.controller.js';
 import { CapabilitiesController } from './capabilities/capabilities.controller.js';
 import { LibraryController } from './configs/library.controller.js';
 import { ComponentsController } from './configs/components.controller.js';
-import { ConfigPartsController } from './configs/config-parts.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExperimentLimitsModule } from './experiment-limits/experiment-limits.module.js';
 import { ExperimentsModule } from './experiments/experiments.module.js';
@@ -100,7 +98,6 @@ class AppModule {
         ScoreVersionsController,
         ProxyLinkController,
         CapabilitiesController,
-        ConfigPartsController,
         ComponentsController,
         LibraryController,
         AdaptersController,

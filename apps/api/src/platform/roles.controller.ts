@@ -14,8 +14,8 @@ import {
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, IN_ANY_PROJECT } from '../access/needs.js';
 import { grantsOf } from '../access/permissions.js';
-import { lockPeople, type Tx } from '../accounts/people.js';
-import { Database } from '../database/database.js';
+import { lockPeople } from '../accounts/people.js';
+import { Database, type Tx } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { isId } from '../is-id.js';
 import { recordActivity } from './activity.js';

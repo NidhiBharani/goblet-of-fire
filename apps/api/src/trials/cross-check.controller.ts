@@ -36,16 +36,12 @@ import {
 import { rubrics } from '../judge/assessments.js';
 import { readContent } from '../tasks/versions.js';
 import { Trials } from './trials.js';
-import { TrialQueue } from './trial-queue.js';
-import { TrialStates } from './trial-states.js';
 
 @Controller('projects/:projectId/trials/:trialId/cross-checks')
 export class CrossCheckController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Trials) private readonly trials: Trials,
-    @Inject(TrialQueue) private readonly queue: TrialQueue,
-    @Inject(TrialStates) private readonly states: TrialStates,
   ) {}
   private async preview(
     tx: Prisma.TransactionClient,
@@ -132,7 +128,7 @@ export class CrossCheckController {
     @Body({ schema: startCrossCheckSchema }) input: z.infer<typeof startCrossCheckSchema>,
     @CurrentCaller() caller: Caller,
   ) {
-    const { id, ids } = await this.db.$transaction(
+    const { id, ids, selection } = await this.db.$transaction(
       async (tx) => {
         await admitSpend(tx, projectId);
         const { trial, selection, versions } = await this.preview(tx, projectId, trialId, input);
@@ -166,14 +162,18 @@ export class CrossCheckController {
             ids.push(planned.id);
           }
         }
-        return { id, ids };
+        return { id, ids, selection };
       },
       { timeout: 60000 },
     );
-    for (const member of ids) {
-      await this.queue.add(member);
-      await this.states.move(member, 'planned', 'queued');
-    }
+    await this.trials.queuePlanned(ids, async (tx) => {
+      // The reviewed estimate is given back, so the same selection can be started again.
+      await tx.crossCheck.deleteMany({ where: { id, trials: { none: {} } } });
+      await tx.crossCheckEstimate.createMany({
+        data: [{ trialId, byId: caller.id, selection }],
+        skipDuplicates: true,
+      });
+    });
     return { id };
   }
 

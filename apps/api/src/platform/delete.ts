@@ -1,8 +1,8 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { retainSpend } from '../experiments/project-budget.js';
 import { ConflictException } from '@nestjs/common';
-import type { Tx } from '../accounts/people.js';
 import { deleteConflict, type ItemAnswer } from './platform.schema.js';
+import type { Tx } from '../database/database.js';
 
 async function removeExperiment(tx: Tx, experimentId: string, projectId: string) {
   const where = { experimentId };

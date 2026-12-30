@@ -8,9 +8,8 @@ import { registryPrices } from './registry-prices.js';
 import { startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
 import { storedSetupSchema } from './options.schema.js';
-import { NotFoundException as MissingSetup } from '@nestjs/common';
 import type { MadeExperiment } from './experiment.schema.js';
-import { earlierExperiments } from './follow-up.js';
+import { describeVerdicts, earlierExperiments } from './follow-up.js';
 import { checkCap } from './project-budget.js';
 import type { TrialFilters } from '../trials/failures.schema.js';
 import {
@@ -30,7 +29,8 @@ import {
   HttpStatus,
   Inject,
   Injectable,
-  type NotFoundException,
+  Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { parseComparisonResult } from '@goblet/contracts';
 import { readHarnessBuilds, readModelEntries } from '../configs/config-parts.js';
@@ -41,6 +41,7 @@ import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
+import { PlatformFault } from '../orchestrator/internal-call.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readTaskVersions } from '../tasks/task-versions.js';
 import {
@@ -66,7 +67,6 @@ import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import {
-  comparisonLabel,
   effectivePlan,
   emptyPlan,
   plannedPairs,
@@ -75,12 +75,13 @@ import {
   type Execution,
   type Plan,
 } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import {
   readStoredCalibration,
   type StatisticalCalibrationAnswer,
 } from './statistical-calibration.schema.js';
 import { endedStates, readComparisonRequest } from './comparison-request.js';
-import { workOutResults } from './work-out-results.js';
+import { readForms, workOutResults } from './work-out-results.js';
 import { taskGroups } from './task-groups.js';
 import { readTaskResults, saveEvaluatedConfigs } from './task-results.js';
 import type {
@@ -123,6 +124,8 @@ const summary = {
 
 @Injectable()
 export class Experiments {
+  private readonly logger = new Logger(Experiments.name);
+
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
@@ -238,17 +241,7 @@ export class Experiments {
         ).length,
         awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
         leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
-        verdicts: comparisons.map(({ reference, config, verdict, stopped_by, main_tasks }) => ({
-          referenceId: reference,
-          configVersionId: config,
-          label: comparisonLabel(plan, reference, config),
-          verdict,
-          points: main_tasks?.points ?? null,
-          mainTasks:
-            stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
-            main_tasks?.tasks ??
-            null,
-        })),
+        verdicts: describeVerdicts(plan, comparisons),
       };
     });
   }
@@ -263,7 +256,7 @@ export class Experiments {
       const setup = await this.database.savedSetup.findUnique({
         where: { projectId, id: savedSetupId, archivedAt: null, disabled: false },
       });
-      if (!setup) throw new MissingSetup('No such setup.');
+      if (!setup) throw new NotFoundException('No such setup.');
       const { matrixRequest, ...stored } = storedSetupSchema.parse(setup).plan;
       return this.database.$transaction(
         async (tx) => {
@@ -394,10 +387,7 @@ export class Experiments {
   }
 
   private async prepareRepeat(database: Prisma.TransactionClient, projectId: string, id: string) {
-    const source = isId(id)
-      ? await database.experiment.findUnique({ where: { id, projectId } })
-      : null;
-    if (!source) throw noSuchExperiment();
+    const source = await this.findExperiment(projectId, id, database);
     if (source.seed === null || !source.lockedAt)
       throw new ConflictException('A draft cannot be repeated.');
     const plan = effectivePlan(source);
@@ -467,9 +457,13 @@ export class Experiments {
     );
   }
 
-  private async findExperiment(projectId: string, id: string): Promise<Experiment> {
+  private async findExperiment(
+    projectId: string,
+    id: string,
+    database: Prisma.TransactionClient = this.database,
+  ): Promise<Experiment> {
     const experiment = isId(id)
-      ? await this.database.experiment.findUnique({ where: { id, projectId } })
+      ? await database.experiment.findUnique({ where: { id, projectId } })
       : null;
     if (!experiment) throw noSuchExperiment();
     return experiment;
@@ -582,7 +576,7 @@ export class Experiments {
         const parts = await this.planParts(transaction, projectId, plan, lock ? 'locked' : 'draft');
         if (!lock) {
           plan.prices = await registryPrices(transaction, plan.prices, pricePins(plan));
-          const ids = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
+          const ids = new Set(plannedIds(plan));
           parts.configProblems ??= {};
           for (const version of parts.configVersions) {
             if (
@@ -646,15 +640,9 @@ export class Experiments {
     id: string,
     filters: TrialFilters,
   ): Promise<ExperimentTrial[]> {
-    const experiment = await this.findExperiment(projectId, id);
-    return readRunOrder(
-      this.database,
-      id,
-      filters,
-      ['completed', 'cancelled'].includes(experiment.state)
-        ? planSchema.parse(experiment.plan)
-        : undefined,
-    );
+    const { state, plan } = await this.findExperiment(projectId, id);
+    const endedPlan = endedStates.includes(state) ? planSchema.parse(plan) : undefined;
+    return readRunOrder(this.database, id, filters, endedPlan);
   }
 
   async readRunEvents(projectId: string, id: string): Promise<RunEvent[]> {
@@ -664,23 +652,13 @@ export class Experiments {
 
   /** The stored results of an experiment. The orchestrator has them worked out once it is completed. */
   async readResults(projectId: string, id: string): Promise<Results> {
-    const experiment = isId(id)
-      ? await this.database.experiment.findUnique({
-          where: { id, projectId },
-          select: {
-            state: true,
-            plan: true,
-            taskReviews: true,
-            results: { omit: { experimentId: true } },
-          },
-        })
-      : null;
-    if (!experiment) throw noSuchExperiment();
-    const official = await officialScore(this.database, id);
-    const { state } = experiment;
-    const results = experiment.results;
-    if (!endedStates.includes(state)) return { state: 'trials not ended' };
+    const experiment = await this.findExperiment(projectId, id);
+    if (!endedStates.includes(experiment.state)) return { state: 'trials not ended' };
+    const results = await this.database.experimentResults.findUnique({
+      where: { experimentId: id },
+    });
     if (!results) return { state: 'being worked out' };
+    const official = await officialScore(this.database, id);
     const revision = await this.database.revisedResults.findFirst({
       where: { experimentId: id, scoreNumber: official?.number ?? 1 },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
@@ -699,8 +677,7 @@ export class Experiments {
           why: diagnosis?.note ?? official?.reason ?? 'Rescore',
           at: (revision?.at ?? official?.scoredAt)?.toISOString() ?? null,
           awaitingDiagnosis: figures.awaitingDiagnosis,
-          countedAsFailures: parseComparisonResult(figures.countedAsFailures),
-          leftOut: parseComparisonResult(figures.leftOut),
+          ...readForms(figures),
         }
       : null;
     const plan = planSchema.parse(experiment.plan);
@@ -725,8 +702,7 @@ export class Experiments {
         ? {
             recordedAtScore: {
               awaitingDiagnosis: recordedAtScore.awaitingDiagnosis,
-              countedAsFailures: parseComparisonResult(recordedAtScore.countedAsFailures),
-              leftOut: parseComparisonResult(recordedAtScore.leftOut),
+              ...readForms(recordedAtScore),
             },
           }
         : {}),
@@ -742,8 +718,7 @@ export class Experiments {
       reviews,
       incompleteReviewIds: reviews.filter((r) => unfinished(r.review)).map((r) => r.taskVersionId),
       awaitingDiagnosis: results.awaitingDiagnosis,
-      countedAsFailures: parseComparisonResult(results.countedAsFailures),
-      leftOut: parseComparisonResult(results.leftOut),
+      ...readForms(results),
     };
   }
 
@@ -759,17 +734,11 @@ export class Experiments {
   }
 
   private async completedPlan(projectId: string, id: string): Promise<Plan> {
-    const experiment = isId(id)
-      ? await this.database.experiment.findUnique({
-          where: { id, projectId },
-          select: { state: true, plan: true },
-        })
-      : null;
-    if (!experiment) throw noSuchExperiment();
-    if (experiment.state !== 'completed') {
+    const { state, plan } = await this.findExperiment(projectId, id);
+    if (state !== 'completed') {
       throw new ConflictException('These results are available once the experiment is completed.');
     }
-    return planSchema.parse(experiment.plan);
+    return planSchema.parse(plan);
   }
 
   async taskResults(projectId: string, id: string): Promise<TaskResults> {
@@ -790,7 +759,7 @@ export class Experiments {
 
   async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
     const plan = await this.completedPlan(projectId, id);
-    const ids = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+    const ids = new Set(plannedIds(plan));
     const { baselineId, configVersionId } = pair;
     if (
       baselineId === configVersionId ||
@@ -813,28 +782,30 @@ export class Experiments {
     const version = versions.find((one) => one.versionId === configVersionId);
     if (!baseline || !version) throw noSuchExperiment();
     const request = await readComparisonRequest(this.database, id, pair);
-    try {
-      const results = await workOutResults(this.settings.gradingUrl, request);
-      const { taskReviews } = await this.database.experiment.findUniqueOrThrow({
-        where: { id },
-        select: { taskReviews: true },
-      });
-      return {
-        exploratory: true,
-        reviews: await labels(
-          this.database,
-          plan.tasks.map((t) => t.taskVersionId),
-          taskReviews,
-        ),
-        baselineId,
-        comparison: describeComparison(baseline, version),
-        ...results,
-      };
-    } catch {
-      throw new ServiceUnavailableException(
-        'The grading service could not compare this pair. Try again later.',
-      );
-    }
+    const results = await workOutResults(this.settings.gradingUrl, request).catch(
+      (error: unknown) => {
+        if (!(error instanceof PlatformFault)) throw error;
+        this.logger.warn(error.message);
+        throw new ServiceUnavailableException(
+          'The grading service could not compare this pair. Try again later.',
+        );
+      },
+    );
+    const { taskReviews } = await this.database.experiment.findUniqueOrThrow({
+      where: { id },
+      select: { taskReviews: true },
+    });
+    return {
+      exploratory: true,
+      reviews: await labels(
+        this.database,
+        plan.tasks.map((t) => t.taskVersionId),
+        taskReviews,
+      ),
+      baselineId,
+      comparison: describeComparison(baseline, version),
+      ...results,
+    };
   }
 
   /** How far the statistical calibration of an experiment's design is, and what it says once it is there. */
@@ -842,17 +813,14 @@ export class Experiments {
     projectId: string,
     id: string,
   ): Promise<StatisticalCalibrationAnswer> {
-    const experiment = isId(id)
-      ? await this.database.experiment.findUnique({
-          where: { id, projectId },
-          select: { statisticalCalibration: true },
-        })
-      : null;
-    if (!experiment) throw noSuchExperiment();
-    if (!experiment.statisticalCalibration) {
+    await this.findExperiment(projectId, id);
+    const calibration = await this.database.statisticalCalibration.findUnique({
+      where: { experimentId: id },
+    });
+    if (!calibration) {
       throw new ConflictException('The plan is not locked, so its design can still change.');
     }
-    return readStoredCalibration(experiment.statisticalCalibration);
+    return readStoredCalibration(calibration);
   }
 
   async readValidity(projectId: string, id: string): Promise<Validity> {
@@ -920,9 +888,8 @@ export class Experiments {
       requireDraftOwner(caller, locked.ownerId, 'report.edit');
       if (locked.state !== 'draft') throw await this.reasonNotDraft(transaction, projectId, id);
       retainMatrix(planSchema.parse(locked.plan), plan);
-      const ids = plannedIds(plan);
       const configs = await readConfigVersions(transaction, {
-        id: { in: ids },
+        id: { in: plannedIds(plan) },
         config: { projectId },
       });
       const reasons = [];
@@ -1106,13 +1073,6 @@ function pricePins(plan: Plan) {
       c.selected && c.resolved ? [c.resolved.modelEntryVersionId] : [],
     ) ?? []
   );
-}
-
-function plannedIds({ baselineId, compared }: Plan) {
-  return [
-    ...(baselineId === null ? [] : [baselineId]),
-    ...compared.map(({ configVersionId }) => configVersionId),
-  ];
 }
 
 /** The config versions that any of the plans name. */

@@ -41,7 +41,7 @@ export const newExperimentSchema = z.strictObject({
 export type NewExperiment = z.infer<typeof newExperimentSchema>;
 
 /** What making an experiment, from nothing or as a copy, answers. */
-export const notMatchedSchema = z.array(
+const notMatchedSchema = z.array(
   z.object({ part: z.string(), name: z.string(), reason: z.string() }),
 );
 export const madeExperimentSchema = z.object({
@@ -61,7 +61,6 @@ const experimentSummarySchema = z.object({
   owner: z.object({ id: z.string(), name: z.string() }),
   createdBy: z.object({ id: z.string(), name: z.string() }),
 });
-export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
 export const experimentFiltersSchema = z.strictObject({
   search: typedText.optional(),

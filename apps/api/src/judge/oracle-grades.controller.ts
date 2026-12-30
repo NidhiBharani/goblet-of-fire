@@ -32,7 +32,7 @@ import { availableTask, readContent } from '../tasks/versions.js';
 import { typedText } from '../typed-text.js';
 import { changesSchema, excludedSchema } from './judge.schema.js';
 import { publicEvidence, verifyOracle } from './oracle-marks.js';
-import { requireReleased, scoringTasks } from './score-versions.js';
+import { addScoreVersion, requireReleased, scoringTasks } from './score-versions.js';
 
 const address = z.object({ projectId: z.guid(), experimentId: z.guid() });
 const scoreAddress = address.extend({ scoreId: z.guid() });
@@ -130,22 +130,13 @@ export class OracleGradesController {
         })
       )
         throw new ConflictException('Select at least one task with a rubric.');
-      const last = await tx.scoreVersion.aggregate({
-        where: { experimentId },
-        _max: { number: true },
-      });
-      return tx.scoreVersion.create({
-        data: {
-          ...input,
-          experimentId,
-          number: (last._max.number ?? 1) + 1,
-          state: 'waiting',
-          oracle: true,
-          limitations: [
-            'An external Oracle supplied the marks. Goblet verified the evidence and computed the scores. The external model identity and calibration are unverified.',
-          ],
-        },
-        select: { id: true, number: true, state: true },
+      return addScoreVersion(tx, {
+        ...input,
+        experimentId,
+        oracle: true,
+        limitations: [
+          'An external Oracle supplied the marks. Goblet verified the evidence and computed the scores. The external model identity and calibration are unverified.',
+        ],
       });
     });
   }

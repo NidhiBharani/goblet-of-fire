@@ -19,7 +19,13 @@ import { reviewsSchema } from '../reviews/label.schema.js';
 import { officialScore, trialScoring } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
-import { isGradeResult, type Check, type GradeResult } from '@goblet/contracts';
+import {
+  isGradeResult,
+  parseTraceEvent,
+  parseTrialOutput,
+  type Check,
+  type GradeResult,
+} from '@goblet/contracts';
 import { trialVersions, materializeConfig, resolveConfig } from '../configs/resolve-config.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import {
@@ -32,7 +38,6 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import { type Attempt, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -72,58 +77,100 @@ export class Trials {
   ) {}
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
-  async start(
+  async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
+    const trial = await this.database.$transaction((tx) =>
+      this.plan(tx, projectId, versions, startedById),
+    );
+    await this.queuePlanned([trial.id]);
+    return trial;
+  }
+
+  /** Makes pilot trials of a task version that need not be ready, and queues them together. */
+  async startPilots(
     projectId: string,
     versions: NewTrial & { memoryPilot?: true },
     startedById: string,
-    pilot = false,
-  ): Promise<{ id: string }> {
-    await admitSpend(this.database, projectId);
-    const { taskVersionId, memoryPilot } = versions;
-    const terms = await this.checkTask(projectId, taskVersionId, pilot);
-    const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };
-    const { id } = await this.database.$transaction(async (tx) => {
-      const resolved = await resolveConfig(tx, projectId, {
-        modelConfigVersionId: versions.modelConfigVersionId,
-        harnessConfigVersionId: versions.harnessConfigVersionId,
-        ...(memoryPilot ? { overrides: { memoryMode: 'off', seedMemoryVersionId: null } } : {}),
-      });
-      const { id: configVersionId } = await materializeConfig(tx, projectId, startedById, resolved);
-      return this.planOutsideRun(
-        tx,
-        projectId,
-        { configVersionId, taskVersionId },
-        startedById,
-        planned,
-        null,
-        pilot,
-      );
-    });
+    count: number,
+  ): Promise<string[]> {
+    const ids = await this.database.$transaction(
+      async (tx) => {
+        const planned: string[] = [];
+        while (planned.length < count)
+          planned.push((await this.plan(tx, projectId, versions, startedById, true)).id);
+        return planned;
+      },
+      { timeout: 60_000 },
+    );
+    await this.queuePlanned(ids);
+    return ids;
+  }
+
+  /**
+   * Queues trials that were just planned outside a run. Without Redis nothing would ever run them,
+   * so those that have not begun are removed, with what `undo` takes back, and can be started again.
+   */
+  async queuePlanned(
+    ids: string[],
+    undo?: (transaction: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<void> {
     try {
-      await this.queue.add(id);
+      for (const id of ids) await this.queue.add(id);
     } catch (error) {
-      // Nothing would ever run it. It has no attempt yet, so nothing is lost with it.
-      await this.database.trial.deleteMany({ where: { id, state: 'planned' } });
       this.logger.error(`Cannot queue a trial: ${String(error)}`);
+      await this.database.$transaction(async (tx) => {
+        // They have no attempt yet, so nothing is lost with them.
+        await tx.trial.deleteMany({ where: { id: { in: ids }, state: 'planned' } });
+        await undo?.(tx);
+      });
+      const what = ids.length === 1 ? 'The trial was' : 'The trials were';
       throw new ServiceUnavailableException({
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-        message: 'The trial was not started: Redis, which holds the queue, is not reachable.',
+        message: `${what} not started: Redis, which holds the queue, is not reachable.`,
         notReachable: 'redis',
       });
     }
-    // The orchestrator may already have taken it further.
-    await this.states.move(id, 'planned', 'queued');
-    return { id };
+    // The orchestrator may already have taken them further.
+    for (const id of ids) await this.states.move(id, 'planned', 'queued');
   }
 
-  private async checkTask(projectId: string, taskVersionId: string, pilot: boolean) {
-    const task = await this.database.taskVersion.findUnique({
+  private async plan(
+    tx: Prisma.TransactionClient,
+    projectId: string,
+    { taskVersionId, memoryPilot, ...pair }: NewTrial & { memoryPilot?: true },
+    startedById: string,
+    pilot = false,
+  ): Promise<{ id: string }> {
+    await admitSpend(tx, projectId);
+    const terms = await this.checkTask(tx, projectId, taskVersionId, pilot);
+    const resolved = await resolveConfig(tx, projectId, {
+      ...pair,
+      ...(memoryPilot ? { overrides: { memoryMode: 'off', seedMemoryVersionId: null } } : {}),
+    });
+    const { id: configVersionId } = await materializeConfig(tx, projectId, startedById, resolved);
+    return this.planOutsideRun(
+      tx,
+      projectId,
+      { configVersionId, taskVersionId },
+      startedById,
+      { ...terms, ...(memoryPilot ? { memoryPilot } : {}) },
+      null,
+      pilot,
+    );
+  }
+
+  private async checkTask(
+    tx: Prisma.TransactionClient,
+    projectId: string,
+    taskVersionId: string,
+    pilot: boolean,
+  ) {
+    const task = await tx.taskVersion.findUnique({
       where: { id: taskVersionId, task: availableTask(projectId) },
       include: { state: true },
     });
     if (!task) throw new NotFoundException('This project has no such task version.');
 
-    if (!pilot && rubrics(readContent(task)).length) requireJudge(await judgeChoice(this.database));
+    if (!pilot && rubrics(readContent(task)).length) requireJudge(await judgeChoice(tx));
     if (!pilot && !['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);

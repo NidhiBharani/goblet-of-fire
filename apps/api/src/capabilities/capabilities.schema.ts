@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { typedText } from '../typed-text.js';
+import { reasonText } from '../typed-text.js';
 
 export const kindSchema = z.enum(['adapter', 'model_family', 'pair']);
 const value = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -59,13 +59,7 @@ export const capabilityVersionSchema = z.object({
   harnessVersions: z.array(z.string()),
 });
 export type CapabilityVersion = z.infer<typeof capabilityVersionSchema>;
-export const reason = typedText.pipe(
-  z
-    .string()
-    .min(1, 'Give a reason')
-    .max(500)
-    .regex(/^[^\r\n]+$/),
-);
+export const reason = reasonText('Give a reason');
 export const editSchema = z.strictObject({
   baseNumber: z.int().nonnegative(),
   reason,

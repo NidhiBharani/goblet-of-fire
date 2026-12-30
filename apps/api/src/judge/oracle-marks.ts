@@ -6,7 +6,7 @@ import {
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { toJson } from '../database/to-json.js';
 import type { Database } from '../database/database.js';
-import { callInternal } from '../orchestrator/internal-call.js';
+import { postInternal } from '../orchestrator/internal-call.js';
 
 export class AwaitingOracle extends Error {}
 type Evidence = Omit<JudgeMarksRequest, 'marks'>;
@@ -65,11 +65,8 @@ export async function verifyOracle(
   marks: JudgeMarksRequest['marks'],
 ) {
   const request = parseJudgeMarksRequest({ ...toJsonObject(evidence), marks });
-  const response = await callInternal('Grading', new URL('/judge-marks', gradingUrl).href, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(request),
-  });
+  const address = new URL('/judge-marks', gradingUrl).href;
+  const response = await postInternal('Grading', address, request);
   if (response.status === 422)
     throw new BadRequestException(
       'Mark each criterion once. Supply a reason and an exact quote from the assessed output for every mark. Use [] for empty output.',

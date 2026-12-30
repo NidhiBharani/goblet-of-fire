@@ -11,9 +11,8 @@ import {
   harnessSettingsSchema,
 } from '../configs/config.schema.js';
 import { resolveConfig } from '../configs/resolve-config.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Tx } from '../database/database.js';
 
-export type Tx = Prisma.TransactionClient;
 export const snapshot = z.strictObject({
   harnessBuildId: z.guid(),
   modelEntryId: z.guid(),
@@ -33,6 +32,9 @@ export const snapshot = z.strictObject({
 });
 export function fail(status: number, code: string, message: string, extra: object = {}): never {
   throw new HttpException({ code, message, ...extra }, status);
+}
+export function invalidKey(): never {
+  return fail(401, 'invalid_key', 'Supply an active key for this API deployment.');
 }
 export function missing(): never {
   return fail(404, 'not_found', 'No such item.');

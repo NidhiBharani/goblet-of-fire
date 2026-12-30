@@ -1,12 +1,17 @@
-import type { Decisions } from './report.schema.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { ComparisonResult } from '@goblet/contracts';
 import { readConfigVersions } from '../configs/config-versions.js';
+import { plannedIds } from '../experiments/planned-ids.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
 import type { Experiments } from '../experiments/experiments.js';
 import type { Db } from '../trail/sources.js';
 import { fewTasks, limitations } from './limitations.js';
-import { snapshotSchema, type ReportSnapshot, type ReportText } from './report.schema.js';
+import {
+  snapshotSchema,
+  type Decisions,
+  type ReportSnapshot,
+  type ReportText,
+} from './report.schema.js';
 import { reportVersions } from './versions.js';
 
 export async function validateChosen(db: Db, id: string, text: ReportText) {
@@ -28,12 +33,7 @@ export async function makeReport(
   const results = await experiments.readResults(projectId, id);
   const configs = await readConfigVersions(db, {
     config: { projectId },
-    id: {
-      in: [
-        ...(plan.baselineId ? [plan.baselineId] : []),
-        ...plan.compared.map((c) => c.configVersionId),
-      ],
-    },
+    id: { in: plannedIds(plan) },
   });
   const taskVersions = await reportVersions(db, projectId, plan);
   // Published comparisons are the original verdicts. Follow their recorded trials

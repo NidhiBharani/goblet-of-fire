@@ -17,6 +17,7 @@ import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import { findOverLimits, overLimitSchema } from './over-limits.js';
 import { MAIN_TASKS_FOR_A_VERDICT, plannedPairs, type Plan } from './plan.js';
+import { plannedIds } from './planned-ids.js';
 import { unavailableConfig, offerPresets, presetOfferSchema, presetsNotHeld } from './presets.js';
 import { reviewSettings, settingsReviewSchema, type SettingsBasis } from './settings.js';
 
@@ -145,7 +146,7 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
     met ? { state: 'ready', text: ready } : { state: 'missing', text: missing };
   const availableTasks = new Set(parts.tasks.map((t) => t.versionId));
   const cap = plan.execution.spendingCap;
-  const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+  const selected = new Set(plannedIds(plan));
   const unknown = parts.configVersions
     .filter((version) => selected.has(version.versionId) && !priceFor(plan.prices, version))
     .map((version) => version.model);

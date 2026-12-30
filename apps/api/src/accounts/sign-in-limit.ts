@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import type { AccountSettings } from './account.schema.js';
-import { sha256 } from './secret-token.js';
+import { sha256 } from '../content-hash.js';
 
 const MINUTE_MS = 60_000;
 

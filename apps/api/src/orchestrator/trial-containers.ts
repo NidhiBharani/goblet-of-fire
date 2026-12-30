@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { buffer } from 'node:stream/consumers';
 import { setTimeout } from 'node:timers/promises';
-import type { TestRun, UnitTests, OutputFile } from '@goblet/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   parseTrialOutput,
+  type TestRun,
+  type UnitTests,
+  type OutputFile,
   type StartingFile,
   type StepDecision,
   type TrialOutput,
@@ -432,9 +435,7 @@ async function packFile(name: string, content: string): Promise<Uint8Array> {
   const archive = pack();
   archive.entry({ name }, content);
   archive.finalize();
-  const parts: Uint8Array[] = [];
-  for await (const part of archive) parts.push(z.instanceof(Uint8Array).parse(part));
-  return Buffer.concat(parts);
+  return buffer(archive);
 }
 
 /** The text of the one file in an archive, or nothing when it is not a file, or too large. */
@@ -453,9 +454,8 @@ async function unpackFile(
   archive.end(Buffer.concat(chunks));
   for await (const entry of archive) {
     if (entry.header.type !== 'file') return undefined;
-    const parts: Uint8Array[] = [];
-    for await (const part of entry) parts.push(z.instanceof(Uint8Array).parse(part));
-    return Buffer.concat(parts).toString('utf8');
+    // Unlike text(), this keeps a byte order mark.
+    return (await buffer(entry)).toString('utf8');
   }
   return undefined;
 }

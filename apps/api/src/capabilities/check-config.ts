@@ -1,10 +1,8 @@
 import { settingNames } from '../configs/config.schema.js';
-import { refusals, type Refusal } from './allowed-options.js';
+import { refusals, allowedOptions, type Refusal } from './allowed-options.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { withOutputLimit } from './capabilities.schema.js';
-import { allowedOptions } from './allowed-options.js';
-import { adapterSchema, familySchema, pairSchema } from './capabilities.schema.js';
+import { withOutputLimit, adapterSchema, familySchema, pairSchema } from './capabilities.schema.js';
 
 export interface Selection {
   harnessBuildId: string;

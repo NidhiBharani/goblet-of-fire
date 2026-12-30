@@ -14,16 +14,9 @@ import { SETTINGS, type Settings } from '../settings.js';
 import type { Confirmation, SignUp } from './account.schema.js';
 import { hashPassword, passwordMatches } from './passwords.js';
 import { Policy, checkPassword } from './policy.js';
-import { newToken, sha256 } from './secret-token.js';
-
-export function linkFor(path: string, hours: number, base: string) {
-  const token = newToken();
-  return {
-    tokenHash: sha256(token),
-    expiresAt: new Date(Date.now() + hours * 3600000),
-    link: new URL('/' + path + '/' + token, base).href,
-  };
-}
+import { sha256 } from '../content-hash.js';
+import { savePasswordLink } from './password-links.js';
+import { linkFor } from './secret-token.js';
 
 export async function removeExpired(tx: Prisma.TransactionClient) {
   await tx.account.deleteMany({
@@ -171,21 +164,17 @@ export class Registration {
         where: { email, emailConfirmedAt: { not: null }, deactivatedAt: null },
       });
       if (!person) return;
-      const { link, ...data } = linkFor(
+      const { link, ...stored } = linkFor(
         'reset-password',
         policy.resetLinkHours,
         this.settings.publicUrl,
       );
-      await tx.passwordLink.upsert({
-        where: { accountId: person.id },
-        create: { accountId: person.id, ...data },
-        update: data,
-      });
+      await savePasswordLink(tx, person.id, stored);
       await Emails.queue(tx, {
         kind: 'password_reset',
         to: email,
         text: link,
-        expiresAt: data.expiresAt,
+        expiresAt: stored.expiresAt,
       });
     });
   }

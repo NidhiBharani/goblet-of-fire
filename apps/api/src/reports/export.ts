@@ -1,11 +1,6 @@
 import { taskSets } from './versions.js';
 import { decisions } from './decisions.js';
-import {
-  isGradeResult,
-  parseComparisonRequest,
-  parseComparisonResult,
-  type ComparedTrial,
-} from '@goblet/contracts';
+import { isGradeResult, parseComparisonRequest, type ComparedTrial } from '@goblet/contracts';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { readConfigVersions } from '../configs/config-versions.js';
 import {
@@ -15,6 +10,7 @@ import {
 } from '../experiments/comparison-request.js';
 import { planSchema } from '../experiments/plan.js';
 import { trialCosts } from '../experiments/spend.js';
+import { readForms } from '../experiments/work-out-results.js';
 import { isId } from '../is-id.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { latestRevisions, officialScore, storedResults } from '../judge/score-versions.js';
@@ -221,20 +217,14 @@ export async function download(
     scoreVersion,
     awaitingDiagnosis: results.awaitingDiagnosis,
     revisedAt: revision?.cutoff?.toISOString() ?? null,
-    recorded: revision
-      ? {
-          countedAsFailures: parseComparisonResult(recorded.countedAsFailures),
-          leftOut: parseComparisonResult(recorded.leftOut),
-        }
-      : null,
+    recorded: revision ? readForms(recorded) : null,
     excluded: excludedSchema.parse(official?.excluded ?? []),
     changes: changesSchema.parse(official?.changes ?? []),
     request: {
       ...request,
       awaiting_diagnosis: leftOut ? ('leave_out' as const) : ('count_as_failures' as const),
     },
-    countedAsFailures: parseComparisonResult(results.countedAsFailures),
-    leftOut: parseComparisonResult(results.leftOut),
+    ...readForms(results),
   };
 }
 

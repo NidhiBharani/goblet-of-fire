@@ -144,15 +144,6 @@ export const taskResultsSchema = z.array(
 );
 export type TaskResults = z.infer<typeof taskResultsSchema>;
 
-/** Both forms already carry every interval. Keep the grading service's missing reasons intact. */
-export function costAndLatency(results: ResultsWorkedOut, form: 'countedAsFailures' | 'leftOut') {
-  return results[form].configs.map(({ config, pass_rate, figures }) => ({
-    configVersionId: config,
-    passRate: pass_rate,
-    ...figures,
-  }));
-}
-
 const traceTotals = z.record(
   z.guid(),
   z.object({

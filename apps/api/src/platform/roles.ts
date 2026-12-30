@@ -1,8 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import type { Tx } from '../accounts/people.js';
 import { isId } from '../is-id.js';
 import { customGrants } from './platform.schema.js';
 import type { Permission, Grants } from '../access/permissions.js';
+import type { Tx } from '../database/database.js';
+
+export const activeAdmin = { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } };
 
 export function builtInRoleName(id: string) {
   return id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' ');

@@ -6,28 +6,30 @@ import { judgeEvidence, needsFiles } from '../judge/assessments.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import { sameRealModel } from '../models/versions.js';
-import type { ScoreVersion } from '../generated/prisma/client.js';
 import { z } from 'zod';
 import type { VersionContent } from '../tasks/task.schema.js';
-import type {
-  RubricResult,
-  StepOutput,
-  TrialOutput,
-  AssessmentResult,
-  AggregateRequest,
-} from '@goblet/contracts';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   parseGradeResult,
   isGradeResult,
   parseTrialOutput,
+  type RubricResult,
+  type StepOutput,
+  type TrialOutput,
+  type AssessmentResult,
+  type AggregateRequest,
   type Check,
   type GradeRequest,
   type GradeResult,
 } from '@goblet/contracts';
 import { toJson } from '../database/to-json.js';
-import type { Attempt, TaskVersion, TrialResult } from '../generated/prisma/client.js';
+import type {
+  ScoreVersion,
+  Attempt,
+  TaskVersion,
+  TrialResult,
+} from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readContent } from '../tasks/versions.js';
 import { TrialContainers } from './trial-containers.js';
@@ -199,6 +201,15 @@ export class TrialGrader {
       scoreVersionId: scoring?.id ?? null,
       ...judgeIdentity,
     };
+    const noteJudge = ({ judgeModelEntryId, realModel }: Assessed) => {
+      if (!judgeModelEntryId && !scoring?.oracle) return;
+      base.realModel = realModel ?? base.realModel;
+      base.judgeModelEntryId = judgeModelEntryId;
+    };
+    const ungraded = ({ fault }: Pick<Assessed, 'fault'>) => ({
+      ...base,
+      ...(fault ? decideResult(attempt, new PlatformFault(fault)) : judgeFault(attempt)),
+    });
     const content = readContent(version);
     const saved = attempt.output ? (parseTrialOutput(attempt.output).steps ?? []) : [];
     const cache =
@@ -223,42 +234,21 @@ export class TrialGrader {
       const evidence = saved[index];
       if (!evidence || evidence.position !== position || evidence.status === 'interrupted') {
         if (previous !== undefined || base.number !== 1) throw new RerunRequired();
-        return {
-          ...base,
-          ...decideResult(attempt, new PlatformFault('Step evidence was not saved.')),
-        };
+        return ungraded({ fault: 'Step evidence was not saved.' });
       }
       executed.push(evidence);
       const result =
         cache[String(position)] ?? (await this.assess(content, executed, position, context));
-      if (result.judgeModelEntryId || scoring?.oracle) {
-        base.realModel = result.realModel ?? base.realModel;
-        base.judgeModelEntryId = result.judgeModelEntryId;
-      }
-      if (!result.grade)
-        return {
-          ...base,
-          ...(result.fault
-            ? decideResult(attempt, new PlatformFault(result.fault))
-            : judgeFault(attempt)),
-        };
+      noteJudge(result);
+      if (!result.grade) return ungraded(result);
       assessments.push({ ...policy, status: evidence.status, grade: result.grade });
       stopped =
         evidence.status === 'budget_reached' || (step.stopOnFailure && !result.grade.passed);
     }
     if (content.checks.length || content.criteria.length) {
       const result = await this.assess(content, executed, null, context);
-      if (result.judgeModelEntryId || scoring?.oracle) {
-        base.realModel = result.realModel ?? base.realModel;
-        base.judgeModelEntryId = result.judgeModelEntryId;
-      }
-      if (!result.grade)
-        return {
-          ...base,
-          ...(result.fault
-            ? decideResult(attempt, new PlatformFault(result.fault))
-            : judgeFault(attempt)),
-        };
+      noteJudge(result);
+      if (!result.grade) return ungraded(result);
       assessments.push({
         step: null,
         status: 'completed',

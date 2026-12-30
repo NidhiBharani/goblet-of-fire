@@ -55,7 +55,9 @@ function describe(event: RunEvent): string {
       return `${waiting} waited ${seconds(waitedMs)} for ${model}`;
     }
     case 'paused':
-      return event.by === null ? capitalised(sayPauseReason(event.reason)) : '';
+      return event.by === null
+        ? [capitalised(sayPauseReason(event.reason)), event.detail].filter(Boolean).join('. ')
+        : '';
     case 'resumed':
       return event.proxyLinkAwayMs === null
         ? ''

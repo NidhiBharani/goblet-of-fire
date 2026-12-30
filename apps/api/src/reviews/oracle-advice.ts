@@ -9,7 +9,8 @@ import { snapshot } from '../tasks/versions.js';
 import { alignment, applyChange, scoring } from './checks.js';
 import { aiResult, recordSchema, type ReviewRecord } from './review.schema.js';
 import type { oracleReviewInput } from './oracle-input.js';
-import { authors, type Db } from './reviews.js';
+import { authors } from './reviews.js';
+import type { Tx } from '../database/database.js';
 
 const draftAdvice = recordSchema.extend({ contentHash: z.string() });
 type Submission = z.infer<typeof oracleReviewInput>;
@@ -24,7 +25,7 @@ export function currentAdvice(draft: TaskDraft) {
     : null;
 }
 
-export function latestAdvice(db: Db, projectId: string, versionId: string) {
+export function latestAdvice(db: Tx, projectId: string, versionId: string) {
   return db.taskReview.findFirst({
     where: { projectId, versionId, state: 'advisory' },
     orderBy: { id: 'desc' },
@@ -34,7 +35,7 @@ export function latestAdvice(db: Db, projectId: string, versionId: string) {
 
 /** A reviewer can act directly or complete an assigned review, never take another person's place. */
 export async function options(
-  db: Db,
+  db: Tx,
   projectId: string,
   caller: Caller,
   row:
@@ -89,7 +90,7 @@ export function authorize(
 }
 
 export async function makeAdvice(
-  db: Db,
+  db: Tx,
   caller: Caller,
   task: VersionContent,
   validatedVersionId: string | null,

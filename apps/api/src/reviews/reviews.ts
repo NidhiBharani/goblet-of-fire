@@ -5,7 +5,7 @@ import { ConflictException, ForbiddenException, NotFoundException } from '@nestj
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { toJson } from '../database/to-json.js';
 import { Emails } from '../email/emails.js';
-import type { Prisma, TaskReview, TaskVersion } from '../generated/prisma/client.js';
+import type { TaskReview, TaskVersion } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { z } from 'zod';
 import { taskParts } from '../trail/trail.schema.js';
@@ -16,18 +16,18 @@ import { inUseStates, versionLabel } from './labels.js';
 import {
   checks,
   recordSchema,
-  reviewModeSchema,
+  summarySchema,
   type ReviewRecord,
   type ReviewSummary,
   type ReviewDetail,
   type Reviewers,
 } from './review.schema.js';
+import type { Tx } from '../database/database.js';
 
-export type Db = Prisma.TransactionClient;
 export type Address = { projectId: string; reviewId: string };
 // Follow the base of each draft, including restores. Only the first change
 // encountered going backwards introduced the current value of that part.
-export async function authors(db: Db, v: TaskVersion) {
+export async function authors(db: Tx, v: TaskVersion) {
   const rows = await db.taskVersion.findMany({
     where: { taskId: v.taskId, number: { lte: v.number } },
     orderBy: { number: 'asc' },
@@ -64,7 +64,7 @@ export async function authors(db: Db, v: TaskVersion) {
   return people;
 }
 export async function eligible(
-  db: Db,
+  db: Tx,
   projectId: string,
   v: TaskVersion,
   authorId = v.authorId,
@@ -91,7 +91,7 @@ export async function eligible(
   return { reviewers, message: reviewers.length ? null : 'Ask an admin to add another reviewer.' };
 }
 export async function choose(
-  db: Db,
+  db: Tx,
   projectId: string,
   v: TaskVersion,
   authorId: string,
@@ -104,7 +104,7 @@ export async function choose(
     );
   return id;
 }
-export async function notify(db: Db, url: string, r: TaskReview, id: string, intro: string) {
+export async function notify(db: Tx, url: string, r: TaskReview, id: string, intro: string) {
   const { email } = await db.account.findUniqueOrThrow({ where: { id }, select: { email: true } });
   const link = new URL('/projects/' + r.projectId + '/reviews/' + r.id, url);
   await Emails.queue(db, {
@@ -115,17 +115,17 @@ export async function notify(db: Db, url: string, r: TaskReview, id: string, int
     text: link.href,
   });
 }
-export async function findReview(db: Db, { projectId, reviewId: id }: Address, lock = false) {
+export async function findReview(db: Tx, { projectId, reviewId: id }: Address, lock = false) {
   const row = isId(id) && (await db.taskReview.findUnique({ where: { id, projectId } }));
   if (!row) throw new NotFoundException();
   if (!lock) return row;
   await lockTask(db, row.taskId);
   return db.taskReview.findUniqueOrThrow({ where: { id } });
 }
-async function person(db: Db, id: string) {
+async function person(db: Tx, id: string) {
   return (await db.account.findUniqueOrThrow({ where: { id }, select: { name: true } })).name;
 }
-export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<ReviewSummary> {
+export async function summary(db: Tx, r: TaskReview, caller: Caller): Promise<ReviewSummary> {
   const { task, number } = await db.taskVersion.findUniqueOrThrow({
     where: { id: r.versionId },
     select: {
@@ -133,48 +133,30 @@ export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<Re
       task: { select: { key: true, name: true, taskSet: { select: { id: true, name: true } } } },
     },
   });
-  const {
-    id,
-    versionId,
-    taskId,
-    authorId,
-    reviewerId,
-    state,
-    mode,
-    outcome,
-    createdAt,
-    updatedAt,
-  } = r;
-  return {
-    id,
-    versionId,
-    taskId,
-    authorId,
-    reviewerId,
-    state,
-    mode: reviewModeSchema.parse(mode),
-    outcome,
+  // The parse drops the record, which holds answers this caller may not see.
+  return summarySchema.parse({
+    ...r,
     number,
-    assignedAt: recordSchema.parse(r.record).reassignedAt ?? createdAt.toISOString(),
+    assignedAt: recordSchema.parse(r.record).reassignedAt ?? r.createdAt.toISOString(),
     key: task.key,
     name: task.name,
     taskSetId: task.taskSet.id,
     taskSetName: task.taskSet.name,
-    createdAt: createdAt.toISOString(),
-    updatedAt: updatedAt.toISOString(),
-    author: await person(db, authorId),
-    reviewer: reviewerId ? await person(db, reviewerId) : null,
-    mine: reviewerId === caller.id,
-  };
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    author: await person(db, r.authorId),
+    reviewer: r.reviewerId ? await person(db, r.reviewerId) : null,
+    mine: r.reviewerId === caller.id,
+  });
 }
 /** With no accepted version to compare with, the last one that was sent back. */
-async function returnedBefore(db: Db, { taskId, number }: TaskVersion) {
+async function returnedBefore(db: Tx, { taskId, number }: TaskVersion) {
   return db.taskVersion.findFirst({
     where: { taskId, number: { lt: number }, state: { state: 'changes_requested' } },
     orderBy: { number: 'desc' },
   });
 }
-export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<ReviewDetail> {
+export async function detail(db: Tx, r: TaskReview, caller: Caller): Promise<ReviewDetail> {
   const v = await db.taskVersion.findUniqueOrThrow({
     where: { id: r.versionId },
     include: { state: true },
@@ -207,7 +189,7 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
 export function author(r: TaskReview, caller: Caller) {
   if (r.authorId !== caller.id && !caller.admin) throw new ForbiddenException();
 }
-export async function open(db: Db, r: TaskReview, caller: Caller) {
+export async function open(db: Tx, r: TaskReview, caller: Caller) {
   if (r.reviewerId !== caller.id || r.authorId === caller.id) throw new ForbiddenException();
   if (r.state !== 'open') throw new ConflictException('This review is ' + r.state + '.');
   const version = await db.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
@@ -229,13 +211,13 @@ export function reset(record: ReviewRecord) {
   record.declineReason = null;
 }
 /** All state changes hold the task lock, including the orchestrator's last step. */
-export async function persist(db: Db, r: TaskReview, record: ReviewRecord) {
+export async function persist(db: Tx, r: TaskReview, record: ReviewRecord) {
   return db.taskReview.update({
     where: { id: r.id },
     data: { reviewerId: r.reviewerId, state: r.state, outcome: r.outcome, record: toJson(record) },
   });
 }
-export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, state: string) {
+export async function publishState(db: Tx, r: TaskReview, record: ReviewRecord, state: string) {
   let label = r.state === 'ai_failed' ? aiFailed : 'review not finished';
   const oracle = record.ai?.submittedBy;
   if (oracle && state === 'changes_requested')
@@ -286,7 +268,7 @@ export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, 
     data: { state, review: { state, mode: r.mode, label, dismissed, reviewId: r.id } },
   });
 }
-export async function finish(db: Db, url: string, r: TaskReview, record: ReviewRecord) {
+export async function finish(db: Tx, url: string, r: TaskReview, record: ReviewRecord) {
   const missing = undecided(record);
   if (r.mode !== 'ai_only' && missing.length)
     throw new ConflictException({ message: 'Decide on ' + missing.join(', '), undecided: missing });

@@ -1,7 +1,9 @@
 import { installDemo } from '../platform/demo.js';
 import { prepareModels } from '../models/versions.js';
 import { importCapabilities } from '../capabilities/entries.js';
-import { writePasswordLink } from '../accounts/password-links.js';
+import { savePasswordLink } from '../accounts/password-links.js';
+import { linkFor } from '../accounts/secret-token.js';
+import { activeAdmin } from '../platform/roles.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Settings } from '../settings.js';
@@ -70,7 +72,7 @@ async function prepareFirstAdmin(
 ): Promise<{ id: string; lines: string[] }> {
   const email = settings.adminEmail;
   const existing = await database.account.findFirst({
-    where: { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } },
+    where: activeAdmin,
     orderBy: { createdAt: 'asc' },
     include: { passwordLink: true },
   });
@@ -91,10 +93,12 @@ async function prepareFirstAdmin(
   const admin =
     existing ??
     (await database.account.create({ data: { email, name: nameFrom(email), admin: true } }));
+  const { link, ...stored } = linkFor('start', settings.firstAdminLinkHours, settings.publicUrl);
+  await savePasswordLink(database, admin.id, stored);
   const lines = [
     existing ? `New link for ${admin.email}` : `Admin account made for ${admin.email}`,
     'Set its password here. This link works once:',
-    await writePasswordLink(database, settings, admin.id),
+    link,
   ];
   return { id: admin.id, lines };
 }

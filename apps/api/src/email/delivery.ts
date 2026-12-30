@@ -1,3 +1,4 @@
+import { removeExpired } from '../accounts/registration.js';
 import { optedOut } from './emails.js';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import nodemailer from 'nodemailer';
@@ -98,9 +99,7 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
     this.active = true;
     try {
       const now = new Date();
-      await this.db.account.deleteMany({
-        where: { emailConfirmedAt: null, confirmationExpiresAt: { lte: now } },
-      });
+      await removeExpired(this.db);
       await this.db.email.updateMany({
         where: { text: { not: null }, expiresAt: { lte: now } },
         data: { text: null, state: 'failed', lastError: 'Link expired.' },

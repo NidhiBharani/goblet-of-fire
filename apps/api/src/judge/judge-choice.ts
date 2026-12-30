@@ -2,16 +2,15 @@ import { judgeAllowance } from '../experiments/estimate.js';
 import type { Judge, Estimate } from './judge.schema.js';
 export type { Judge } from './judge.schema.js';
 import { ConflictException } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client.js';
 import { assignment } from '../models/assignments.controller.js';
 import { sameRealModel } from '../models/versions.js';
+import type { Tx } from '../database/database.js';
 
-type Db = Prisma.TransactionClient;
-export const currentJudge = (db: Db) => assignment(db, 'judge');
-export const currentAiReviewer = async (db: Db) =>
+export const currentJudge = (db: Tx) => assignment(db, 'judge');
+export const currentAiReviewer = async (db: Tx) =>
   (await assignment(db, 'ai_reviewer')) ?? currentJudge(db);
 
-export async function judgeChoice(db: Db, selected?: string | null) {
+export async function judgeChoice(db: Tx, selected?: string | null) {
   const id = selected ?? (await currentJudge(db))?.modelEntryId;
   if (!id) return null;
   const entry = await db.modelEntry.findUnique({
@@ -58,7 +57,7 @@ export function judgingCost(judge: Judge | null, calls: number): Estimate {
 }
 
 /** The assignment id is the version of the platform's choice of judge. */
-export function judgeAssignments(db: Db) {
+export function judgeAssignments(db: Tx) {
   return db.modelAssignment.findMany({
     where: { job: 'judge' },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],

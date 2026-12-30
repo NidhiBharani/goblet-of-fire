@@ -1,6 +1,15 @@
 import { ChatErrors } from './api.controller.js';
-import { UseFilters } from '@nestjs/common';
-import { Body, Controller, Get, Post, Param, Inject, HttpCode, Sse } from '@nestjs/common';
+import {
+  UseFilters,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Param,
+  Inject,
+  HttpCode,
+  Sse,
+} from '@nestjs/common';
 import { timer, concatMap, takeWhile, map } from 'rxjs';
 import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';

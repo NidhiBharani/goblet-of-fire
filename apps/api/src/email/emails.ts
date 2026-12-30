@@ -1,5 +1,6 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
+import { activeAdmin } from '../platform/roles.js';
 import { emailKinds, type EmailKind } from './email.schema.js';
 
 interface Message {
@@ -37,7 +38,7 @@ export const Emails = {
   },
   async admins(tx: Prisma.TransactionClient, message: Omit<Message, 'to'>) {
     const admins = await tx.account.findMany({
-      where: { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } },
+      where: activeAdmin,
       select: { email: true },
     });
     for (const { email } of admins) await Emails.queue(tx, { ...message, to: email });

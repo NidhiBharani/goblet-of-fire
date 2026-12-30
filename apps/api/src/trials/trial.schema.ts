@@ -5,7 +5,6 @@ import {
   isOutputFile,
   type OutputFile,
 } from '@goblet/contracts';
-import { taskStepSchema, versionContent } from '../tasks/task.schema.js';
 import { diagnosisSchema, labelSchema, categorySchema, leftOutSchema } from './failures.schema.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
@@ -15,7 +14,12 @@ import {
   configSettingsSchema,
   configSummarySchema,
 } from '../configs/config.schema.js';
-import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
+import {
+  taskStepSchema,
+  versionContent,
+  checkTypeSchema,
+  networkPolicySchema,
+} from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
 export const newTrialSchema = configPairSchema.extend({ taskVersionId: z.guid() });

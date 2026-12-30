@@ -3,8 +3,7 @@ import type { ConfigDestination } from './project.schema.js';
 import { createHarnessConfig, createModelConfig } from '../configs/components.js';
 import { harnessSettingsSchema, modelSettingsSchema } from '../configs/config.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { SeedMemoryAnswer, SkillAnswer } from '../profiles/profile.schema.js';
-import { describeSeedMemory, saveSeedMemory } from '../profiles/seed-memories.js';
+import { saveSeedMemory } from '../profiles/seed-memories.js';
 import { describeSkill, saveSkill } from '../profiles/skills.js';
 import { inProject, newest } from '../profiles/versions.js';
 import { isId } from '../is-id.js';
@@ -22,13 +21,6 @@ export class ProjectCopy {
     private readonly destination: string,
     private readonly savedById: string,
   ) {}
-
-  private copySkill({ files }: SkillAnswer) {
-    return saveSkill(this.database, this.destination, this.savedById, { files, reason });
-  }
-  private copySeed({ name, text }: SeedMemoryAnswer) {
-    return saveSeedMemory(this.database, this.destination, this.savedById, { name, text, reason });
-  }
 
   async task(id: string, taskSetId: string, key?: string) {
     const version =
@@ -71,7 +63,8 @@ export class ProjectCopy {
       include: { skill: true },
     });
     if (!version) throw new NotFoundException();
-    return this.copySkill(describeSkill(version.skill, version));
+    const { files } = describeSkill(version.skill, version);
+    return saveSkill(this.database, this.destination, this.savedById, { files, reason });
   }
 
   async seedMemory(id: string | undefined, versionId?: string) {
@@ -81,7 +74,11 @@ export class ProjectCopy {
       include: { seedMemory: true },
     });
     if (!version) throw new NotFoundException();
-    return this.copySeed(describeSeedMemory(version.seedMemory, version));
+    return saveSeedMemory(this.database, this.destination, this.savedById, {
+      name: version.seedMemory.name,
+      text: version.text,
+      reason,
+    });
   }
 
   async modelConfig(id: string, { name, versionId }: ConfigDestination) {

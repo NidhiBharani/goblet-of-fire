@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { Database } from '../database/database.js';
+import { Database, type Tx } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
@@ -12,15 +12,14 @@ import {
   eligible,
   checkConversation,
   fail,
+  invalidKey,
   missing,
   conversationConfig,
   resolveDeployed,
   visible,
-  type Tx,
 } from './config.js';
 import { admitDeployment, requireDeployment } from './deployments.js';
 import type { Deployment } from '../generated/prisma/client.js';
-import { invalidKey } from './api-key-auth.js';
 
 import { configSelectionSchema } from '../configs/config.schema.js';
 

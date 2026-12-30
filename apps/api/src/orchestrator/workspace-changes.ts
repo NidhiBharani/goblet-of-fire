@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import type { StartingFile, TrialOutput } from '@goblet/contracts';
 import { extract, type Extract as Archive } from 'tar-stream';
 import { z } from 'zod';
+import { sha256 } from '../content-hash.js';
 
 type Entry = Archive extends AsyncIterable<infer E> ? E : never;
 
@@ -52,9 +54,7 @@ export async function findChanges(
             path,
             content: null,
             size: Buffer.isBuffer(file) ? file.length : file.size,
-            sha256: Buffer.isBuffer(file)
-              ? createHash('sha256').update(file).digest('hex')
-              : (file.sha256 ?? null),
+            sha256: Buffer.isBuffer(file) ? sha256(file) : (file.sha256 ?? null),
             omitted: carried ? 'not_text' : 'too_large',
           }
         : { path, content: text },
@@ -88,7 +88,7 @@ async function readFiles(
     } else if (type === 'file') {
       const isStarting = starting.get(path)?.length === size;
       const isKept = size <= LARGEST_FILE && (isStarting || held + size <= LARGEST_CONTENT);
-      files.set(path, isKept ? await readContent(entry) : { size, sha256: await digest(entry) });
+      files.set(path, isKept ? await buffer(entry) : { size, sha256: await digest(entry) });
       if (isKept && !isStarting) held += size;
     }
     entry.resume();
@@ -127,12 +127,6 @@ async function digest(entry: Entry): Promise<string> {
   const hash = createHash('sha256');
   for await (const part of entry) hash.update(z.instanceof(Uint8Array).parse(part));
   return hash.digest('hex');
-}
-
-async function readContent(entry: Entry): Promise<Buffer> {
-  const parts: Uint8Array[] = [];
-  for await (const part of entry) parts.push(z.instanceof(Uint8Array).parse(part));
-  return Buffer.concat(parts);
 }
 
 function asText(content: Buffer): string | null {

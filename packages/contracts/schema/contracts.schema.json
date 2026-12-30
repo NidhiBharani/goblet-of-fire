@@ -1242,12 +1242,12 @@
       "required": ["grouping", "group"],
       "properties": {
         "grouping": {
-          "description": "What the tasks are grouped by, such as agent, grader type or what a task measures.",
+          "description": "What the tasks are grouped by, such as grader type or what a task measures.",
           "type": "string",
           "minLength": 1
         },
         "group": {
-          "description": "The group's id, such as one agent's.",
+          "description": "The group's id.",
           "type": "string",
           "minLength": 1
         }
@@ -3574,13 +3574,9 @@
     "RunTask": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["task", "agent", "trials"],
+      "required": ["task", "trials"],
       "properties": {
         "task": {
-          "type": "string",
-          "minLength": 1
-        },
-        "agent": {
           "type": "string",
           "minLength": 1
         },
@@ -3659,7 +3655,7 @@
     "RunFiguresResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["overall", "by_agent", "by_task"],
+      "required": ["overall", "by_task"],
       "properties": {
         "reliability": {
           "default": null,
@@ -3667,12 +3663,6 @@
         },
         "overall": {
           "$ref": "#/$defs/RunMeasures"
-        },
-        "by_agent": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RunMeasures"
-          }
         },
         "by_task": {
           "type": "array",

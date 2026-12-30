@@ -10,21 +10,13 @@ import { configColour } from '../ui/config-colour';
 import { effortName, harnessName, counted, configVersionName } from '../ui/words';
 import RateRange from '../ui/charts/RateRange.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
-import {
-  endOf,
-  isOver,
-  measuresInOrder,
-  missingFigure,
-  taskFigures,
-  traceFigure,
-  type Detail,
-  type Run,
-} from './runs';
+import { endOf, isOver, measuresInOrder, missingFigure, taskFigures, traceFigure } from './runs';
+import type { Run, RunDetail } from '@goblet/api/runs';
 
 /** Runs side by side, a column each, with every figure on the tasks they share. */
 const props = defineProps<{
   runs: Run[];
-  leftOutTasks: Detail['leftOutTasks'];
+  leftOutTasks: RunDetail['leftOutTasks'];
   projectId: string;
   selectable: boolean;
   /** The two runs were never planned as a comparison, so neither column has a verdict. */

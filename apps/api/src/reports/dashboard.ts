@@ -10,8 +10,8 @@ import { summary } from '../reviews/reviews.js';
 import type { Db } from '../trail/sources.js';
 import type { CheckReply } from './check-reply.js';
 import { dashboardSchema, type Dashboard } from './dashboard.schema.js';
-import { listRuns } from './runs.js';
-import type { Filters, RunRow } from './runs.schema.js';
+import { listRuns, type RunRow } from './runs.js';
+import type { Filters } from './runs.schema.js';
 import { snapshotSchema } from './report.schema.js';
 
 async function pending(db: Db, projectId: string, caller: Caller, owners: Map<string, string>) {

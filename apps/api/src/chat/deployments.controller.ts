@@ -3,7 +3,7 @@ import { Body, Controller, Get, Inject, Param, Post, Put } from '@nestjs/common'
 import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
-import { Database } from '../database/database.js';
+import { Database, type Tx } from '../database/database.js';
 import { Emails } from '../email/emails.js';
 import type { Deployment } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -15,7 +15,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { typedText } from '../typed-text.js';
 import { configPairSchema, type ConfigPair } from '../configs/config.schema.js';
 import { materializeConfig } from '../configs/resolve-config.js';
-import { showHarness, eligible, missing, resolveDeployed, type Tx } from './config.js';
+import { showHarness, eligible, missing, resolveDeployed } from './config.js';
 
 const confirmed = z.literal(true);
 const createSchema = configPairSchema.extend({

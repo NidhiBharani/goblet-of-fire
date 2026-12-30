@@ -87,4 +87,3 @@ export function compareConfigs(one: Compared, other: Compared) {
     warning: parts.length > 1 ? 'Several things changed. The cause cannot be isolated.' : null,
   };
 }
-export type ConfigDifferences = ReturnType<typeof compareConfigs>;

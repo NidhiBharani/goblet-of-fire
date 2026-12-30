@@ -283,7 +283,7 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
   note: z.string(),
   contentHash: z.string(),
   question: z.string(),
-  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
+  startingFiles: z.array(file),
 });
 export type TaskVersionAnswer = z.infer<typeof taskVersionSchema>;
 export type CheckAnswer = TaskVersionAnswer['checks'][number];

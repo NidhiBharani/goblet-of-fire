@@ -17,7 +17,7 @@ export async function memoryCheck(
     db.trial.findMany({
       where,
       select: { id: true, scores: { where: { number: 1 }, select: { ending: true } } },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { index: 'asc' }],
     }),
     db.trial.count({ where: { AND: [where, unfinished] } }),
   ]);

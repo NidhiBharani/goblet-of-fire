@@ -12,8 +12,9 @@ import {
 import { z } from 'zod';
 import { CurrentCaller, projectGrants, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
-import { Database } from '../database/database.js';
+import { Database, type Tx } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { draftSchema, versionContent } from '../tasks/task.schema.js';
@@ -23,7 +24,7 @@ import { authorize, currentAdvice, latestAdvice, makeAdvice, options } from './o
 import { oracleReviewInput } from './oracle-input.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { lockPeople } from '../accounts/people.js';
-import { finish, persist, type Db } from './reviews.js';
+import { finish, persist } from './reviews.js';
 import { recordSchema } from './review.schema.js';
 import { versionLabel } from './labels.js';
 
@@ -59,21 +60,10 @@ const status = {
 function mayReadDraft(caller: Caller, projectId: string) {
   return caller.admin || projectGrants(caller, projectId)['task.edit'] === 'yes';
 }
-function describe(row: {
-  id: string;
-  taskId: string;
-  source: string;
-  task: {
-    key: string;
-    name: string;
-    taskSetId: string;
-    taskSet: { name: string };
-    reviewMode: string;
-  };
-  number?: number;
-  state?: { state: string } | null;
-  validation?: { state: string } | null;
-}) {
+type SavedFields = Prisma.TaskVersionGetPayload<{ select: typeof status & { number: true } }>;
+/** A saved version, or a private draft, which has none of the saved fields. */
+type Row = Prisma.TaskDraftGetPayload<{ select: typeof fields }> & Partial<SavedFields>;
+function describe(row: Row) {
   const { key, name, taskSetId, taskSet, reviewMode } = row.task;
   const state = row.state?.state ?? 'draft';
   return {
@@ -92,7 +82,7 @@ function describe(row: {
   };
 }
 
-async function findTask(db: Db, { projectId, versionId: id }: Address, caller: Caller) {
+async function findTask(db: Tx, { projectId, versionId: id }: Address, caller: Caller) {
   if (!isId(id)) throw new NotFoundException();
   const where = { id, task: availableTask(projectId) };
   const include = { task: { select: metadata } };

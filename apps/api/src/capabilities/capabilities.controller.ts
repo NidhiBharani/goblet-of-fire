@@ -1,8 +1,7 @@
 import { applyFamily } from '../models/versions.js';
-import { familySchema } from './capabilities.schema.js';
-import { Query } from '@nestjs/common';
 import { configOptions } from './check-config.js';
 import {
+  Query,
   BadRequestException,
   Body,
   ConflictException,
@@ -18,7 +17,7 @@ import { Needs } from '../access/needs.js';
 import { contentHash } from '../content-hash.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
-import { editSchema, kindSchema } from './capabilities.schema.js';
+import { familySchema, editSchema, kindSchema } from './capabilities.schema.js';
 import { checkedEntry } from './entries.js';
 
 const include = { savedBy: { select: { name: true } } };

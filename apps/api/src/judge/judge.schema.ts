@@ -1,6 +1,15 @@
 import { z } from 'zod';
-import type { JudgeAgreementResult, RubricResult } from '@goblet/contracts';
-
+import {
+  isJudgeTurn,
+  isRubricResult,
+  type JudgeAgreementResult,
+  type JudgeTurn,
+  type RubricResult,
+} from '@goblet/contracts';
+import type { ResultsWorkedOut } from '../experiments/results.schema.js';
+import type { ReviewLabel } from '../reviews/label.schema.js';
+import { versionContent } from '../tasks/task.schema.js';
+import { typedText } from '../typed-text.js';
 import type { replies } from './replies.js';
 
 export interface Marking {
@@ -57,7 +66,6 @@ export const trySchema = z.union([
   z.strictObject({ taskId: z.guid(), reply: z.string(), step: z.int().positive().optional() }),
   z.strictObject({ versionId: z.guid(), reply: z.string(), step: z.int().positive().optional() }),
 ]);
-export type CalibrationMark = { number: number; rubric: RubricResult };
 
 const reason = z.string().trim().min(1);
 export const changesSchema = z.array(z.strictObject({ taskId: z.guid(), versionId: z.guid() }));
@@ -77,12 +85,9 @@ export type ScoreVersionAnswer = Rescore & {
   realModel: string | null;
   error: string | null;
   limitations: string[];
-  results: Pick<
-    import('../experiments/results.schema.js').ResultsWorkedOut,
-    'awaitingDiagnosis' | 'countedAsFailures' | 'leftOut'
-  > | null;
+  results: Pick<ResultsWorkedOut, 'awaitingDiagnosis' | 'countedAsFailures' | 'leftOut'> | null;
   scores: {
-    review: import('../reviews/label.schema.js').ReviewLabel;
+    review: ReviewLabel;
     trialId: string;
     taskVersionId: string;
     ending: string;
@@ -93,9 +98,6 @@ export type ScoreVersionAnswer = Rescore & {
   }[];
 };
 
-import { isJudgeTurn, isRubricResult, type JudgeTurn } from '@goblet/contracts';
-import { typedText } from '../typed-text.js';
-import { versionContent } from '../tasks/task.schema.js';
 export const addReply = z.strictObject({ trialId: z.guid(), knownBad: z.boolean() });
 export const humanMarks = z
   .array(z.strictObject({ id: typedText.min(1), met: z.boolean(), note: typedText.min(1) }))

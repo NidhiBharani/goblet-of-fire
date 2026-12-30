@@ -2,8 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { configSummarySchema } from '../configs/config.schema.js';
 import { experimentTrialsSchema } from '../experiments/experiment.schema.js';
-import { dashboardSchema, runEvidence } from '../reports/dashboard.schema.js';
-import { filters } from '../reports/runs.schema.js';
+import {
+  filters,
+  leftOutTaskSchema,
+  runComparisonSchema,
+  runSchema,
+} from '../reports/runs.schema.js';
 import { filtersSchema, diagnosisSchema } from '../trials/failures.schema.js';
 import { evidenceText } from '../trials/oracle-failures.js';
 import { trialSchema } from '../trials/trial.schema.js';
@@ -44,52 +48,43 @@ function snippet(value: string | null | undefined, limit = 240) {
 
 // Run history recalculates its figures on the tasks shared by the selected runs.
 // Keep the service's interval and verdict. Trial counts never substitute for a task pass rate.
-const dashboard = dashboardSchema.shape.runs.element.shape;
-const figure = dashboard.passRate;
-const verdict = dashboard.verdict.nullable();
-const run = z.object({
-  id,
-  number: z.int(),
-  state: z.string(),
-  role: z.enum(['baseline', 'reference', 'compared']),
-  experiment: dashboard.experiment,
-  configVersion: configSummarySchema
-    .omit({ configId: true, ownerId: true })
-    .extend({ versionId: id }),
-  scoreVersion: z.int().positive(),
-  endedAt: z.string().nullable(),
-  passRate: figure,
-  ...runEvidence.shape,
-  costPerTrial: figure,
-  verdict,
-  revised: z.object({ verdict }).nullish(),
-});
-const leftOut = z.array(
-  z.object({ taskId: id, name: z.string(), why: z.string(), rescore: z.boolean() }),
-);
+const run = runSchema
+  .pick({
+    number: true,
+    state: true,
+    role: true,
+    scoreVersion: true,
+    endedAt: true,
+    passRate: true,
+    tokensPerTrial: true,
+    medianTime: true,
+    reliability: true,
+    totalTrials: true,
+    scoredTrials: true,
+    costPerTrial: true,
+    verdict: true,
+    revised: true,
+  })
+  .partial({ revised: true })
+  .extend({
+    id,
+    experiment: runSchema.shape.experiment.extend({ id }),
+    configVersion: configSummarySchema
+      .omit({ configId: true, ownerId: true })
+      .extend({ versionId: id }),
+  });
+const leftOut = leftOutTaskSchema.omit({ experimentId: true }).extend({ taskId: id }).array();
 const history = z.object({
   runs: run.array(),
   sharedTasks: z.array(z.unknown()),
   leftOutTasks: leftOut,
 });
-const comparison = z.object({
+const comparison = runComparisonSchema.extend({
   a: run,
   b: run,
-  planned: z.boolean(),
-  verdict,
-  oneThingChanged: z.boolean(),
   // A value can include system instructions, memory or a large settings object.
   differences: z.array(z.object({ part: z.string(), name: z.string() })),
-  taskChanges: z.array(
-    z.object({
-      taskId: id,
-      name: z.string(),
-      before: z.number(),
-      after: z.number(),
-      change: z.number(),
-      rescored: z.boolean(),
-    }),
-  ),
+  taskChanges: runComparisonSchema.shape.taskChanges.element.extend({ taskId: id }).array(),
   leftOutTasks: leftOut,
 });
 

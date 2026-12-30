@@ -1,13 +1,20 @@
 import { recordActivity } from '../platform/activity.js';
 import { PlatformCalls } from './platform-calls.js';
 import { draftFromPages } from './web-draft.js';
-import { webDraftSchema, newModelSchema, type ModelDetail } from './models.schema.js';
+import {
+  webDraftSchema,
+  newModelSchema,
+  editModelSchema,
+  restoreSchema,
+  type ModelDetail,
+  type ModelAnswer,
+} from './models.schema.js';
 import { reported } from './proxy-link.js';
-import { initialContent, families } from './versions.js';
-import { BadRequestException, ConflictException } from '@nestjs/common';
 import { templateFor, syncModels } from './discovery.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import {
+  BadRequestException,
+  ConflictException,
   Query,
   Body,
   Controller,
@@ -23,8 +30,9 @@ import { Needs } from '../access/needs.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
-import { editModelSchema, restoreSchema, type ModelAnswer } from './models.schema.js';
 import {
+  initialContent,
+  families,
   addVersion,
   checkedContent,
   describeVersion,

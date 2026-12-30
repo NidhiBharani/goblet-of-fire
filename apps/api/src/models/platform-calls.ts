@@ -4,6 +4,7 @@ import { parseTraceEvent } from '@goblet/contracts';
 import { z } from 'zod';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
+import { describeCall } from '../orchestrator/attempt-trace.js';
 import { postForLong } from '../orchestrator/internal-call.js';
 import { controlLink, platformTimeoutSeconds } from './proxy-link.js';
 
@@ -58,16 +59,7 @@ export class PlatformCalls {
         workId: workId ?? null,
         purpose,
         createdAt: new Date(call.time),
-        modelAskedFor: call.settings_sent.model,
-        realModel: call.real_model,
-        inputTokens: call.input_tokens,
-        cachedInputTokens: call.cached_input_tokens ?? null,
-        outputTokens: call.output_tokens,
-        costUsd: call.cost_usd,
-        durationMs: call.duration_ms,
-        rateLimitWaitMs: call.rate_limit_wait_ms,
-        retries: call.retries,
-        ending: call.ending,
+        ...describeCall(call),
       },
     });
     return call.ending === 'answered' ? record.response : null;

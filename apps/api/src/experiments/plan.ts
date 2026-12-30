@@ -15,7 +15,6 @@ const chosenSampleSizeSchema = sampleSizeSchema.extend({
     z.string().min(1, 'Write why this number of trials was chosen').max(2_000),
   ),
 });
-export type ChosenSampleSize = z.infer<typeof chosenSampleSizeSchema>;
 
 const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 trial per task');
 
@@ -29,7 +28,7 @@ export const spendingCapSchema = z.discriminatedUnion('unit', [
 ]);
 export type SpendingCap = z.infer<typeof spendingCapSchema>;
 
-export const priceSchema = z.strictObject({
+const priceSchema = z.strictObject({
   inputUsdPerMillion: z.number().nonnegative(),
   cachedInputUsdPerMillion: z.number().nonnegative().optional(),
   outputUsdPerMillion: z.number().nonnegative(),
@@ -121,11 +120,7 @@ export const executionSchema = z.strictObject({
 });
 export type Execution = z.infer<typeof executionSchema>;
 
-/**
- * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
- * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
- */
-export const inspectionSchema = z.strictObject({
+const inspectionSchema = z.strictObject({
   traceDetail: z.enum(['full', 'without_tool_output']).default('full'),
   retainedFiles: z
     .enum(['every_changed_file', 'failed_trials', 'none'])
@@ -139,6 +134,10 @@ export const comparisonPairSchema = z.strictObject({
 });
 export type ComparisonPair = z.infer<typeof comparisonPairSchema>;
 
+/**
+ * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
+ * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
+ */
 export const planSchema = z.strictObject({
   /** External marks are explicitly requested before locking. Normal plans keep their API Judge. */
   oracle: z.boolean().optional(),
@@ -185,7 +184,7 @@ export const planSchema = z.strictObject({
 export type Plan = z.infer<typeof planSchema>;
 
 /** Keep the first requested direction after selections have been resolved to distinct runs. */
-export function uniqueComparisons(
+function uniqueComparisons(
   baselineId: string | null,
   comparisons: ComparisonPair[],
 ): ComparisonPair[] {

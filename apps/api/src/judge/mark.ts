@@ -9,10 +9,12 @@ import { z } from 'zod';
 import type { Database } from '../database/database.js';
 import { controlLink, platformTimeoutSeconds } from '../models/proxy-link.js';
 import { observeRealModel, sameRealModel } from '../models/versions.js';
+import { describeCall } from '../orchestrator/attempt-trace.js';
 import { postForLong } from '../orchestrator/internal-call.js';
 import type { Settings } from '../settings.js';
 import type { VersionContent } from '../tasks/task.schema.js';
 import type { Judge } from './judge-choice.js';
+import type { Marking } from './judge.schema.js';
 
 interface Context {
   projectId: string;
@@ -20,7 +22,6 @@ interface Context {
   workId?: string;
   trialId?: string;
 }
-import type { Marking } from './judge.schema.js';
 /** The grading service gets only a short-lived ticket for this model on gateway control. */
 export async function mark(
   db: Database,
@@ -112,16 +113,8 @@ export async function mark(
           ...context,
           createdAt: new Date(call.time),
           modelEntryId,
+          ...describeCall(call),
           modelAskedFor: model,
-          realModel: real,
-          inputTokens: call.input_tokens,
-          cachedInputTokens: call.cached_input_tokens ?? null,
-          outputTokens: call.output_tokens,
-          costUsd: call.cost_usd,
-          durationMs: call.duration_ms,
-          rateLimitWaitMs: call.rate_limit_wait_ms,
-          retries: call.retries,
-          ending: call.ending,
         },
       });
       if (real && !sameRealModel(result.realModel, real)) {

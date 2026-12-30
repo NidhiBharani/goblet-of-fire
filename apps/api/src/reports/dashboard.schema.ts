@@ -22,8 +22,9 @@ const decision = action.extend({
   recommendation: z.string(),
   conclusion: z.string(),
 });
-const verdict = z.enum(['better', 'worse', 'inconclusive', 'same', 'no_verdict']);
-const rate = z
+export const verdict = z.enum(['better', 'worse', 'inconclusive', 'same', 'no_verdict']);
+/** A figure with its interval, or null when it is unavailable. */
+export const rate = z
   .object({
     value: z.number(),
     interval: z.object({ level: z.number(), low: z.number(), high: z.number().nullable() }),
