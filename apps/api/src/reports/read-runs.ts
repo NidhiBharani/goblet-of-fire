@@ -57,10 +57,10 @@ export async function readRuns(db: Db, projectId: string, q: Filters, ids?: stri
       score: scoring.versions.find((s) => s.experimentId === experiment.id && s.number === number),
       number,
       excluded: official?.excluded,
-      /** The version of each task that this run answered. */
+      /** The version of each task that this run answered, in the plan's order. Trials are shuffled. */
       tasks: new Map(
-        run.trials.flatMap((t) => {
-          const version = versions.byId.get(t.taskVersionId);
+        plan.tasks.flatMap(({ taskVersionId }) => {
+          const version = versions.byId.get(taskVersionId);
           return version ? [[version.taskId, version] as const] : [];
         }),
       ),
