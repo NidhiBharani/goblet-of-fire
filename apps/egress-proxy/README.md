@@ -1,36 +1,28 @@
 # Egress proxy
 
-The only way out of a trial's network, for a trial whose network policy is Limited or Internet (ADR-0007). It has two interfaces and keeps everything in memory.
+The [orchestrator](../../docs/adr/0007-network-policy-per-trial.md) attaches this proxy to trials with outside access. Each attempt has its own subnet and policy.
 
 ## Proxy, port 3128
 
-An ordinary HTTP proxy, on every trial network the orchestrator joins it to. It passes on requests for `http` addresses, and tunnels anything else with `CONNECT`, to any port. A request falls under the rule of the network it came on, and one from anywhere else is refused.
+The [HTTP proxy](src/proxy.ts) forwards HTTP requests and tunnels HTTPS with `CONNECT`. It records the destination and decision. Encrypted content stays inside the tunnel.
 
-| Status | When |
-|---|---|
-| 400 | The request names no site |
-| 403 | The rule or the address is not allowed. The body says which |
-| 502 | It is allowed, but the site was not found or did not answer |
+1. [Match the source network](src/rules.ts). **Limited** accepts exact domain names only. Subdomains need separate entries. **Internet** allows public destinations.
+2. [Filter resolved addresses](src/destinations.ts). Exclude private and reserved ranges, attached networks, the platform host and `EGRESS_REFUSED_ADDRESSES`. Connect using the approved address.
 
-A site goes through when both of these hold:
-
-- **The rule allows it.** Under Internet that is every site. Under Limited it is a name in the task version's list, exactly: not its subdomains, and not its address by number. A name that is not in the list is not looked up either.
-- **It leads to a public address.** The name is looked up once, and only public addresses it gives are connected to. Never public, whatever the policy: private, link-local, loopback and every other range that is not given out on the internet, the networks this service is joined to, the host in `PUBLIC_URL`, and the ranges in `EGRESS_REFUSED_ADDRESSES`.
-
-It sees which site a request goes to, not what is said over `https`.
+A missing destination returns 400, a denied request 403 and an unreachable destination 502.
 
 ## Control interface, port 3001
 
-Only for the orchestrator. It listens only at `CONTROL_HOST`, the service's name on the egress control network, and refuses a caller from any other network.
+The [control API](src/rules.controller.ts) uses the dedicated egress control network.
 
-| Call | What it does |
-|---|---|
-| `POST /rules` | Sets the rule of one attempt of a trial. `src/rules.schema.ts` has the body. `network` is the subnet of the attempt's own network. Answers 409 when the attempt or the network already has one |
-| `GET /rules/ATTEMPT/requests` | What the attempt asked for so far: the time, the address and whether it was allowed. The first 10,000 are kept, and `left_out` counts the rest |
-| `DELETE /rules/ATTEMPT` | Removes the rule with its record, and ends the connections still open under it. It can be repeated |
+| Request | Effect |
+| --- | --- |
+| `POST /rules` | Register the [rule](src/rules.schema.ts). Duplicate attempts or subnets return 409. |
+| `GET /rules/:id/requests` | Return the first 10,000 records. `left_out` counts the rest. |
+| `DELETE /rules/:id` | Close connections and remove the rule and its records. |
 
-After a restart there are no rules, so nothing is let out, and every attempt gets 404: the platform lost it, and the agent did not fail.
+Restarting clears all rules and denies access until the orchestrator installs new ones.
 
 ## Tests
 
-`apps/api/test/network-policies.test.ts` runs trials under each policy on the whole platform. Its stand-in sites are in 198.18.0.0/15, which is kept for tests and is no part of the internet or of a private network. `STAND_IN_SITES=1` makes that one range count as public. `compose.yaml` does not pass the setting on, so `.env` cannot switch it on, and it opens no other address.
+[Network policy tests](../api/test/network-policies.test.ts) use simulated sites in the reserved test range. [Compose](../../compose.yaml) leaves that test mode disabled.

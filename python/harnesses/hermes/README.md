@@ -1,25 +1,13 @@
 # Hermes Agent
 
-The runner starts one unattended Hermes library process per session. It gives
-Hermes the trial gateway address and token through standard input. The trial
-home holds bundled skills and the two memory files. See the
-[headless research](../../../docs/research/hermes-headless.md) for the release
-sources, hooks and limits.
+[Hermes](../../../docs/research/hermes-headless.md) runs in a child process per session. The [session hooks](session.py) capture tool results before display truncation and track changes to `MEMORY.md` and `USER.md`. A listed skill counts as used only after a successful `skill_view`.
 
-Run these from the repository root with Docker available. Both use the canned
-model and run each release in its own image.
+## Verify a release
+
+Update [the manifest](manifest.json), [capabilities](capabilities.json) and the tagged archive checksum in the [Dockerfile](Dockerfile). Verify the install stamp and streaming hook against each pinned release.
+
+From the repository root with Docker, run the canned [memory and skill tests](tests/test_hermes.py) and adapter kit. Check [kit results](kit-results.json) for each build.
 
 ```sh
-uv run --directory python pytest adapter_kit/tests/test_adapters.py --harness hermes
-uv run --directory python pytest harnesses/hermes/tests/test_hermes.py --harness hermes
+uv run --directory python --frozen pytest --harness hermes adapter_kit/tests/test_adapters.py harnesses/hermes
 ```
-
-The kit uses `hermes-plant` to read and replace a workspace file,
-`hermes-wait` to test cancellation and `hermes-crash` to end the real process.
-The folder tests use `hermes-remember` for two successive memory changes and
-`hermes-skill` for opening a bundled skill.
-
-For a release change, update the versions in the manifest and capability entry.
-Pin the corresponding tagged archive by SHA-256 in the Dockerfile. Verify the
-library hooks and bundled skills against that tag, run both commands and include
-the generated `kit-results.json` with the change.

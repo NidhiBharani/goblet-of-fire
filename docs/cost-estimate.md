@@ -1,38 +1,37 @@
-# Cost of comparing memory on and off
+[Goblet of Fire](../README.md) / [Design](design/design-document.md) / **Cost**
 
-**Actual real-model spend recorded for this work through 28 December 2026 is USD 0.** The later [real-model checks](known-limits.md#what-was-tried-with-a-real-model) used a self-hosted model with a price of zero. No real model was called for these deliverables and no real experiment or paid calibration is evidenced here. This is not a reconciliation of anyone's external proxy account. The [build allowance](agents/workflow.md) is a ceiling, not spend. Canned usage and cost fields are scripted test data.
+# Estimate and check spend
 
-## What the plan estimates
+**Use the plan to budget, the run to compare agents and the spend report to account for retries.**
 
-For each distinct selected config, [estimatePlan](../apps/api/src/experiments/estimate.ts) uses the same count T of trials. Let I and O be average input and output tokens per trial and S average seconds. Let P and Q be the plan's input and output USD per million tokens. A manual price for the pinned model entry version takes priority over a shared manual price. Otherwise the plan uses the catalog price of that exact version.
+| View | What it counts |
+| --- | --- |
+| [Plan](../apps/api/src/experiments/estimate.ts) | Trials × average usage per distinct config, plus a built-in judge allowance of 1,000 input and 500 output tokens per rubric call. |
+| [Run figures](../apps/api/src/reports/trace-cost.ts) | Agent calls on final attempts of included trials. Retrospective rates fill display gaps only. Check the number of priced calls. |
+| [Experiment spend](../apps/api/src/experiments/spend.ts) | All attempts plus linked judge and failure-suggestion calls. Missing charges leave the total unknown. Known usage still counts toward the cap. |
 
-- T = main tasks × trials per main task + other tasks × trials per other task.
-- Tokens = sum over configs of T × (I + O).
-- USD = sum over configs of T × (I × P + O × Q) / 1,000,000.
-- Seconds = sum over configs of T × S, divided by concurrent trials.
+## Pricing a call
 
-[Earlier trials](../apps/api/src/experiments/trial-averages.ts) in the same project contribute to the averages when the pinned model entry version, harness build and effective settings match after overrides. The estimate counts all attempts, excludes pilots and subtracts rate-limit waits. Trials need usable timing and usage. Otherwise the defaults are 50,000 input tokens, 10,000 output tokens and 71.25 seconds. These are planning assumptions from [#34](https://github.com/NidhiBharani/goblet-of-fire/issues/34). A missing price leaves the USD total unknown.
+[Reported cost takes precedence](../apps/api/src/experiments/priced-calls.ts). Otherwise use plan or pinned model rates in USD per million tokens. Cached input is part of total input. If cache usage or its rate is unavailable, use the regular input rate.
 
-## Worked estimate, before running
+```text
+USD = (uncached input × input rate + cached input × cache rate + output × output rate) / 1,000,000
+```
 
-Use one Hermes harness config and one OpenAI Luna model config. Vary only memory. Keep the [sample set](prd/sample-tasks.md) of 12 main memory tasks and 20 other tasks, with five trials each and concurrency four. Assume no earlier trials.
+<details>
+<summary>Worked estimate · Memory on versus off</summary>
 
-| Quantity | Calculation | Estimate |
-| --- | --- | --- |
-| Trials per config | 12 × 5 + 20 × 5 | 160 |
-| Total trials | 2 × 160 | 320 |
-| Input and output | 320 × 50,000 and 320 × 10,000 | 16 million in, 3.2 million out |
-| Agent cost | (16,000,000 P + 3,200,000 Q) / 1,000,000 | 16 P + 3.2 Q USD |
-| Elapsed time | 320 × 71.25 / 4 | 5,700 seconds or 95 minutes |
+Use 12 memory tasks and 20 other tasks, five trials each, two configs and four concurrent trials. Without [matching earlier trials](../apps/api/src/experiments/trial-averages.ts), the defaults are 50,000 input tokens, 10,000 output tokens and 71.25 seconds per trial.
 
-The plan adds a judge allowance for rubric tasks. Ten rubric tasks at five trials on two configs would require 100 markings if each reaches the judge once. [The marking estimate](../apps/api/src/judge/judge-choice.ts) allows 1,000 input and 500 output tokens per call. This adds 0.1 J + 0.05 K USD at judge input and output rates J and K per million. Budget separately for calibration, pilots, retries, reviews, suggestions and rescoring. New faults, queue contention and rate limits can increase duration or spend.
+| Measure | Estimate before retries |
+| --- | ---: |
+| Trials | 32 × 5 × 2 = 320 |
+| Agent tokens | 16 million input + 3.2 million output |
+| Agent cost, USD | 16 × input rate + 3.2 × output rate |
+| Elapsed time | 320 × 71.25 / 4 = 95 minutes |
 
-P, Q, J and K are open inputs. Obtain the prices for the actual upstream models from the proxy operator's dated rate card and record source and effective date before quoting dollars. No dated real price was supplied. Leave missing prices unknown and use a token cap if necessary.
+Keeping five trials on memory tasks and one on the others halves the workload to 160 trials. The other tasks lose precision. Check [sample size](wiki/methods.md#choose-n) before locking.
 
-## Controlling spend
+</details>
 
-[Actual spend](../apps/api/src/experiments/spend.ts) includes calls across attempts and linked judge and failure suggestion calls. It takes reported cost first, then token counts at plan prices. A budget refusal before forwarding costs nothing. Missing evidence makes the affected total unknown. Known usage still counts towards the cap. A pause stops new starts while active trials can finish, so leave headroom.
-
-- **Reuse and caching.** Compare several configs with one baseline. Rescore stored replies after a scoring change. Check-only changes need no fresh model call. A provider may discount cached prompts. The estimator assumes no discount and the platform has no response cache for repeated trials.
-- **Early stopping.** There is no significance-based early stopping. A spending pause protects the budget. Cancelling loses the verdict.
-- **Sampling.** Choose tasks and counts before locking. Keeping five trials on the 12 main tasks and one on the other 20 halves this estimate to 160 trials. Evidence on the other tasks becomes less precise. Dropping main tasks can remove the verdict entirely. Use the [planner](design/design-document.md#statistical-method-and-choice-of-n) before trading precision for cost.
+Leave headroom for retries and active trials. A pause stops new starts. Cancellation forfeits the verdict.

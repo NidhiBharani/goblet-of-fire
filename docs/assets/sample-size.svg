@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 830 344" width="830" height="344"
+     role="img" aria-labelledby="title description" lang="en">
+  <title id="title">What changes when trials per task double?</title>
+  <desc id="description">For four configs and 32 main tasks, five trials per task require 640 trials and ten require 1,280. To detect a change from 95% to 99% with 80% power, the simulation estimates 266 main tasks at five trials and 247 at ten. Both estimates exceed 32 tasks.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #17192b; font-variant-numeric: tabular-nums; }
+    .title { font-size: 24px; font-weight: 700; }
+    .note { font-size: 15px; fill: #505972; }
+    .label { font-size: 17px; font-weight: 600; }
+    .axis { font-size: 14px; fill: #505972; text-anchor: middle; }
+    .grid { stroke: #dce1ec; fill: none; }
+    .value { font-size: 17px; font-weight: 700; fill: white; text-anchor: end; }
+    .change { font-size: 17px; font-weight: 700; }
+  </style>
+  <rect x=".5" y=".5" width="829" height="343" rx="15" fill="#fff" stroke="#dce1ec"/>
+  <text class="title" x="27" y="39">What changes when trials per task double?</text>
+  <text class="note" x="28" y="66">Target pass rate of 99% from a 95% baseline · 4 configs · 3 comparisons · 95% confidence</text>
+  <path class="grid" d="M26 86H804 M428 103V320"/>
+  <g class="label" text-anchor="end">
+    <text x="83" y="189">N = 5</text>
+    <text x="83" y="245">N = 10</text>
+  </g>
+  <!-- Trial count, 288 units for 1,280 trials. Source and reproduction in docs/wiki/methods.md. -->
+  <g transform="translate(102 0)">
+    <text class="label" y="117">Trials on 32 main tasks</text>
+    <g class="axis">
+      <text x="0" y="146">0</text>
+      <text x="72" y="146">320</text>
+      <text x="144" y="146">640</text>
+      <text x="216" y="146">960</text>
+      <text x="288" y="146">1,280</text>
+    </g>
+    <path class="grid" d="M0 155V267 M72 155V267 M144 155V267 M216 155V267 M288 155V267"/>
+    <g fill="#5146e5">
+      <rect y="164" width="144" height="38" rx="4"/>
+      <rect y="220" width="288" height="38" rx="4"/>
+    </g>
+    <text class="value" x="132" y="189">640</text>
+    <text class="value" x="276" y="245">1,280</text>
+    <text class="change" y="294" style="fill:#4338ca">640 more trials</text>
+    <text class="note" y="317">Before any retries</text>
+  </g>
+  <!-- Simulated task requirements, one unit per main task. -->
+  <g transform="translate(467 0)">
+    <text class="label" y="117">Main tasks needed for 80% power</text>
+    <g class="axis">
+      <text x="0" y="146">0</text>
+      <text x="100" y="146">100</text>
+      <text x="200" y="146">200</text>
+      <text x="300" y="146">300</text>
+    </g>
+    <path class="grid" d="M0 155V267 M100 155V267 M200 155V267 M300 155V267"/>
+    <g fill="#08796d">
+      <rect y="164" width="266" height="38" rx="4"/>
+      <rect y="220" width="247" height="38" rx="4"/>
+    </g>
+    <text class="value" x="254" y="189">266</text>
+    <text class="value" x="235" y="245">247</text>
+    <text class="change" y="294" style="fill:#06665c">19 fewer main tasks</text>
+    <text class="note" y="317">Estimated from 1,500 simulations per size</text>
+  </g>
+</svg>

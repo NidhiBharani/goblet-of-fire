@@ -1,46 +1,68 @@
+[Wiki](../README.md) / [Extensions](../wiki/extend.md) / **Project API**
+
 # Project config API
 
-These routes use a signed-in project session under `/api/projects/{projectId}`. Deployment keys are for the [external chat endpoint](../../README.md#call-an-api-deployment). A saved pair consists of `modelConfigVersionId` and `harnessConfigVersionId` from the same project. Use each component’s `versionId`, separate from its library identity `configId`. Fresh projects reject standalone creation at `POST /configs` and `POST /profiles` with HTTP 410 for an otherwise valid, authorized request.
+Use a signed-in session under `/api/projects/{projectId}`. Deployment keys work on the [external chat endpoint](../wiki/operations.md#call-an-api-deployment).
+
+[Library](#library) · [Experiments](#experiments) · [Playground and deployments](#playground-and-deployments) · [Item management](#item-management)
 
 ## Library
 
-When creating a model config, omitting `settings.maxOutputTokens` requests 65,536 tokens per call, bounded by the selected entry and its supported range. A missing, unsupported or conditional limit stays unset. Explicit numbers and `null` (provider default) are preserved. Editing a saved config starts with its exact settings.
+Pair a model config version with a harness config version from **one project**. Use `configId` for the library item and `versionId` to pin a revision.
 
-Thinking is configured per model entry. An unset `thinkingEffort` delegates to the model. For a binary vLLM entry, declare `thinking_effort` with `support: "yes"`, `param: "reasoning_effort"` and `values: ["none", "high"]`. Goblet shows **No thinking** and **Thinking** and records the actual requested value. See [vLLM automatic thinking activation](https://docs.vllm.ai/en/stable/features/reasoning_outputs/#automatic-enable_thinking-activation). The proxy must forward these values. Keep distinct effort levels for models that support them.
+| Request | Result |
+| --- | --- |
+| `GET /model-configs` or `GET /harness-configs` | Latest non-archived entries, including disabled ones. Append `/{configId}` for history. |
+| `GET /model-config-versions` or `GET /harness-config-versions` | All selectable versions. Append `/{versionId}` for an exact version. |
+| `GET /skill-versions` or `GET /seed-memory-versions` | Reusable harness resources. |
+| `POST /resolve-config` | Effective settings, compatibility and warnings for a pair with optional flat `overrides`. Creates no version. |
 
-- `GET /model-configs` and `GET /harness-configs` return the latest non-archived versions, including disabled items. Use `GET /model-config-versions` and `GET /harness-config-versions` for all selectable versions. Append a version ID to read an exact pin. The corresponding `/model-configs/{configId}` and `/harness-configs/{configId}` include history.
-- To create an entry, POST to its library with `name`, `reason`, optional `settings` and either `modelEntryVersionId` or `harnessBuildId`. To revise an entry, POST to its `/{configId}/versions` with `baseVersionId` in place of `name`, the pin, complete settings and a reason. Use the latest version for `baseVersionId`. A mismatch returns HTTP 409. If the edit started from an older version, supply that version as `basedOnVersionId`. It must belong to the same config and defaults to `baseVersionId`. See [settings and version schemas](../../apps/api/src/configs/config.schema.ts).
-- Use `GET /skill-versions` and `GET /seed-memory-versions` for reusable harness resources. `POST /resolve-config` takes a saved pair and optional flat `overrides`. It checks support and returns the effective settings and warnings without creating a version.
-- Viewing and resolving require `config.view`. Writing a reusable config requires `config.edit`. Editors can read the current token ceiling at `GET /api/experiment-limits/token-budget` without run access. Running experiments does not grant edit access.
+**Preview a pair** with `POST /resolve-config`. Replace the placeholders with version IDs from the two lists.
 
-For `model-configs`, `harness-configs`, `skills` and `seed-memories`, inspect `GET /library/{kind}/{versionId}/usage`. Duplicate a version with `POST /{kind}/{id}/copy`, supplying the destination `projectId`, source `versionId` and an optional new `name` for configs. A harness copy across projects includes independent copies of pinned resources. Editing those resources requires permission in the destination.
+```json
+{
+  "modelConfigVersionId": "<model version ID>",
+  "harnessConfigVersionId": "<harness version ID>",
+  "overrides": { "stepBudget": 20 }
+}
+```
 
-Use `POST /{kind}/{id}/archive` or `POST /{kind}/{id}/restore` with `item.archive`. Archive checks include deployment dependencies. A conflict returns 409. `GET /library/{kind}/archived` lists archived entries.
+<details>
+<summary><strong>Create or revise a config</strong> · Permissions, fields and conflicts</summary>
 
-## Item management
+Reading and resolving require `config.view`. Creating reusable versions requires `config.edit`, separate from run access. Editors can read the token ceiling at `GET /api/experiment-limits/token-budget`.
 
-Use `GET /items?show=active`, `disabled`, `archived` or `unused` to list items within the caller’s `item.archive` scope. The item address is `/items/{kind}/{id}`. Use the library identity, not a version ID. Kinds include `model_config`, `harness_config`, `skill`, `seed_memory`, `task`, `task_set`, `saved_setup`, `deployment` and `experiment`. The built-in Project tasks set stays available.
+| Operation | Body |
+| --- | --- |
+| `POST /model-configs` | `name`, `reason`, `modelEntryVersionId` and optional `settings` |
+| `POST /harness-configs` | `name`, `reason`, `harnessBuildId` and optional `settings` |
+| `POST /{library}/{configId}/versions` | Replace `name` with the latest `baseVersionId`. Supply the pin, complete settings and reason. Use `model-configs` or `harness-configs` for `{library}`. |
 
-- PUT to the item’s `/name` with `{"name":"Returns"}` to rename a config, seed memory, task, task set, saved setup or deployment. This requires the corresponding edit, run or publication permission. Only the owner or an admin can rename a saved setup.
-- PUT to `/availability` with `{"disabled":true}` or `{"disabled":false}` for library items, tasks, task sets and saved setups. This uses `item.archive`. Deployments retain their separate enable and disable operation. Running experiments use pause, resume and cancel.
-- POST to `/archive` or `/restore` with `item.archive`. Archive a deployment only after disabling it. Finish or cancel running experiments first.
-- DELETE the item address with `item.delete`. Success returns 204. A dependency conflict returns 409 and can include `dependents` with names and permitted links. Archived references still count. DELETE on `/api/projects/{projectId}` removes an empty project and its initial starter library.
+- **Stale edit.** HTTP 409 means the base has changed. Reload. If the edit intentionally starts from an older version of this config, also send its ID as `basedOnVersionId`.
+- **Legacy creation.** Fresh projects return HTTP 410 for otherwise valid `POST /configs` and `POST /profiles`.
+
+[Version schemas](../../apps/api/src/configs/config.schema.ts) · [Component routes](../../apps/api/src/configs/components.controller.ts)
+
+</details>
+
+<details>
+<summary><strong>Model settings</strong> · Output limits and reasoning effort</summary>
+
+| Setting | Effect |
+| --- | --- |
+| Omitted `settings.maxOutputTokens` on creation | Request 65,536 per call within the supported range. Missing, unsupported or conditional limits stay unset. |
+| Explicit number or `null` | Preserve the number or delegate to the provider. Edits start from saved values. |
+| Unset `thinkingEffort` | Delegate to the model. |
+
+For a binary [vLLM thinking switch](https://docs.vllm.ai/en/stable/features/reasoning_outputs/#automatic-enable_thinking-activation), declare `thinking_effort` with `support: "yes"`, `param: "reasoning_effort"` and `values: ["none", "high"]`. Goblet displays **No thinking** and **Thinking**. The proxy must forward those values. Keep distinct effort levels for models that support them.
+
+</details>
 
 ## Experiments
 
-For an existing draft, the following paths are relative to `/experiments/{experimentId}`. The owner or an admin needs `experiment.run`, `experiment.view` and `config.view` to change the matrix.
+For a draft, append the paths below to `/experiments/{experimentId}`. Matrix edits require the owner or an admin with `experiment.run`, `experiment.view` and `config.view`.
 
-1. Save the task selection, repetitions and prices for a current estimate. POST to `/matrix/preview` with arrays of saved version IDs. Each field under `settings` is a list of alternatives. Omitted settings keep their saved values.
-2. Inspect `matrix.cells`. A cell carries its source selection, effective values in `resolved`, a reason for incompatibility or an `equivalentTo` key for a shared run. The response counts `runs`, `trials` and `plannedComparisons` separately.
-3. POST the same choices to `/matrix` to replace the draft selection. Supply `selected` and `baseline` as cell keys from that preview. Omit them to use all compatible cells and the first compatible selection as baseline. Add `compareBy` dimensions or explicit `pairs` of `reference` and `compared` keys. Preview again if choices change. See the [matrix schema](../../apps/api/src/experiments/matrix.schema.ts).
-4. Read the updated experiment before saving any other plan fields. Keep its `baselineId` and `compared[].configVersionId` values. The server retains the matrix and comparisons if omitted on PUT. Use `POST /start` to lock a ready plan.
-5. `GET /config-versions` reads the experiment’s exact snapshots. Each snapshot’s `versionId` matches the selected cell’s `configVersionId` after applying the matrix. This ID is local to the experiment. To reuse a setup with scored evidence, an editor can POST to `/results/save-configs` with the cell’s `configVersionId`, `reason` and either or both of `modelName` and `harnessName`. Use the saved component IDs for Chat or deployment.
-
-Every config, skill and seed memory version in a saved matrix must belong to this project, including versions in omitted cells. In `plan.prices`, the server marks automatically supplied rates with `catalog: true`. Clients setting manual rates must omit this marker, including when editing a suggested rate.
-
-If a dependency becomes unavailable after lock, new attempts pause with `pause.reason` set to `config unavailable` and a remedy in `pause.detail`. Running attempts can finish. Restore eligibility and resume, or choose another version in a new experiment. A blocked resume returns HTTP 409. Check `GET /repeat-preview` for warnings about changes behind a proxy name even if the pinned catalog version still exists.
-
-For example, substitute actual project version IDs before previewing this step budget comparison.
+**Compare three step budgets.** Save the task selection, repetitions and prices, then send this body to `POST /matrix/preview`.
 
 ```json
 {
@@ -51,10 +73,68 @@ For example, substitute actual project version IDs before previewing this step b
 }
 ```
 
-With all three budgets supported and distinct, this makes three runs. In addition to the two comparisons against the baseline, the remaining two budgets are compared directly. All comparisons use the same trial results.
+Three supported, distinct budgets yield **three runs and three comparisons**. Two compare against the baseline. The third compares the other budgets directly, reusing the trials.
+
+| Step | Route | What to check |
+| --- | --- | --- |
+| Preview | `POST /matrix/preview` | Inspect `matrix.cells` for `resolved` settings, incompatibility `reason` or `equivalentTo` shared run. Check `runs`, `trials` and `plannedComparisons`. |
+| Apply | `POST /matrix` | Repeat the choices with preview cell keys for `selected` and `baseline`. Omit both to use all compatible cells and the first compatible baseline. |
+| Lock | `POST /start` | Re-read the draft before any PUT. Preserve `baselineId` and `compared[].configVersionId`. Start only when ready to run. |
+| Inspect | `GET /config-versions` | An applied cell's `configVersionId` matches its local snapshot's `versionId`. |
+| Reuse | `POST /results/save-configs` | Editors can save a scored snapshot with `configVersionId`, `reason` and `modelName`, `harnessName` or both. Use the returned component IDs for deployment. |
+
+<details>
+<summary><strong>Matrix rules, prices and blocked attempts</strong></summary>
+
+- Each setting is an array of alternatives. Omitted settings retain saved values. All config, skill and seed versions must belong to the project, even in unselected cells.
+- Use `compareBy` dimensions or explicit `pairs` with `reference` and `compared` keys. Preview again after edits. A PUT that omits the matrix and comparisons retains them.
+- Goblet tags automatic `plan.prices` with `catalog: true`. Omit that tag on any manual rate, including a revised suggestion.
+- If a dependency becomes unavailable, running attempts may finish. New ones pause with `pause.reason` set to `config unavailable`. Follow `pause.detail`, restore eligibility and resume. HTTP 409 means the block remains.
+- To change a locked version, start a new experiment. Check `GET /repeat-preview` for proxy alias changes first.
+
+[Matrix schema](../../apps/api/src/experiments/matrix.schema.ts) · [Model and harness setup](../wiki/extend.md)
+
+</details>
 
 ## Playground and deployments
 
-- `POST /chat-options` previews a saved pair with optional overrides. `POST /chats` accepts that selection for a private Playground conversation, or `deploymentId` for Chat. Include `replayOf` to replay a conversation.
-- `POST /deployments/preview` accepts a saved pair without overrides. Its `evaluated` flag checks the exact effective settings against scored experiment trials in the project.
-- Create a deployment with `POST /deployments`, supplying the pair, `name`, `channel` (`chat` or `api`), `enabled` and `confirmed: true`. To switch, PUT the pair and confirmation to `/deployments/{deploymentId}`. To restore, send `restoreChangeId` from its change history and confirmation instead. Publishing requires `config.live`. Key management requires `api.manage`.
+| Goal | Request |
+| --- | --- |
+| Try a pair | `POST /chat-options` previews a pair with optional overrides. `POST /chats` starts a Playground conversation with that selection or Chat with a `deploymentId`. Send `replayOf` to replay. |
+| Check evidence | `POST /deployments/preview` accepts a pair without overrides. `evaluated` checks for scored trials with those exact effective settings in this project. |
+| Publish | `POST /deployments` with the pair, `name`, `channel` (`chat` or `api`), `enabled` and `confirmed: true`. Requires `config.live`. Managing keys requires `api.manage`. |
+| Switch or restore | `PUT /deployments/{deploymentId}` with the pair or a historical `restoreChangeId`. Include `confirmed: true` in both cases. |
+
+## Item management
+
+<details>
+<summary><strong>Copy and archive library versions</strong></summary>
+
+Library kinds are `model-configs`, `harness-configs`, `skills` and `seed-memories`.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /library/{kind}/{versionId}/usage` | Inspect dependencies. |
+| `POST /{kind}/{id}/copy` | Supply destination `projectId`, source `versionId` and an optional new config `name`. Cross-project harness copies include independent resources. Editing needs destination permissions. |
+| `POST /{kind}/{id}/archive` or `/restore` | Requires `item.archive`. Check deployment dependencies on HTTP 409. |
+| `GET /library/{kind}/archived` | List archived entries. |
+
+</details>
+
+<details>
+<summary><strong>Rename, disable or remove project items</strong></summary>
+
+Use `GET /items?show=active`, `disabled`, `archived` or `unused` within the account's `item.archive` scope. Append the suffixes below to `/items/{kind}/{id}`, using item IDs.
+
+Kinds include `model_config`, `harness_config`, `skill`, `seed_memory`, `task`, `task_set`, `saved_setup`, `deployment` and `experiment`. The built-in Project tasks set stays available.
+
+| Operation | Conditions |
+| --- | --- |
+| `PUT /name` with `{"name":"Returns"}` | Configs, seed memory, tasks, task sets, saved setups and deployments require the relevant edit, run or publication permission. Only owners or admins rename saved setups. |
+| `PUT /availability` with `{"disabled":true}` or `{"disabled":false}` | Library items, tasks, sets and saved setups require `item.archive`. Deployments and experiments have separate controls. |
+| `POST /archive` or `POST /restore` | Requires `item.archive`. Disable deployments and finish or cancel experiments before archiving. |
+| `DELETE` on the item | Requires `item.delete`. HTTP 204 means success. HTTP 409 may list `dependents`. Archived references still count. |
+
+`DELETE /api/projects/{projectId}` removes an empty project and its initial starter library.
+
+</details>

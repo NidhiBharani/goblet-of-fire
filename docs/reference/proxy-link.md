@@ -1,15 +1,45 @@
+[Wiki](../README.md) / [Model adapter](../wiki/extend.md#model-adapter-interface) / **Proxy link**
+
 # What the proxy link sends
 
-The proxy link runs LiteLLM. These are the facts `apps/gateway` depends on, read from LiteLLM's source on its `main` branch on 2026-12-26 (latest release v1.115.1). No real proxy was called.
+The [gateway](../../apps/gateway/src/proxy-link.ts) sends Chat Completions to a LiteLLM proxy. The [direct Luna route](../adr/0019-luna-responses.md) uses Responses.
 
-| Fact | Source |
-|---|---|
-| The `model` in a reply repeats the name asked for. The deployment behind it is in the header `x-litellm-model-name`. | `litellm/proxy/common_request_processing.py`, `_override_openai_response_model` and `_get_deployment_model_name` |
-| The cost in USD is in the header `x-litellm-response-cost`, empty when it is not known. | the same file, `cost_headers` |
-| A stream sends its headers before its cost is known, so its cost comes as `usage.cost` with the usage. | `litellm/litellm_core_utils/streaming_handler.py`, `_stamp_usage_cost` |
-| A passed context limit is status 400. The code is `context_length_exceeded` or `400`, and the message then holds `ContextWindowExceededError`. | `litellm/exceptions.py`; `litellm/proxy/_types.py`, `openai_error_body_code` |
-| A request against the provider's rules is status 400 with the code `400`. Only the message names it, with `ContentPolicyViolationError`. | the same two files |
-| A key over its own budget is status 422 with the type `budget_exceeded`. A model name the proxy does not know is status 400, "Invalid model name". Neither is the harness's doing, so both are provider faults. | `litellm/__init__.py`, `budget_exceeded_status_code`; `litellm/proxy/route_llm_request.py` |
-| An error after a stream has begun is an event `data: {"error": {...}}`, with the status as its code. | `litellm/proxy/proxy_server.py`, `async_data_generator` |
+## Read a call
 
-What Pi sends (`@earendil-works/pi-ai` 1.12.0, `dist/api/openai-completions.js`): streamed calls that ask for usage, `max_completion_tokens` or `max_tokens`, and thinking effort as `reasoning_effort`, `reasoning`, `thinking`, `enable_thinking` or `chat_template_kwargs`, depending on the model's entry. It finds a passed context limit by the provider's words (`dist/utils/overflow.js`), so the gateway passes those on unchanged.
+| Question | [Reply fields](../../apps/gateway/src/reply.ts) |
+| --- | --- |
+| Which model answered? | Prefer `x-litellm-model-name`. The body’s `model` may repeat the requested alias. |
+| What did it cost? | Prefer `usage.cost` in USD, then `x-litellm-response-cost`. An empty header means unknown. Streams can report cost after headers. |
+| How many tokens? | Add `usage.prompt_tokens` and `usage.completion_tokens`. Cached input is already included. |
+| How many were cached? | Within `usage`, read `prompt_tokens_details.cached_tokens`, then `cached_tokens`, then `cache_read_input_tokens`. Keep counts from zero through total input. |
+
+If the provider omits cost, [Goblet uses plan or pinned rates](../../apps/api/src/experiments/priced-calls.ts) where usage is available. Without a cache count, all input uses the regular rate.
+
+## Interpret a failure
+
+| Signal | [Gateway classification](../../apps/gateway/src/failure.ts) |
+| --- | --- |
+| 400 with `context_length_exceeded` or `ContextWindowExceededError` | Context limit reached |
+| 400 with `ContentPolicyViolationError` | Model refusal |
+| 422 with `budget_exceeded` or 400 with “Invalid model name” | Provider fault |
+| 429 | Rate limited. Check `Retry-After`. |
+| Stream event `data: {"error": {...}}` | Classify using the embedded code. [Retries stop](../../apps/gateway/src/model-calls.ts) once reply bytes reach the caller. |
+
+<details>
+<summary><strong>Protocol sources and Pi compatibility</strong></summary>
+
+The original review inspected LiteLLM’s `main` source on 2026-12-26, with v1.115.1 as release context. It used no live proxy.
+
+| Source under `litellm/` | What to check |
+| --- | --- |
+| `proxy/common_request_processing.py` | `_override_openai_response_model`, `_get_deployment_model_name`, `cost_headers` |
+| `litellm_core_utils/streaming_handler.py` | `_stamp_usage_cost` |
+| `exceptions.py` and `proxy/_types.py` | `openai_error_body_code` and error messages |
+| `__init__.py` and `proxy/route_llm_request.py` | `budget_exceeded_status_code` and invalid model names |
+| `proxy/proxy_server.py` | `async_data_generator` stream errors |
+
+In `@earendil-works/pi-ai` 1.12.0, `dist/api/openai-completions.js` requests streaming usage and sends `max_completion_tokens` or `max_tokens`. Reasoning can arrive as `reasoning_effort`, `reasoning`, `thinking`, `enable_thinking` or `chat_template_kwargs`. The [gateway applies issued values](../../apps/gateway/src/issued-settings.ts). Pi’s `dist/utils/overflow.js` relies on provider wording for context limits.
+
+</details>
+
+[Call tests](../../apps/gateway/test/calls.test.ts) · [Cached usage tests](../../apps/gateway/test/cache-usage.test.ts)

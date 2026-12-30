@@ -1,0 +1,3130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="2882" viewBox="0 0 1000 2882" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Goblet of Fire · Foreign key index</title><desc id="desc">Rows are tables with the foreign keys. Columns are the tables they reference. Filled marks mean required keys and hollow marks mean optional keys. A square means the key is unique. A circle allows repeated references.</desc>
+<style>.row:hover .tint{fill:#e0e7ff}.row:hover text{font-weight:bold}</style>
+<rect x="0" y="0" width="1000" height="2882" fill="#ffffff"/>
+<rect x="0" y="0" width="1000" height="79" fill="#181833"/>
+<text x="24" y="32" font-size="23" font-weight="700" fill="#ffffff">Foreign key index</text>
+<text x="25" y="56" font-size="14" font-weight="400" fill="#c3caeb">92 tables    /    190 references</text>
+<text x="420" y="31" font-size="13" font-weight="700" fill="white">Filled</text>
+<circle cx="402" cy="26" r="4.3" fill="#96e6d1" stroke="#96e6d1" stroke-width="1.6"/>
+<text x="465" y="31" font-size="13" font-weight="400" fill="#c3caeb">Required</text>
+<text x="420" y="56" font-size="13" font-weight="700" fill="white">Hollow</text>
+<circle cx="402" cy="51" r="4.3" fill="#181833" stroke="#96e6d1" stroke-width="1.6"/>
+<text x="471" y="56" font-size="13" font-weight="400" fill="#c3caeb">Optional</text>
+<text x="653" y="31" font-size="13" font-weight="700" fill="white">Circle</text>
+<circle cx="635" cy="26" r="4.3" fill="#96e6d1" stroke="#96e6d1" stroke-width="1.6"/>
+<text x="704" y="31" font-size="13" font-weight="400" fill="#c3caeb">Many rows may reference the same row</text>
+<text x="653" y="56" font-size="13" font-weight="700" fill="white">Square</text>
+<rect x="630.7" y="46.7" width="8.6" height="8.6" fill="#96e6d1" rx="1" stroke="#96e6d1" stroke-width="1.6"/>
+<text x="704" y="56" font-size="13" font-weight="400" fill="#c3caeb">At most one row can reference it</text>
+<text x="24" y="128" font-size="16" font-weight="700" fill="#22304A">Read across a row</text>
+<text x="24" y="152" font-size="14" font-weight="400" fill="#22304A">Each mark points to the</text>
+<text x="24" y="173" font-size="14" font-weight="400" fill="#22304A">table at the top of its column.</text>
+<text x="24" y="206" font-size="14" font-weight="400" fill="#22304A">Multiple marks in one cell</text>
+<text x="24" y="227" font-size="14" font-weight="400" fill="#22304A">show separate keys.</text>
+<text x="24" y="260" font-size="12" font-weight="700" fill="#6d7286" letter-spacing="1.6">TABLE</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(234.75 261) rotate(-90)">Account</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(234.75 2684) rotate(-90)" text-anchor="end">Account</text>
+<path d="M221,96 L221,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M221,2672 L221,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(254.25 261) rotate(-90)">Project</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(254.25 2684) rotate(-90)" text-anchor="end">Project</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(273.75 261) rotate(-90)">TaskSet</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(273.75 2684) rotate(-90)" text-anchor="end">TaskSet</text>
+<path d="M260,96 L260,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M260,2672 L260,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(293.25 261) rotate(-90)">Task</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(293.25 2684) rotate(-90)" text-anchor="end">Task</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(312.75 261) rotate(-90)">TaskVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(312.75 2684) rotate(-90)" text-anchor="end">TaskVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(332.25 261) rotate(-90)">ModelEntry</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(332.25 2684) rotate(-90)" text-anchor="end">ModelEntry</text>
+<path d="M318.5,96 L318.5,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M318.5,2672 L318.5,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(351.75 261) rotate(-90)">ModelEntryVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(351.75 2684) rotate(-90)" text-anchor="end">ModelEntryVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(371.25 261) rotate(-90)">CapabilityEntry</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(371.25 2684) rotate(-90)" text-anchor="end">CapabilityEntry</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(390.75 261) rotate(-90)">HarnessBuild</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(390.75 2684) rotate(-90)" text-anchor="end">HarnessBuild</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(410.25 261) rotate(-90)">ModelConfig</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(410.25 2684) rotate(-90)" text-anchor="end">ModelConfig</text>
+<path d="M396.5,96 L396.5,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M396.5,2672 L396.5,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(429.75 261) rotate(-90)">ModelConfigVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(429.75 2684) rotate(-90)" text-anchor="end">ModelConfigVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(449.25 261) rotate(-90)">HarnessConfig</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(449.25 2684) rotate(-90)" text-anchor="end">HarnessConfig</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(468.75 261) rotate(-90)">HarnessConfigVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(468.75 2684) rotate(-90)" text-anchor="end">HarnessConfigVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(488.25 261) rotate(-90)">Config</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(488.25 2684) rotate(-90)" text-anchor="end">Config</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(507.75 261) rotate(-90)">ConfigVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(507.75 2684) rotate(-90)" text-anchor="end">ConfigVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(527.25 261) rotate(-90)">Agent</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(527.25 2684) rotate(-90)" text-anchor="end">Agent</text>
+<path d="M513.5,96 L513.5,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M513.5,2672 L513.5,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(546.75 261) rotate(-90)">BehaviourProfile</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(546.75 2684) rotate(-90)" text-anchor="end">BehaviourProfile</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(566.25 261) rotate(-90)">BehaviourProfileVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(566.25 2684) rotate(-90)" text-anchor="end">BehaviourProfileVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(585.75 261) rotate(-90)">Skill</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(585.75 2684) rotate(-90)" text-anchor="end">Skill</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(605.25 261) rotate(-90)">SkillVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(605.25 2684) rotate(-90)" text-anchor="end">SkillVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(624.75 261) rotate(-90)">SeedMemory</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(624.75 2684) rotate(-90)" text-anchor="end">SeedMemory</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(644.25 261) rotate(-90)">SeedMemoryVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(644.25 2684) rotate(-90)" text-anchor="end">SeedMemoryVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(663.75 261) rotate(-90)">Experiment</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(663.75 2684) rotate(-90)" text-anchor="end">Experiment</text>
+<path d="M650,96 L650,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M650,2672 L650,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(683.25 261) rotate(-90)">Run</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(683.25 2684) rotate(-90)" text-anchor="end">Run</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(702.75 261) rotate(-90)">Trial</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(702.75 2684) rotate(-90)" text-anchor="end">Trial</text>
+<path d="M689,96 L689,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M689,2672 L689,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(722.25 261) rotate(-90)">Attempt</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(722.25 2684) rotate(-90)" text-anchor="end">Attempt</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(741.75 261) rotate(-90)">TraceEvent</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(741.75 2684) rotate(-90)" text-anchor="end">TraceEvent</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(761.25 261) rotate(-90)">ScoreVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(761.25 2684) rotate(-90)" text-anchor="end">ScoreVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(780.75 261) rotate(-90)">CrossCheck</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(780.75 2684) rotate(-90)" text-anchor="end">CrossCheck</text>
+<path d="M767,96 L767,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M767,2672 L767,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(800.25 261) rotate(-90)">SuggestionResponse</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(800.25 2684) rotate(-90)" text-anchor="end">SuggestionResponse</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(819.75 261) rotate(-90)">Diagnosis</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#2d559f" transform="translate(819.75 2684) rotate(-90)" text-anchor="end">Diagnosis</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(839.25 261) rotate(-90)">ReportVersion</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(839.25 2684) rotate(-90)" text-anchor="end">ReportVersion</text>
+<path d="M825.5,96 L825.5,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M825.5,2672 L825.5,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(858.75 261) rotate(-90)">Deployment</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(858.75 2684) rotate(-90)" text-anchor="end">Deployment</text>
+<path d="M845,96 L845,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M845,2672 L845,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(878.25 261) rotate(-90)">ApiLimits</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#076d6b" transform="translate(878.25 2684) rotate(-90)" text-anchor="end">ApiLimits</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(897.75 261) rotate(-90)">Chat</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(897.75 2684) rotate(-90)" text-anchor="end">Chat</text>
+<path d="M884,96 L884,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M884,2672 L884,2848" stroke="#e5e8f0" stroke-width="1"/>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(917.25 261) rotate(-90)">ChatSession</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(917.25 2684) rotate(-90)" text-anchor="end">ChatSession</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(936.75 261) rotate(-90)">ChatReply</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(936.75 2684) rotate(-90)" text-anchor="end">ChatReply</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(956.25 261) rotate(-90)">ChatTraceEvent</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#5145bd" transform="translate(956.25 2684) rotate(-90)" text-anchor="end">ChatTraceEvent</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(975.75 261) rotate(-90)">Invitation</text>
+<text x="0" y="0" font-size="13" font-weight="600" fill="#8f3a7b" transform="translate(975.75 2684) rotate(-90)" text-anchor="end">Invitation</text>
+<path d="M962,96 L962,271" stroke="#e5e8f0" stroke-width="1"/>
+<path d="M962,2672 L962,2848" stroke="#e5e8f0" stroke-width="1"/>
+<rect x="10" y="271" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="271" width="4" height="29" fill="#076d6b" rx="2"/>
+<text x="24" y="290" font-size="14" font-weight="700" fill="#076d6b">Tasks and review</text>
+<g><title>Account</title>
+<text x="230.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="289" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="300" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="315.25" font-size="13.5" font-weight="500" fill="#162340">TaskSet</text>
+<g><title>TaskSet → Account · archivedById (optional)</title>
+<circle cx="230.75" cy="311" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskSet → Project · projectId (required)</title>
+<circle cx="250.25" cy="311" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="322" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="337.25" font-size="13.5" font-weight="500" fill="#162340">TaskSetVersion</text>
+<g><title>TaskSetVersion → TaskSet · setId (required)</title>
+<circle cx="269.75" cy="333" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="344" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="359.25" font-size="13.5" font-weight="500" fill="#162340">Task</text>
+<g><title>Task → Account · archivedById (optional) / createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="351.2" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="234.6" cy="351.2" r="2.6" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="230.75" cy="358.8" r="2.6" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Task → Agent · agentId, projectId (optional)</title>
+<circle cx="523.25" cy="355" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Task → Project · projectId (required)</title>
+<circle cx="250.25" cy="355" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Task → TaskSet · taskSetId, projectId (required)</title>
+<circle cx="269.75" cy="355" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="366" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="381.25" font-size="13.5" font-weight="500" fill="#162340">TaskVersion</text>
+<g><title>TaskVersion → Account · authorId (required)</title>
+<circle cx="230.75" cy="377" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskVersion → Task · taskId (required)</title>
+<circle cx="289.25" cy="377" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="388" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="403.25" font-size="13.5" font-weight="500" fill="#162340">TaskStep</text>
+<g><title>TaskStep → TaskVersion · taskVersionId (required)</title>
+<circle cx="308.75" cy="399" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="410" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="425.25" font-size="13.5" font-weight="500" fill="#162340">TaskVersionState</text>
+<g><title>TaskVersionState → TaskVersion · versionId (required, unique)</title>
+<rect x="304.45" y="416.7" width="8.6" height="8.6" fill="#076d6b" rx="1" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="432" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="447.25" font-size="13.5" font-weight="500" fill="#162340">TaskValidation</text>
+<g><title>TaskValidation → TaskVersion · versionId (required, unique)</title>
+<rect x="304.45" y="438.7" width="8.6" height="8.6" fill="#076d6b" rx="1" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="454" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="469.25" font-size="13.5" font-weight="500" fill="#162340">TaskDraft</text>
+<g><title>TaskDraft → Account · accountId (required)</title>
+<circle cx="230.75" cy="465" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskDraft → Task · taskId (required)</title>
+<circle cx="289.25" cy="465" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskDraft → TaskVersion · basedOnVersionId (optional)</title>
+<circle cx="308.75" cy="465" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="476" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="491.25" font-size="13.5" font-weight="500" fill="#162340">TaskReview</text>
+<g><title>TaskReview → Account · authorId (required) / reviewerId (optional)</title>
+<circle cx="226.9" cy="487" r="2.6" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="234.6" cy="487" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskReview → Project · projectId (required)</title>
+<circle cx="250.25" cy="487" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskReview → Task · taskId (required)</title>
+<circle cx="289.25" cy="487" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TaskReview → TaskVersion · previousId (optional) / versionId (required)</title>
+<circle cx="304.9" cy="487" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="312.6" cy="487" r="2.6" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="498" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="513.25" font-size="13.5" font-weight="500" fill="#162340">TestReply</text>
+<g><title>TestReply → Task · taskId (required)</title>
+<circle cx="289.25" cy="509" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>TestReply → Trial · trialId (optional)</title>
+<circle cx="698.75" cy="509" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="520" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="535.25" font-size="13.5" font-weight="500" fill="#162340">RubricTest</text>
+<g><title>RubricTest → ModelEntry · modelEntryId (required)</title>
+<circle cx="328.25" cy="531" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>RubricTest → TaskVersion · versionId (required)</title>
+<circle cx="308.75" cy="531" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,300 L221,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,300 L240.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,300 L260,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,300 L279.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,300 L299,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,300 L318.5,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,300 L338,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,300 L357.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,300 L377,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,300 L396.5,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,300 L416,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,300 L435.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,300 L455,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,300 L474.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,300 L494,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,300 L513.5,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,300 L533,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,300 L552.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,300 L572,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,300 L591.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,300 L611,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,300 L630.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,300 L650,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,300 L669.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,300 L689,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,300 L708.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,300 L728,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,300 L747.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,300 L767,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,300 L786.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,300 L806,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,300 L825.5,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,300 L845,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,300 L864.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,300 L884,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,300 L903.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,300 L923,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,300 L942.5,542" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,300 L962,542" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,300 L981.5,542" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="542" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="542" width="4" height="29" fill="#5145bd" rx="2"/>
+<text x="24" y="561" font-size="14" font-weight="700" fill="#5145bd">Model registry</text>
+<g><title>Account</title>
+<text x="230.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="560" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="571" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="586.25" font-size="13.5" font-weight="500" fill="#162340">ModelEntry</text>
+<g><title>ModelEntry → ModelEntryVersion · currentVersionId (optional, unique)</title>
+<rect x="343.45" y="577.7" width="8.6" height="8.6" fill="white" rx="1" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="593" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="608.25" font-size="13.5" font-weight="500" fill="#162340">ModelEntryVersion</text>
+<g><title>ModelEntryVersion → Account · savedById (optional)</title>
+<circle cx="230.75" cy="604" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>ModelEntryVersion → ModelEntry · modelEntryId (required)</title>
+<circle cx="328.25" cy="604" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="615" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="630.25" font-size="13.5" font-weight="500" fill="#162340">ModelAssignment</text>
+<g><title>ModelAssignment → Account · savedById (required)</title>
+<circle cx="230.75" cy="626" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>ModelAssignment → ModelEntry · modelEntryId (required)</title>
+<circle cx="328.25" cy="626" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="637" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="652.25" font-size="13.5" font-weight="500" fill="#162340">ModelSync</text>
+<text x="199" y="652" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="659" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="674.25" font-size="13.5" font-weight="500" fill="#162340">CapabilityEntry</text>
+<g><title>CapabilityEntry → Account · savedById (optional)</title>
+<circle cx="230.75" cy="670" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="681" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="696.25" font-size="13.5" font-weight="500" fill="#162340">CapabilityTest</text>
+<g><title>CapabilityTest → Account · testedById (required)</title>
+<circle cx="230.75" cy="692" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>CapabilityTest → ModelEntryVersion · versionId (required)</title>
+<circle cx="347.75" cy="692" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>CapabilityTest → Project · projectId (required)</title>
+<circle cx="250.25" cy="692" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="703" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="718.25" font-size="13.5" font-weight="500" fill="#162340">HarnessBuild</text>
+<text x="199" y="718" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="725" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="740.25" font-size="13.5" font-weight="500" fill="#162340">HarnessBuildStatus</text>
+<g><title>HarnessBuildStatus → HarnessBuild · harnessBuildId (required, unique)</title>
+<rect x="382.45" y="731.7" width="8.6" height="8.6" fill="#5145bd" rx="1" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="747" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="762.25" font-size="13.5" font-weight="500" fill="#162340">ProxyLink</text>
+<text x="199" y="762" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<path d="M221,571 L221,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,571 L240.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,571 L260,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,571 L279.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,571 L299,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,571 L318.5,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,571 L338,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,571 L357.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,571 L377,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,571 L396.5,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,571 L416,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,571 L435.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,571 L455,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,571 L474.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,571 L494,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,571 L513.5,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,571 L533,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,571 L552.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,571 L572,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,571 L591.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,571 L611,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,571 L630.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,571 L650,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,571 L669.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,571 L689,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,571 L708.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,571 L728,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,571 L747.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,571 L767,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,571 L786.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,571 L806,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,571 L825.5,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,571 L845,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,571 L864.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,571 L884,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,571 L903.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,571 L923,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,571 L942.5,769" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,571 L962,769" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,571 L981.5,769" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="769" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="769" width="4" height="29" fill="#2d559f" rx="2"/>
+<text x="24" y="788" font-size="14" font-weight="700" fill="#2d559f">Configurations</text>
+<g><title>Account</title>
+<text x="230.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="787" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="798" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="813.25" font-size="13.5" font-weight="500" fill="#162340">ModelConfig</text>
+<g><title>ModelConfig → Account · createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="809" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+<circle cx="234.6" cy="809" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ModelConfig → Project · projectId (required)</title>
+<circle cx="250.25" cy="809" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="820" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="835.25" font-size="13.5" font-weight="500" fill="#162340">ModelConfigVersion</text>
+<g><title>ModelConfigVersion → Account · savedById (required)</title>
+<circle cx="230.75" cy="831" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ModelConfigVersion → ModelConfig · configId (required)</title>
+<circle cx="406.25" cy="831" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ModelConfigVersion → ModelConfigVersion · startedFromId (optional)</title>
+<circle cx="425.75" cy="831" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ModelConfigVersion → ModelEntryVersion · modelEntryVersionId (required)</title>
+<circle cx="347.75" cy="831" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="842" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="857.25" font-size="13.5" font-weight="500" fill="#162340">HarnessConfig</text>
+<g><title>HarnessConfig → Account · createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="853" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+<circle cx="234.6" cy="853" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>HarnessConfig → Project · projectId (required)</title>
+<circle cx="250.25" cy="853" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="864" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="879.25" font-size="13.5" font-weight="500" fill="#162340">HarnessConfigVersion</text>
+<g><title>HarnessConfigVersion → Account · savedById (required)</title>
+<circle cx="230.75" cy="875" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>HarnessConfigVersion → HarnessBuild · harnessBuildId (required)</title>
+<circle cx="386.75" cy="875" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>HarnessConfigVersion → HarnessConfig · configId (required)</title>
+<circle cx="445.25" cy="875" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>HarnessConfigVersion → HarnessConfigVersion · startedFromId (optional)</title>
+<circle cx="464.75" cy="875" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="886" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="901.25" font-size="13.5" font-weight="500" fill="#162340">Config</text>
+<g><title>Config → Account · archivedById (optional) / createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="893.2" r="2.6" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+<circle cx="234.6" cy="893.2" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+<circle cx="230.75" cy="900.8" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>Config → Project · projectId (required)</title>
+<circle cx="250.25" cy="897" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="908" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="923.25" font-size="13.5" font-weight="500" fill="#162340">ConfigVersion</text>
+<g><title>ConfigVersion → Account · savedById (optional)</title>
+<circle cx="230.75" cy="919" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → Config · configId (required)</title>
+<circle cx="484.25" cy="919" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → ConfigVersion · startedFromId (optional)</title>
+<circle cx="503.75" cy="919" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → HarnessBuild · harnessBuildId (required)</title>
+<circle cx="386.75" cy="919" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → HarnessConfigVersion · harnessConfigVersionId (optional)</title>
+<circle cx="464.75" cy="919" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → ModelConfigVersion · modelConfigVersionId (optional)</title>
+<circle cx="425.75" cy="919" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → ModelEntry · modelEntryId (required)</title>
+<circle cx="328.25" cy="919" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ConfigVersion → ModelEntryVersion · modelEntryVersionId (optional)</title>
+<circle cx="347.75" cy="919" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="930" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="945.25" font-size="13.5" font-weight="500" fill="#162340">SavedSetup</text>
+<g><title>SavedSetup → Account · archivedById (optional) / ownerId (required)</title>
+<circle cx="226.9" cy="941" r="2.6" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+<circle cx="234.6" cy="941" r="2.6" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>SavedSetup → Project · projectId (required)</title>
+<circle cx="250.25" cy="941" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="952" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="967.25" font-size="13.5" font-weight="500" fill="#162340">VersionDraft</text>
+<g><title>VersionDraft → Account · accountId (required)</title>
+<circle cx="230.75" cy="963" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>VersionDraft → Project · projectId (required)</title>
+<circle cx="250.25" cy="963" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,798 L221,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,798 L240.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,798 L260,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,798 L279.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,798 L299,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,798 L318.5,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,798 L338,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,798 L357.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,798 L377,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,798 L396.5,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,798 L416,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,798 L435.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,798 L455,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,798 L474.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,798 L494,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,798 L513.5,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,798 L533,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,798 L552.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,798 L572,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,798 L591.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,798 L611,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,798 L630.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,798 L650,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,798 L669.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,798 L689,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,798 L708.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,798 L728,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,798 L747.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,798 L767,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,798 L786.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,798 L806,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,798 L825.5,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,798 L845,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,798 L864.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,798 L884,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,798 L903.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,798 L923,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,798 L942.5,974" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,798 L962,974" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,798 L981.5,974" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="974" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="974" width="4" height="29" fill="#8f3a7b" rx="2"/>
+<text x="24" y="993" font-size="14" font-weight="700" fill="#8f3a7b">Profiles and memory</text>
+<g><title>Account</title>
+<text x="230.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="992" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="1003" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1018.25" font-size="13.5" font-weight="500" fill="#162340">Agent</text>
+<g><title>Agent → Account · archivedById (optional) / createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="1010.2" r="2.6" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+<circle cx="234.6" cy="1010.2" r="2.6" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+<circle cx="230.75" cy="1017.8" r="2.6" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>Agent → BehaviourProfile · profileId, projectId (optional)</title>
+<circle cx="542.75" cy="1014" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>Agent → Project · projectId (required)</title>
+<circle cx="250.25" cy="1014" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1025" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1040.25" font-size="13.5" font-weight="500" fill="#162340">BehaviourProfile</text>
+<g><title>BehaviourProfile → Account · archivedById (optional) / createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="1032.2" r="2.6" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+<circle cx="234.6" cy="1032.2" r="2.6" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+<circle cx="230.75" cy="1039.8" r="2.6" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>BehaviourProfile → Project · projectId (required)</title>
+<circle cx="250.25" cy="1036" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1047" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1062.25" font-size="13.5" font-weight="500" fill="#162340">BehaviourProfileVersion</text>
+<g><title>BehaviourProfileVersion → Account · savedById (optional)</title>
+<circle cx="230.75" cy="1058" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>BehaviourProfileVersion → BehaviourProfile · profileId (required)</title>
+<circle cx="542.75" cy="1058" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>BehaviourProfileVersion → BehaviourProfileVersion · startedFromId (optional)</title>
+<circle cx="562.25" cy="1058" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>BehaviourProfileVersion → SeedMemoryVersion · seedMemoryVersionId (optional)</title>
+<circle cx="640.25" cy="1058" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1069" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1084.25" font-size="13.5" font-weight="500" fill="#162340">Skill</text>
+<g><title>Skill → Project · projectId (required)</title>
+<circle cx="250.25" cy="1080" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1091" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1106.25" font-size="13.5" font-weight="500" fill="#162340">SkillVersion</text>
+<g><title>SkillVersion → Account · savedById (optional)</title>
+<circle cx="230.75" cy="1102" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>SkillVersion → Skill · skillId (required)</title>
+<circle cx="581.75" cy="1102" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>SkillVersion → SkillVersion · startedFromId (optional)</title>
+<circle cx="601.25" cy="1102" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1113" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1128.25" font-size="13.5" font-weight="500" fill="#162340">SeedMemory</text>
+<g><title>SeedMemory → Project · projectId (required)</title>
+<circle cx="250.25" cy="1124" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1135" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1150.25" font-size="13.5" font-weight="500" fill="#162340">SeedMemoryVersion</text>
+<g><title>SeedMemoryVersion → Account · savedById (optional)</title>
+<circle cx="230.75" cy="1146" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>SeedMemoryVersion → SeedMemory · seedMemoryId (required)</title>
+<circle cx="620.75" cy="1146" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>SeedMemoryVersion → SeedMemoryVersion · startedFromId (optional)</title>
+<circle cx="640.25" cy="1146" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,1003 L221,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,1003 L240.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,1003 L260,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,1003 L279.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,1003 L299,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,1003 L318.5,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,1003 L338,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,1003 L357.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,1003 L377,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,1003 L396.5,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,1003 L416,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,1003 L435.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,1003 L455,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,1003 L474.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,1003 L494,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,1003 L513.5,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,1003 L533,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,1003 L552.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,1003 L572,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,1003 L591.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,1003 L611,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,1003 L630.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,1003 L650,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,1003 L669.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,1003 L689,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,1003 L708.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,1003 L728,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,1003 L747.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,1003 L767,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,1003 L786.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,1003 L806,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,1003 L825.5,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,1003 L845,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,1003 L864.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,1003 L884,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,1003 L903.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,1003 L923,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,1003 L942.5,1157" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,1003 L962,1157" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,1003 L981.5,1157" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="1157" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="1157" width="4" height="29" fill="#076d6b" rx="2"/>
+<text x="24" y="1176" font-size="14" font-weight="700" fill="#076d6b">Experiments</text>
+<g><title>Account</title>
+<text x="230.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="1175" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="1186" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1201.25" font-size="13.5" font-weight="500" fill="#162340">Experiment</text>
+<g><title>Experiment → Account · archivedById (optional) / createdById (required) / ownerId (required)</title>
+<circle cx="226.9" cy="1193.2" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="234.6" cy="1193.2" r="2.6" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="230.75" cy="1200.8" r="2.6" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Experiment → Experiment · copiedFromId (optional) / followsId (optional) / repeatedFromId (optional)</title>
+<circle cx="655.9" cy="1193.2" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="663.6" cy="1193.2" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+<circle cx="659.75" cy="1200.8" r="2.6" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Experiment → Project · projectId (required)</title>
+<circle cx="250.25" cy="1197" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1208" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1223.25" font-size="13.5" font-weight="500" fill="#162340">ExperimentLimitsVersion</text>
+<g><title>ExperimentLimitsVersion → Account · savedById (optional)</title>
+<circle cx="230.75" cy="1219" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1230" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1245.25" font-size="13.5" font-weight="500" fill="#162340">StatisticalCalibration</text>
+<g><title>StatisticalCalibration → Experiment · experimentId (required, unique)</title>
+<rect x="655.45" y="1236.7" width="8.6" height="8.6" fill="#076d6b" rx="1" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1252" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1267.25" font-size="13.5" font-weight="500" fill="#162340">ExperimentResults</text>
+<g><title>ExperimentResults → Experiment · experimentId (required, unique)</title>
+<rect x="655.45" y="1258.7" width="8.6" height="8.6" fill="#076d6b" rx="1" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1274" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1289.25" font-size="13.5" font-weight="500" fill="#162340">Run</text>
+<g><title>Run → ConfigVersion · configVersionId (required)</title>
+<circle cx="503.75" cy="1285" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Run → Experiment · experimentId (required)</title>
+<circle cx="659.75" cy="1285" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Run → Project · projectId (required)</title>
+<circle cx="250.25" cy="1285" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1296" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1311.25" font-size="13.5" font-weight="500" fill="#162340">RunEvent</text>
+<g><title>RunEvent → Account · byId (optional)</title>
+<circle cx="230.75" cy="1307" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>RunEvent → Experiment · experimentId (required)</title>
+<circle cx="659.75" cy="1307" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>RunEvent → Trial · trialId (optional)</title>
+<circle cx="698.75" cy="1307" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,1186 L221,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,1186 L240.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,1186 L260,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,1186 L279.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,1186 L299,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,1186 L318.5,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,1186 L338,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,1186 L357.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,1186 L377,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,1186 L396.5,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,1186 L416,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,1186 L435.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,1186 L455,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,1186 L474.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,1186 L494,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,1186 L513.5,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,1186 L533,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,1186 L552.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,1186 L572,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,1186 L591.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,1186 L611,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,1186 L630.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,1186 L650,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,1186 L669.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,1186 L689,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,1186 L708.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,1186 L728,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,1186 L747.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,1186 L767,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,1186 L786.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,1186 L806,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,1186 L825.5,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,1186 L845,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,1186 L864.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,1186 L884,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,1186 L903.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,1186 L923,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,1186 L942.5,1318" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,1186 L962,1318" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,1186 L981.5,1318" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="1318" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="1318" width="4" height="29" fill="#5145bd" rx="2"/>
+<text x="24" y="1337" font-size="14" font-weight="700" fill="#5145bd">Trials and traces</text>
+<g><title>Account</title>
+<text x="230.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="1336" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="1347" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1362.25" font-size="13.5" font-weight="500" fill="#162340">Trial</text>
+<g><title>Trial → Account · createdById (required)</title>
+<circle cx="230.75" cy="1358" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → BehaviourProfileVersion · profileVersionId (optional)</title>
+<circle cx="562.25" cy="1358" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → CapabilityEntry · adapterEntryId (optional) / pairEntryId (optional)</title>
+<circle cx="363.4" cy="1358" r="2.6" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+<circle cx="371.1" cy="1358" r="2.6" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → ConfigVersion · configVersionId (required)</title>
+<circle cx="503.75" cy="1358" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → CrossCheck · crossCheckId (optional)</title>
+<circle cx="776.75" cy="1358" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → ModelEntryVersion · modelEntryVersionId (optional)</title>
+<circle cx="347.75" cy="1358" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → Project · projectId (required)</title>
+<circle cx="250.25" cy="1358" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → Run · runId (optional)</title>
+<circle cx="679.25" cy="1358" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>Trial → TaskVersion · taskVersionId (required)</title>
+<circle cx="308.75" cy="1358" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1369" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1384.25" font-size="13.5" font-weight="500" fill="#162340">Attempt</text>
+<g><title>Attempt → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1380" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1391" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1406.25" font-size="13.5" font-weight="500" fill="#162340">TraceEvent</text>
+<g><title>TraceEvent → Attempt · attemptId (required)</title>
+<circle cx="718.25" cy="1402" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1413" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1428.25" font-size="13.5" font-weight="500" fill="#162340">ModelCall</text>
+<g><title>ModelCall → Attempt · attemptId (required)</title>
+<circle cx="718.25" cy="1424" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>ModelCall → TraceEvent · attemptId, position (required, unique)</title>
+<rect x="733.45" y="1419.7" width="8.6" height="8.6" fill="#5145bd" rx="1" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1435" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1450.25" font-size="13.5" font-weight="500" fill="#162340">TrialScore</text>
+<g><title>TrialScore → ModelEntry · judgeModelEntryId (optional)</title>
+<circle cx="328.25" cy="1446" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>TrialScore → ScoreVersion · scoreVersionId (optional)</title>
+<circle cx="757.25" cy="1446" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>TrialScore → TaskVersion · taskVersionId (required)</title>
+<circle cx="308.75" cy="1446" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>TrialScore → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1446" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1457" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1472.25" font-size="13.5" font-weight="500" fill="#162340">ScoreVersion</text>
+<g><title>ScoreVersion → Experiment · experimentId (required)</title>
+<circle cx="659.75" cy="1468" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>ScoreVersion → ModelEntry · judgeModelEntryId (optional)</title>
+<circle cx="328.25" cy="1468" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1479" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1494.25" font-size="13.5" font-weight="500" fill="#162340">OracleAssessment</text>
+<g><title>OracleAssessment → Account · submittedById (optional)</title>
+<circle cx="230.75" cy="1490" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>OracleAssessment → ScoreVersion · scoreVersionId (required)</title>
+<circle cx="757.25" cy="1490" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>OracleAssessment → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1490" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,1347 L221,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,1347 L240.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,1347 L260,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,1347 L279.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,1347 L299,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,1347 L318.5,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,1347 L338,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,1347 L357.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,1347 L377,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,1347 L396.5,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,1347 L416,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,1347 L435.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,1347 L455,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,1347 L474.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,1347 L494,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,1347 L513.5,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,1347 L533,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,1347 L552.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,1347 L572,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,1347 L591.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,1347 L611,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,1347 L630.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,1347 L650,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,1347 L669.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,1347 L689,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,1347 L708.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,1347 L728,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,1347 L747.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,1347 L767,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,1347 L786.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,1347 L806,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,1347 L825.5,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,1347 L845,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,1347 L864.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,1347 L884,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,1347 L903.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,1347 L923,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,1347 L942.5,1501" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,1347 L962,1501" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,1347 L981.5,1501" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="1501" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="1501" width="4" height="29" fill="#2d559f" rx="2"/>
+<text x="24" y="1520" font-size="14" font-weight="700" fill="#2d559f">Diagnostics</text>
+<g><title>Account</title>
+<text x="230.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="1519" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="1530" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1545.25" font-size="13.5" font-weight="500" fill="#162340">CrossCheck</text>
+<g><title>CrossCheck → Account · startedById (required)</title>
+<circle cx="230.75" cy="1541" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>CrossCheck → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1541" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1552" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1567.25" font-size="13.5" font-weight="500" fill="#162340">CrossCheckEstimate</text>
+<g><title>CrossCheckEstimate → Account · byId (required)</title>
+<circle cx="230.75" cy="1563" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>CrossCheckEstimate → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1563" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1574" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1589.25" font-size="13.5" font-weight="500" fill="#162340">SuggestionResponse</text>
+<g><title>SuggestionResponse → Account · byId (required)</title>
+<circle cx="230.75" cy="1585" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>SuggestionResponse → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1585" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1596" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1611.25" font-size="13.5" font-weight="500" fill="#162340">Diagnosis</text>
+<g><title>Diagnosis → Account · byId (required)</title>
+<circle cx="230.75" cy="1607" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>Diagnosis → CrossCheck · crossCheckId (optional)</title>
+<circle cx="776.75" cy="1607" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>Diagnosis → SuggestionResponse · trialId, suggestionId (optional)</title>
+<circle cx="796.25" cy="1607" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>Diagnosis → TaskVersion · taskVersionId (required)</title>
+<circle cx="308.75" cy="1607" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>Diagnosis → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1607" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1618" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1633.25" font-size="13.5" font-weight="500" fill="#162340">FailureLabel</text>
+<g><title>FailureLabel → Account · byId (optional)</title>
+<circle cx="230.75" cy="1629" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>FailureLabel → Trial · trialId (required)</title>
+<circle cx="698.75" cy="1629" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1640" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1655.25" font-size="13.5" font-weight="500" fill="#162340">RevisedResults</text>
+<g><title>RevisedResults → Diagnosis · diagnosisId (required)</title>
+<circle cx="815.75" cy="1651" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>RevisedResults → Experiment · experimentId (required)</title>
+<circle cx="659.75" cy="1651" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1662" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1677.25" font-size="13.5" font-weight="500" fill="#162340">AddedReply</text>
+<g><title>AddedReply → Account · accountId (required)</title>
+<circle cx="230.75" cy="1673" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>AddedReply → Trial · trialId (required, unique)</title>
+<rect x="694.45" y="1668.7" width="8.6" height="8.6" fill="#2d559f" rx="1" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,1530 L221,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,1530 L240.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,1530 L260,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,1530 L279.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,1530 L299,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,1530 L318.5,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,1530 L338,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,1530 L357.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,1530 L377,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,1530 L396.5,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,1530 L416,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,1530 L435.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,1530 L455,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,1530 L474.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,1530 L494,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,1530 L513.5,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,1530 L533,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,1530 L552.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,1530 L572,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,1530 L591.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,1530 L611,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,1530 L630.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,1530 L650,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,1530 L669.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,1530 L689,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,1530 L708.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,1530 L728,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,1530 L747.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,1530 L767,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,1530 L786.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,1530 L806,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,1530 L825.5,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,1530 L845,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,1530 L864.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,1530 L884,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,1530 L903.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,1530 L923,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,1530 L942.5,1684" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,1530 L962,1684" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,1530 L981.5,1684" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="1684" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="1684" width="4" height="29" fill="#8f3a7b" rx="2"/>
+<text x="24" y="1703" font-size="14" font-weight="700" fill="#8f3a7b">Reports and calibration</text>
+<g><title>Account</title>
+<text x="230.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="1702" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="1713" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1728.25" font-size="13.5" font-weight="500" fill="#162340">ReportDraft</text>
+<g><title>ReportDraft → Experiment · experimentId (required, unique)</title>
+<rect x="655.45" y="1719.7" width="8.6" height="8.6" fill="#8f3a7b" rx="1" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1735" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1750.25" font-size="13.5" font-weight="500" fill="#162340">ReportVersion</text>
+<g><title>ReportVersion → Account · publishedById (required)</title>
+<circle cx="230.75" cy="1746" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>ReportVersion → Experiment · experimentId (required)</title>
+<circle cx="659.75" cy="1746" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1757" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1772.25" font-size="13.5" font-weight="500" fill="#162340">ReportDecision</text>
+<g><title>ReportDecision → Account · accountId (required)</title>
+<circle cx="230.75" cy="1768" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>ReportDecision → ReportVersion · experimentId, number (required)</title>
+<circle cx="835.25" cy="1768" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1779" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1794.25" font-size="13.5" font-weight="500" fill="#162340">CalibrationLabel</text>
+<g><title>CalibrationLabel → Account · accountId (required)</title>
+<circle cx="230.75" cy="1790" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1801" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1816.25" font-size="13.5" font-weight="500" fill="#162340">JudgeCalibration</text>
+<g><title>JudgeCalibration → ModelEntry · modelEntryId (required)</title>
+<circle cx="328.25" cy="1812" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>JudgeCalibration → Project · projectId (optional)</title>
+<circle cx="250.25" cy="1812" r="4.3" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,1713 L221,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,1713 L240.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,1713 L260,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,1713 L279.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,1713 L299,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,1713 L318.5,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,1713 L338,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,1713 L357.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,1713 L377,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,1713 L396.5,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,1713 L416,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,1713 L435.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,1713 L455,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,1713 L474.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,1713 L494,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,1713 L513.5,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,1713 L533,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,1713 L552.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,1713 L572,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,1713 L591.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,1713 L611,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,1713 L630.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,1713 L650,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,1713 L669.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,1713 L689,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,1713 L708.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,1713 L728,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,1713 L747.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,1713 L767,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,1713 L786.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,1713 L806,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,1713 L825.5,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,1713 L845,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,1713 L864.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,1713 L884,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,1713 L903.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,1713 L923,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,1713 L942.5,1823" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,1713 L962,1823" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,1713 L981.5,1823" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="1823" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="1823" width="4" height="29" fill="#076d6b" rx="2"/>
+<text x="24" y="1842" font-size="14" font-weight="700" fill="#076d6b">Deployments</text>
+<g><title>Account</title>
+<text x="230.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="1841" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="1852" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1867.25" font-size="13.5" font-weight="500" fill="#162340">Deployment</text>
+<g><title>Deployment → Account · archivedById (optional)</title>
+<circle cx="230.75" cy="1863" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Deployment → ApiLimits · legacyAgentId (optional)</title>
+<circle cx="874.25" cy="1863" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Deployment → ConfigVersion · configVersionId (optional)</title>
+<circle cx="503.75" cy="1863" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>Deployment → Project · projectId (required)</title>
+<circle cx="250.25" cy="1863" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1874" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1889.25" font-size="13.5" font-weight="500" fill="#162340">DeploymentChange</text>
+<g><title>DeploymentChange → Account · changedById (required)</title>
+<circle cx="230.75" cy="1885" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>DeploymentChange → ConfigVersion · configVersionId (optional)</title>
+<circle cx="503.75" cy="1885" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>DeploymentChange → Deployment · deploymentId (required)</title>
+<circle cx="854.75" cy="1885" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1896" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1911.25" font-size="13.5" font-weight="500" fill="#162340">LegacyDeploymentProfile</text>
+<g><title>LegacyDeploymentProfile → BehaviourProfileVersion · profileVersionId (optional)</title>
+<circle cx="562.25" cy="1907" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>LegacyDeploymentProfile → ConfigVersion · configVersionId (required)</title>
+<circle cx="503.75" cy="1907" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>LegacyDeploymentProfile → Deployment · deploymentId (required)</title>
+<circle cx="854.75" cy="1907" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1918" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1933.25" font-size="13.5" font-weight="500" fill="#162340">LiveConfig</text>
+<g><title>LiveConfig → Account · changedById (required)</title>
+<circle cx="230.75" cy="1929" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>LiveConfig → Agent · agentId (required)</title>
+<circle cx="523.25" cy="1929" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+<g><title>LiveConfig → ConfigVersion · configVersionId (required)</title>
+<circle cx="503.75" cy="1929" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1940" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="1955.25" font-size="13.5" font-weight="500" fill="#162340">ApiKey</text>
+<g><title>ApiKey → Deployment · deploymentId (optional)</title>
+<circle cx="854.75" cy="1951" r="4.3" fill="white" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="1962" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="1977.25" font-size="13.5" font-weight="500" fill="#162340">ApiLimits</text>
+<text x="199" y="1977" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<path d="M221,1852 L221,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,1852 L240.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,1852 L260,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,1852 L279.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,1852 L299,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,1852 L318.5,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,1852 L338,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,1852 L357.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,1852 L377,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,1852 L396.5,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,1852 L416,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,1852 L435.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,1852 L455,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,1852 L474.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,1852 L494,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,1852 L513.5,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,1852 L533,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,1852 L552.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,1852 L572,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,1852 L591.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,1852 L611,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,1852 L630.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,1852 L650,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,1852 L669.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,1852 L689,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,1852 L708.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,1852 L728,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,1852 L747.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,1852 L767,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,1852 L786.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,1852 L806,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,1852 L825.5,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,1852 L845,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,1852 L864.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,1852 L884,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,1852 L903.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,1852 L923,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,1852 L942.5,1984" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,1852 L962,1984" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,1852 L981.5,1984" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="1984" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="1984" width="4" height="29" fill="#5145bd" rx="2"/>
+<text x="24" y="2003" font-size="14" font-weight="700" fill="#5145bd">Conversations</text>
+<g><title>Account</title>
+<text x="230.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="2002" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="2013" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2028.25" font-size="13.5" font-weight="500" fill="#162340">Chat</text>
+<g><title>Chat → Deployment · deploymentId (optional)</title>
+<circle cx="854.75" cy="2024" r="4.3" fill="white" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2035" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2050.25" font-size="13.5" font-weight="500" fill="#162340">ChatSession</text>
+<g><title>ChatSession → Chat · chatId (required)</title>
+<circle cx="893.75" cy="2046" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2057" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2072.25" font-size="13.5" font-weight="500" fill="#162340">ChatReply</text>
+<g><title>ChatReply → ChatSession · sessionId (required)</title>
+<circle cx="913.25" cy="2068" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2079" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2094.25" font-size="13.5" font-weight="500" fill="#162340">ChatTraceEvent</text>
+<g><title>ChatTraceEvent → ChatReply · replyId (required)</title>
+<circle cx="932.75" cy="2090" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2101" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2116.25" font-size="13.5" font-weight="500" fill="#162340">ChatModelCall</text>
+<g><title>ChatModelCall → ChatReply · replyId (required)</title>
+<circle cx="932.75" cy="2112" r="4.3" fill="#5145bd" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+<g><title>ChatModelCall → ChatTraceEvent · replyId, position (required, unique)</title>
+<rect x="947.95" y="2107.7" width="8.6" height="8.6" fill="#5145bd" rx="1" stroke="#5145bd" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,2013 L221,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,2013 L240.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,2013 L260,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,2013 L279.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,2013 L299,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,2013 L318.5,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,2013 L338,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,2013 L357.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,2013 L377,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,2013 L396.5,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,2013 L416,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,2013 L435.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,2013 L455,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,2013 L474.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,2013 L494,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,2013 L513.5,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,2013 L533,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,2013 L552.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,2013 L572,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,2013 L591.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,2013 L611,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,2013 L630.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,2013 L650,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,2013 L669.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,2013 L689,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,2013 L708.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,2013 L728,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,2013 L747.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,2013 L767,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,2013 L786.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,2013 L806,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,2013 L825.5,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,2013 L845,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,2013 L864.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,2013 L884,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,2013 L903.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,2013 L923,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,2013 L942.5,2123" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,2013 L962,2123" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,2013 L981.5,2123" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="2123" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="2123" width="4" height="29" fill="#2d559f" rx="2"/>
+<text x="24" y="2142" font-size="14" font-weight="700" fill="#2d559f">Spend and usage</text>
+<g><title>Account</title>
+<text x="230.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="2141" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="2152" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2167.25" font-size="13.5" font-weight="500" fill="#162340">TracePrice</text>
+<g><title>TracePrice → Experiment · experimentId (required)</title>
+<circle cx="659.75" cy="2163" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>TracePrice → ModelEntryVersion · modelEntryVersionId (required)</title>
+<circle cx="347.75" cy="2163" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2174" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2189.25" font-size="13.5" font-weight="500" fill="#162340">PlatformModelCall</text>
+<g><title>PlatformModelCall → ModelEntry · modelEntryId (required)</title>
+<circle cx="328.25" cy="2185" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>PlatformModelCall → Project · projectId (optional)</title>
+<circle cx="250.25" cy="2185" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>PlatformModelCall → Trial · trialId (optional)</title>
+<circle cx="698.75" cy="2185" r="4.3" fill="white" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2196" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2211.25" font-size="13.5" font-weight="500" fill="#162340">ProjectBudget</text>
+<g><title>ProjectBudget → Account · savedBy (required)</title>
+<circle cx="230.75" cy="2207" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+<g><title>ProjectBudget → Project · projectId (required)</title>
+<circle cx="250.25" cy="2207" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2218" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2233.25" font-size="13.5" font-weight="500" fill="#162340">BudgetAlert</text>
+<g><title>BudgetAlert → Project · projectId (required)</title>
+<circle cx="250.25" cy="2229" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2240" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2255.25" font-size="13.5" font-weight="500" fill="#162340">DeletedSpend</text>
+<g><title>DeletedSpend → Project · projectId (required)</title>
+<circle cx="250.25" cy="2251" r="4.3" fill="#2d559f" stroke="#2d559f" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,2152 L221,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,2152 L240.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,2152 L260,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,2152 L279.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,2152 L299,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,2152 L318.5,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,2152 L338,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,2152 L357.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,2152 L377,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,2152 L396.5,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,2152 L416,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,2152 L435.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,2152 L455,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,2152 L474.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,2152 L494,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,2152 L513.5,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,2152 L533,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,2152 L552.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,2152 L572,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,2152 L591.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,2152 L611,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,2152 L630.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,2152 L650,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,2152 L669.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,2152 L689,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,2152 L708.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,2152 L728,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,2152 L747.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,2152 L767,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,2152 L786.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,2152 L806,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,2152 L825.5,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,2152 L845,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,2152 L864.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,2152 L884,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,2152 L903.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,2152 L923,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,2152 L942.5,2262" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,2152 L962,2262" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,2152 L981.5,2262" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="2262" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="2262" width="4" height="29" fill="#8f3a7b" rx="2"/>
+<text x="24" y="2281" font-size="14" font-weight="700" fill="#8f3a7b">Accounts and access</text>
+<g><title>Account</title>
+<text x="230.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="2280" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="2291" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2306.25" font-size="13.5" font-weight="500" fill="#162340">Account</text>
+<text x="199" y="2306" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2313" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2328.25" font-size="13.5" font-weight="500" fill="#162340">AccountSettings</text>
+<text x="199" y="2328" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2335" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2350.25" font-size="13.5" font-weight="500" fill="#162340">PasswordLink</text>
+<g><title>PasswordLink → Account · accountId (required, unique)</title>
+<rect x="226.45" y="2341.7" width="8.6" height="8.6" fill="#8f3a7b" rx="1" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2357" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2372.25" font-size="13.5" font-weight="500" fill="#162340">Session</text>
+<g><title>Session → Account · accountId (required)</title>
+<circle cx="230.75" cy="2368" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2379" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2394.25" font-size="13.5" font-weight="500" fill="#162340">SignInTries</text>
+<text x="199" y="2394" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2401" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2416.25" font-size="13.5" font-weight="500" fill="#162340">Project</text>
+<g><title>Project → Account · archivedById (optional) / createdById (required)</title>
+<circle cx="226.9" cy="2412" r="2.6" fill="white" stroke="#8f3a7b" stroke-width="1.6"/>
+<circle cx="234.6" cy="2412" r="2.6" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2423" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2438.25" font-size="13.5" font-weight="500" fill="#162340">ProjectRole</text>
+<g><title>ProjectRole → Account · accountId (required)</title>
+<circle cx="230.75" cy="2434" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+<g><title>ProjectRole → Project · projectId (required)</title>
+<circle cx="250.25" cy="2434" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2445" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2460.25" font-size="13.5" font-weight="500" fill="#162340">CustomRole</text>
+<text x="199" y="2460" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2467" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2482.25" font-size="13.5" font-weight="500" fill="#162340">AccessRequest</text>
+<text x="199" y="2482" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2489" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2504.25" font-size="13.5" font-weight="500" fill="#162340">Invitation</text>
+<text x="199" y="2504" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2511" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2526.25" font-size="13.5" font-weight="500" fill="#162340">InvitationLink</text>
+<g><title>InvitationLink → Invitation · invitationId (required)</title>
+<circle cx="971.75" cy="2522" r="4.3" fill="#8f3a7b" stroke="#8f3a7b" stroke-width="1.6"/>
+</g>
+</g>
+<path d="M221,2291 L221,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,2291 L240.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,2291 L260,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,2291 L279.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,2291 L299,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,2291 L318.5,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,2291 L338,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,2291 L357.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,2291 L377,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,2291 L396.5,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,2291 L416,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,2291 L435.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,2291 L455,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,2291 L474.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,2291 L494,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,2291 L513.5,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,2291 L533,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,2291 L552.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,2291 L572,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,2291 L591.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,2291 L611,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,2291 L630.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,2291 L650,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,2291 L669.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,2291 L689,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,2291 L708.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,2291 L728,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,2291 L747.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,2291 L767,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,2291 L786.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,2291 L806,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,2291 L825.5,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,2291 L845,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,2291 L864.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,2291 L884,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,2291 L903.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,2291 L923,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,2291 L942.5,2533" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,2291 L962,2533" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,2291 L981.5,2533" stroke="#d5dce8" stroke-width="1"/>
+<rect x="10" y="2533" width="980" height="29" fill="#f0f3f9" rx="3"/>
+<rect x="10" y="2533" width="4" height="29" fill="#076d6b" rx="2"/>
+<text x="24" y="2552" font-size="14" font-weight="700" fill="#076d6b">Administration</text>
+<g><title>Account</title>
+<text x="230.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ac</text>
+</g>
+<g><title>Project</title>
+<text x="250.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Pr</text>
+</g>
+<g><title>TaskSet</title>
+<text x="269.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ts</text>
+</g>
+<g><title>Task</title>
+<text x="289.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tas</text>
+</g>
+<g><title>TaskVersion</title>
+<text x="308.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tv</text>
+</g>
+<g><title>ModelEntry</title>
+<text x="328.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">M</text>
+</g>
+<g><title>ModelEntryVersion</title>
+<text x="347.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mv</text>
+</g>
+<g><title>CapabilityEntry</title>
+<text x="367.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cap</text>
+</g>
+<g><title>HarnessBuild</title>
+<text x="386.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hb</text>
+</g>
+<g><title>ModelConfig</title>
+<text x="406.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Mc</text>
+</g>
+<g><title>ModelConfigVersion</title>
+<text x="425.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">McV</text>
+</g>
+<g><title>HarnessConfig</title>
+<text x="445.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hc</text>
+</g>
+<g><title>HarnessConfigVersion</title>
+<text x="464.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Hv</text>
+</g>
+<g><title>Config</title>
+<text x="484.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Con</text>
+</g>
+<g><title>ConfigVersion</title>
+<text x="503.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cv</text>
+</g>
+<g><title>Agent</title>
+<text x="523.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Age</text>
+</g>
+<g><title>BehaviourProfile</title>
+<text x="542.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Beh</text>
+</g>
+<g><title>BehaviourProfileVersion</title>
+<text x="562.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Bv</text>
+</g>
+<g><title>Skill</title>
+<text x="581.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ski</text>
+</g>
+<g><title>SkillVersion</title>
+<text x="601.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Kv</text>
+</g>
+<g><title>SeedMemory</title>
+<text x="620.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">See</text>
+</g>
+<g><title>SeedMemoryVersion</title>
+<text x="640.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sv</text>
+</g>
+<g><title>Experiment</title>
+<text x="659.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Exp</text>
+</g>
+<g><title>Run</title>
+<text x="679.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Run</text>
+</g>
+<g><title>Trial</title>
+<text x="698.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Tr</text>
+</g>
+<g><title>Attempt</title>
+<text x="718.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Att</text>
+</g>
+<g><title>TraceEvent</title>
+<text x="737.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Te</text>
+</g>
+<g><title>ScoreVersion</title>
+<text x="757.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sc</text>
+</g>
+<g><title>CrossCheck</title>
+<text x="776.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cro</text>
+</g>
+<g><title>SuggestionResponse</title>
+<text x="796.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Sug</text>
+</g>
+<g><title>Diagnosis</title>
+<text x="815.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dia</text>
+</g>
+<g><title>ReportVersion</title>
+<text x="835.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Rep</text>
+</g>
+<g><title>Deployment</title>
+<text x="854.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Dep</text>
+</g>
+<g><title>ApiLimits</title>
+<text x="874.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Api</text>
+</g>
+<g><title>Chat</title>
+<text x="893.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cha</text>
+</g>
+<g><title>ChatSession</title>
+<text x="913.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cs</text>
+</g>
+<g><title>ChatReply</title>
+<text x="932.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Cr</text>
+</g>
+<g><title>ChatTraceEvent</title>
+<text x="952.25" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Ce</text>
+</g>
+<g><title>Invitation</title>
+<text x="971.75" y="2551" font-size="9" font-weight="500" fill="#495677" text-anchor="middle">Inv</text>
+</g>
+<g class="row">
+<rect x="12" y="2562" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2577.25" font-size="13.5" font-weight="500" fill="#162340">ActivityEntry</text>
+<text x="199" y="2577" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2584" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2599.25" font-size="13.5" font-weight="500" fill="#162340">Email</text>
+<text x="199" y="2599" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2606" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2621.25" font-size="13.5" font-weight="500" fill="#162340">EmailOptOut</text>
+<g><title>EmailOptOut → Account · accountId (required)</title>
+<circle cx="230.75" cy="2617" r="4.3" fill="#076d6b" stroke="#076d6b" stroke-width="1.6"/>
+</g>
+</g>
+<g class="row">
+<rect x="12" y="2628" width="976" height="22" fill="#fff" class="tint"/>
+<text x="24" y="2643.25" font-size="13.5" font-weight="500" fill="#162340">MailServer</text>
+<text x="199" y="2643" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<g class="row">
+<rect x="12" y="2650" width="976" height="22" fill="#fafbfe" class="tint"/>
+<text x="24" y="2665.25" font-size="13.5" font-weight="500" fill="#162340">DemoPage</text>
+<text x="199" y="2665" font-size="13" font-weight="400" fill="#94a2b7">–</text>
+</g>
+<path d="M221,2562 L221,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M240.5,2562 L240.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M260,2562 L260,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M279.5,2562 L279.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M299,2562 L299,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M318.5,2562 L318.5,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M338,2562 L338,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M357.5,2562 L357.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M377,2562 L377,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M396.5,2562 L396.5,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M416,2562 L416,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M435.5,2562 L435.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M455,2562 L455,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M474.5,2562 L474.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M494,2562 L494,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M513.5,2562 L513.5,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M533,2562 L533,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M552.5,2562 L552.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M572,2562 L572,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M591.5,2562 L591.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M611,2562 L611,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M630.5,2562 L630.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M650,2562 L650,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M669.5,2562 L669.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M689,2562 L689,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M708.5,2562 L708.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M728,2562 L728,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M747.5,2562 L747.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M767,2562 L767,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M786.5,2562 L786.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M806,2562 L806,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M825.5,2562 L825.5,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M845,2562 L845,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M864.5,2562 L864.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M884,2562 L884,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M903.5,2562 L903.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M923,2562 L923,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M942.5,2562 L942.5,2672" stroke="#eff2f8" stroke-width="1"/>
+<path d="M962,2562 L962,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M981.5,2562 L981.5,2672" stroke="#d5dce8" stroke-width="1"/>
+<path d="M12,2672 L988,2672" stroke="#dce1ef" stroke-width="1"/>
+<text x="24" y="2707" font-size="15" font-weight="700" fill="#22304A">No marks in a row</text>
+<text x="24" y="2730" font-size="14" font-weight="400" fill="#22304A">The table has no outgoing</text>
+<text x="24" y="2751" font-size="14" font-weight="400" fill="#22304A">foreign keys. Other tables</text>
+<text x="24" y="2772" font-size="14" font-weight="400" fill="#22304A">may still reference it.</text>
+<path d="M18,2850 L982,2850" stroke="#dce1ef" stroke-width="1"/>
+<text x="24" y="2870" font-size="12" font-weight="500" fill="#5a6179">Goblet of Fire   /   Database design</text>
+<text x="976" y="2870" font-size="12" font-weight="500" fill="#5a6179" text-anchor="end">PostgreSQL   ·   91 Prisma models + DeletedSpend</text>
+</svg>
