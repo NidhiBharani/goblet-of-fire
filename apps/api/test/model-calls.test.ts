@@ -272,6 +272,7 @@ test('trial calls after a gateway restart use the saved link and versioned effor
 
 test('a call issued with a different output limit is recorded, excluded from scoring and never retried', async () => {
   // Change one setting in transit on control. The real gateway applies and records it as usual.
+  // A task step is posted there too, without settings.
   await platform.compose(
     'exec',
     '-d',
@@ -287,7 +288,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
    let body;
    if(method==='POST'){
      const terms=JSON.parse(Buffer.concat(chunks));
-     if(terms.settings.model==='gpt-6-luna')terms.settings.max_output_tokens=333;
+     if(terms.settings?.model==='gpt-6-luna')terms.settings.max_output_tokens=333;
      body=JSON.stringify(terms);
    }
    const answer=await fetch('http://gateway-control:3001'+req.url,{method,body,headers:{'content-type':'application/json'}});
@@ -316,7 +317,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
   expect(settings).toMatchObject({ scored: 1, matching: 1, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs[0]?.settings).toContainEqual({
     setting: 'max_output_tokens',
-    requested: null,
+    requested: 65_536,
     applied: [{ value: 333, trials: 1, matches: false }],
   });
   const [house, second] = settings?.configs ?? [];
@@ -348,10 +349,8 @@ test('a served model that nothing can be compared with is counted, never taken f
   const ids = experimentTrialsSchema.parse(await admin.read('GET', draft + '/trials'));
   await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
   const settings = await readAppliedSettings(draft);
-  const unchecked = settings?.configs.filter(({ settings }) =>
-    settings.some(({ applied }) => applied.some(({ matches }) => matches === null)),
-  );
-  expect(settings?.modelUnchecked).toBe(unchecked?.length);
+  // Only the scored trial counts. The control change of the test before still excludes the other.
+  expect(settings).toMatchObject({ scored: 1, modelUnchecked: 1 });
   expect(settings?.configs[0]?.settings).toContainEqual({
     setting: 'model',
     requested: 'mistral-5-nano',
