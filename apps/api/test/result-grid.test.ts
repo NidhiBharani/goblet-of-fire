@@ -319,8 +319,7 @@ test('saving both sides is atomic and keeps the skill and seed versions used by 
   const { matrix } = matrixAnswerSchema.parse(answer.body);
   await admin.ok(202, 'POST', address + '/start', { seed: 1 });
   await waitForResults(address);
-  const skillPath = root + '/skills/' + skill.id;
-  await admin.ok(201, 'POST', skillPath + '/versions', {
+  await admin.ok(201, 'POST', root + '/skills/' + skill.id + '/versions', {
     reason,
     files: files('Check the amount.'),
   });
@@ -337,10 +336,11 @@ test('saving both sides is atomic and keeps the skill and seed versions used by 
   const save = () => admin.call('POST', address + '/results/save-configs', input);
   const models = async () => (await admin.call('GET', root + '/model-configs')).body;
   const before = await models();
-  await admin.ok(201, 'POST', skillPath + '/archive');
+  const item = root + '/items/skill/' + skill.id;
+  await admin.ok(201, 'POST', item + '/archive');
   expect((await save()).status).toBe(400);
   expect(await models()).toEqual(before);
-  await admin.ok(201, 'POST', skillPath + '/restore');
+  await admin.ok(201, 'POST', item + '/restore');
   expect(await save()).toMatchObject({
     status: 201,
     body: {
