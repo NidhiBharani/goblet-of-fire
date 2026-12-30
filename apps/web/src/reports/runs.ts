@@ -83,9 +83,9 @@ export function groupExperiments<T extends Pick<Run, 'experiment' | 'role' | 'en
     );
 }
 
-/** Pairs display only shared tasks. The overview includes every task. */
-const isShared = (runs: Run[], taskId: string) =>
-  runs.every((r) => r.taskVersions.some((t) => t.taskId === taskId));
+const ofTasks = <T extends { taskId: string }>(rows: T[]) =>
+  new Map(rows.map((t) => [t.taskId, t]));
+
 /**
  * The tasks of these runs with their figures in each. A task that is in every run and is
  * still left out of the totals stands last, with the reason.
@@ -96,8 +96,14 @@ export function taskFigures(
   overview = false,
 ) {
   const reasons = new Map(leftOutTasks.map((t) => [t.taskId, t.why]));
-  const all = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
-  const tasks = [...all.values()].filter((t) => overview || isShared(runs, t.taskId));
+  // A map for each run, as looking through 600 tasks for each cell of 40 runs is slow.
+  const versions = runs.map((r) => ofTasks(r.taskVersions));
+  const values = runs.map((r) => ofTasks(r.byTask));
+  const all = new Map(versions.flatMap((tasks) => [...tasks]));
+  // Pairs display only shared tasks. The overview includes every task.
+  const tasks = [...all.values()].filter(
+    (t) => overview || versions.every((tasks) => tasks.has(t.taskId)),
+  );
   // A task can be excluded in one experiment but scored in another.
   const firstColumn = new Map<string, number>();
   if (overview) {
@@ -122,8 +128,8 @@ export function taskFigures(
         id,
         name,
         reason: reasons.get(id),
-        versions: runs.map((r) => r.taskVersions.find((t) => t.taskId === id)),
-        values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
+        versions: versions.map((tasks) => tasks.get(id)),
+        values: values.map((tasks) => tasks.get(id)),
       })),
   };
 }
