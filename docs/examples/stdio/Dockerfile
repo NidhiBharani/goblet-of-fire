@@ -4,6 +4,6 @@ USER root
 RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 libstdc++6 \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
-COPY manifest.json /app/harnesses/stdio/
+COPY manifest.json capabilities.json /app/harnesses/stdio/
 COPY --chmod=755 process/echo /app/harnesses/stdio/process/echo
 USER agent

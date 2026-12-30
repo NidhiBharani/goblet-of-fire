@@ -87,28 +87,13 @@
     }
   },
   "invalid": {
-    "no tool": {
-      "remove": "tool",
-      "fault": "tool"
-    },
-    "an empty tool name": {
-      "change": {
-        "tool": ""
-      },
-      "fault": "tool"
-    },
-    "no arguments": {
-      "remove": "arguments",
-      "fault": "arguments"
-    },
-    "no call to match a result to": {
-      "remove": "call_id",
-      "fault": "call_id"
-    },
+    "no tool": { "path": "/tool", "remove": true, "fault": "tool" },
+    "an empty tool name": { "path": "/tool", "value": "", "fault": "tool" },
+    "no arguments": { "path": "/arguments", "remove": true, "fault": "arguments" },
+    "no call to match a result to": { "path": "/call_id", "remove": true, "fault": "call_id" },
     "a purpose that does not exist": {
-      "change": {
-        "purpose_group": "fun"
-      },
+      "path": "/purpose_group",
+      "value": "fun",
       "fault": "purpose_group"
     }
   }

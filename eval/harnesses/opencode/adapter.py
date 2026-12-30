@@ -5,7 +5,7 @@ import os
 import sqlite3
 import subprocess
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime
@@ -14,34 +14,22 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
-from contracts import MessageEvent, Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
+from contracts import Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
 from runner.adapter import (
     BudgetReached,
-    Capability,
     Failed,
     Finished,
     HarnessAdapter,
     Report,
     SessionEvent,
-    SettingName,
     Usage,
 )
 from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
-from runner.trial import as_time, now
+from runner.trial import as_time, message_event, now
 from runner.workspace import install_skills
 
 _COMMAND = ["opencode", "run", "--format", "json", "--thinking", "--title", "Trial"]
-
-
-class _Setting(BaseModel):
-    support: Literal["yes", "no"]
-    applied_by: Literal["adapter", "gateway"] | None = None
-    reason: str
-
-
-class _Entry(BaseModel):
-    settings: dict[SettingName, _Setting]
 
 
 class _Skill(BaseModel):
@@ -172,15 +160,6 @@ class Adapter(HarnessAdapter):
         self._error: BudgetReached | Failed | None = None
         self._usage = Usage(steps=0, input_tokens=0, output_tokens=0)
 
-    def capabilities(self) -> Mapping[SettingName, Capability]:
-        entry = _Entry.model_validate_json(
-            Path(__file__).with_name("capabilities.json").read_bytes()
-        )
-        return {
-            name: Capability(setting.support == "yes", setting.applied_by, setting.reason)
-            for name, setting in entry.settings.items()
-        }
-
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace
         self._command = [*_COMMAND, "--continue"] if spec.chat_turn > 1 else _COMMAND
@@ -277,9 +256,9 @@ class Adapter(HarnessAdapter):
 
     def run_session(self, question: str) -> Iterator[SessionEvent]:
         if self._instructions:
-            yield _message("system", self._instructions)
+            yield message_event("system", self._instructions)
         yield SkillOffered(type="skill_offered", time=now(), skills=self._skills)
-        yield _message("user", question)
+        yield message_event("user", question)
         lines = self._process.lines(
             self._command, env=self._env, cwd=self._workspace, stdin=question
         )
@@ -330,7 +309,7 @@ class Adapter(HarnessAdapter):
                     )
                     if text or reasoning:
                         self._answer = text
-                        yield _message("assistant", text, reasoning or None)
+                        yield message_event("assistant", text, reasoning or None)
                     text, reasoning = "", ""
                 case _:
                     pass
@@ -399,9 +378,3 @@ def _failure(error: _Error) -> BudgetReached | Failed:
     if error.name == "ContentFilterError":
         return Failed("provider", MODEL_CALL, "The model refused the request.")
     return Failed("harness", "the harness process", error.name)
-
-
-def _message(
-    sender: Literal["system", "user", "assistant"], text: str, reasoning: str | None = None
-) -> MessageEvent:
-    return MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=reasoning)

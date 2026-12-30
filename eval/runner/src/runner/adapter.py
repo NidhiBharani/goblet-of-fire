@@ -6,7 +6,7 @@ same for every harness: the workspace, the session, limit and error events, the 
 code.
 """
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -21,31 +21,6 @@ from contracts import (
     ToolResult,
     TrialSpec,
 )
-
-type SettingName = Literal[
-    "memory_mode",
-    "skills",
-    "tools",
-    "step_budget",
-    "temperature",
-    "thinking_effort",
-    "max_output_tokens",
-]
-"""The settings a harness may or may not support, as the capability map names them."""
-
-
-@dataclass(frozen=True)
-class Capability:
-    """Whether a setting works with this harness."""
-
-    supported: bool
-    applied_by: Literal["adapter", "gateway"] | None
-    """The model gateway applies what every model call carries. Null when it is not supported."""
-    reason: str
-    """Why, in words a person choosing settings can use."""
-    max_characters: int | None = None
-    """The largest seed the harness can load, when bounded."""
-
 
 type SessionEvent = (
     MessageEvent | ToolCall | ToolResult | MemoryLoaded | MemoryWritten | SkillOffered | SkillUsed
@@ -94,10 +69,6 @@ class Report:
 
 class HarnessAdapter(Protocol):
     """One harness, for one trial."""
-
-    def capabilities(self) -> Mapping[SettingName, Capability]:
-        """Every setting, and whether this harness supports it. Works outside a trial too."""
-        ...
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         """Makes the harness ready to run unattended, and returns the version it reports itself.

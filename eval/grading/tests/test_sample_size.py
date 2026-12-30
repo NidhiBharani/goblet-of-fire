@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from service import post
 
 from grading.app import app
 
@@ -20,9 +21,7 @@ RUN_SIZE = {
 
 
 def plan(**changes: float) -> dict[str, Any]:
-    response = TestClient(app).post("/sample-size", json={**RUN_SIZE, **changes})
-    assert response.status_code == 200, response.text
-    return response.json()
+    return post("/sample-size", {**RUN_SIZE, **changes})
 
 
 def test_the_approximation_gives_the_figures_of_the_run_size_sheet() -> None:

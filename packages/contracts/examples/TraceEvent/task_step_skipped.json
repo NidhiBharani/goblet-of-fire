@@ -9,11 +9,6 @@
     }
   },
   "invalid": {
-    "zero position": {
-      "fault": "position",
-      "change": {
-        "position": 0
-      }
-    }
+    "zero position": { "path": "/position", "value": 0, "fault": "position" }
   }
 }

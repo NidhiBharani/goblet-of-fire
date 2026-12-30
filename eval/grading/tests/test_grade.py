@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from service import post
 
 from grading.app import app
 
@@ -10,14 +11,12 @@ INVOICE = {"path": "invoice.json", "content": '{"total": 1240.00}'}
 
 
 def grade(
-    *checks: dict[str, str],
+    *checks: Mapping[str, object],
     final_answer: str | None = None,
     files: Sequence[Mapping[str, str | None]] = (),
 ) -> dict[str, Any]:
-    request = {"checks": checks, "final_answer": final_answer, "files": files}
-    response = TestClient(app).post("/grade", json=request)
-    assert response.status_code == 200, response.text
-    return {k: response.json()[k] for k in ("passed", "checks")}
+    result = post("/grade", {"checks": checks, "final_answer": final_answer, "files": files})
+    return {k: result[k] for k in ("passed", "checks")}
 
 
 def test_file_exists_passes_when_the_file_is_there() -> None:
@@ -66,38 +65,6 @@ TOTAL_EQUALS = {
 }
 
 
-def test_file_content_equals_passes_on_exactly_the_expected_text() -> None:
-    assert grade(TOTAL_EQUALS, files=[{"path": "total.txt", "content": "1116.00"}]) == {
-        "passed": True,
-        "checks": [
-            {
-                "name": "Total",
-                "looked_at": "total.txt",
-                "expected": "1116.00",
-                "found": "1116.00",
-                "outcome": "passed",
-                "message": "The file is exactly the expected text.",
-            }
-        ],
-    }
-
-
-def test_file_content_equals_fails_on_any_other_text() -> None:
-    assert grade(TOTAL_EQUALS, files=[{"path": "total.txt", "content": "1116.00\n"}]) == {
-        "passed": False,
-        "checks": [
-            {
-                "name": "Total",
-                "looked_at": "total.txt",
-                "expected": "1116.00",
-                "found": "1116.00\n",
-                "outcome": "failed",
-                "message": "The file is not exactly the expected text.",
-            }
-        ],
-    }
-
-
 def test_file_content_equals_fails_when_the_file_is_missing() -> None:
     result = grade(TOTAL_EQUALS)
 
@@ -122,112 +89,8 @@ TOTAL_CONTAINED = {
     "path": "invoice.json",
     "expected": "1116.00",
 }
-
-
-def test_file_content_contains_passes_when_the_expected_text_is_in_the_file() -> None:
-    files = [{"path": "invoice.json", "content": '{"total": 1116.00}'}]
-
-    assert grade(TOTAL_CONTAINED, files=files) == {
-        "passed": True,
-        "checks": [
-            {
-                "name": "Total",
-                "looked_at": "invoice.json",
-                "expected": "1116.00",
-                "found": '{"total": 1116.00}',
-                "outcome": "passed",
-                "message": "The file contains the expected text.",
-            }
-        ],
-    }
-
-
-def test_file_content_contains_fails_when_the_expected_text_is_not_in_the_file() -> None:
-    assert grade(TOTAL_CONTAINED, files=[INVOICE]) == {
-        "passed": False,
-        "checks": [
-            {
-                "name": "Total",
-                "looked_at": "invoice.json",
-                "expected": "1116.00",
-                "found": '{"total": 1240.00}',
-                "outcome": "failed",
-                "message": "The file does not contain the expected text.",
-            }
-        ],
-    }
-
-
 ANSWER_EQUALS = {"type": "final_answer_equals", "name": "Answer", "expected": "$1,116.00"}
-
-
-def test_final_answer_equals_passes_on_exactly_the_expected_text() -> None:
-    assert grade(ANSWER_EQUALS, final_answer="$1,116.00") == {
-        "passed": True,
-        "checks": [
-            {
-                "name": "Answer",
-                "looked_at": "The final answer",
-                "expected": "$1,116.00",
-                "found": "$1,116.00",
-                "outcome": "passed",
-                "message": "The final answer is exactly the expected text.",
-            }
-        ],
-    }
-
-
-def test_final_answer_equals_fails_on_any_other_text() -> None:
-    assert grade(ANSWER_EQUALS, final_answer="The total is $1,116.00") == {
-        "passed": False,
-        "checks": [
-            {
-                "name": "Answer",
-                "looked_at": "The final answer",
-                "expected": "$1,116.00",
-                "found": "The total is $1,116.00",
-                "outcome": "failed",
-                "message": "The final answer is not exactly the expected text.",
-            }
-        ],
-    }
-
-
 ANSWER_CONTAINS = {"type": "final_answer_contains", "name": "Order named", "expected": "2208"}
-
-
-def test_final_answer_contains_passes_when_the_expected_text_is_in_it() -> None:
-    assert grade(ANSWER_CONTAINS, final_answer="Order 2208 is invoiced.") == {
-        "passed": True,
-        "checks": [
-            {
-                "name": "Order named",
-                "looked_at": "The final answer",
-                "expected": "2208",
-                "found": "Order 2208 is invoiced.",
-                "outcome": "passed",
-                "message": "The final answer contains the expected text.",
-            }
-        ],
-    }
-
-
-def test_final_answer_contains_fails_when_the_expected_text_is_not_in_it() -> None:
-    assert grade(ANSWER_CONTAINS, final_answer="Order 2280 is invoiced.") == {
-        "passed": False,
-        "checks": [
-            {
-                "name": "Order named",
-                "looked_at": "The final answer",
-                "expected": "2208",
-                "found": "Order 2280 is invoiced.",
-                "outcome": "failed",
-                "message": "The final answer does not contain the expected text.",
-            }
-        ],
-    }
-
-
 ANSWER_MATCHES = {
     "type": "final_answer_matches",
     "name": "Due date",
@@ -235,33 +98,71 @@ ANSWER_MATCHES = {
 }
 
 
-def test_final_answer_matches_passes_when_the_pattern_is_found_in_it() -> None:
-    assert grade(ANSWER_MATCHES, final_answer="It is due on 17 January.") == {
-        "passed": True,
+@pytest.mark.parametrize(
+    ("check", "text", "passed", "message"),
+    [
+        (TOTAL_EQUALS, "1116.00", True, "The file is exactly the expected text."),
+        (TOTAL_EQUALS, "1116.00\n", False, "The file is not exactly the expected text."),
+        (TOTAL_CONTAINED, '{"total": 1116.00}', True, "The file contains the expected text."),
+        (
+            TOTAL_CONTAINED,
+            '{"total": 1240.00}',
+            False,
+            "The file does not contain the expected text.",
+        ),
+        (ANSWER_EQUALS, "$1,116.00", True, "The final answer is exactly the expected text."),
+        (
+            ANSWER_EQUALS,
+            "The total is $1,116.00",
+            False,
+            "The final answer is not exactly the expected text.",
+        ),
+        (
+            ANSWER_CONTAINS,
+            "Order 2208 is invoiced.",
+            True,
+            "The final answer contains the expected text.",
+        ),
+        (
+            ANSWER_CONTAINS,
+            "Order 2280 is invoiced.",
+            False,
+            "The final answer does not contain the expected text.",
+        ),
+        (
+            ANSWER_MATCHES,
+            "It is due on 17 January.",
+            True,
+            "The final answer matches the pattern.",
+        ),
+        (
+            ANSWER_MATCHES,
+            "It is due on 17 January 2026.",
+            False,
+            "The final answer does not match the pattern.",
+        ),
+    ],
+)
+def test_a_check_on_a_text_shows_what_it_compared(
+    check: dict[str, str], text: str, passed: bool, message: str
+) -> None:
+    path = check.get("path")
+    result = (
+        grade(check, files=[{"path": path, "content": text}])
+        if path
+        else grade(check, final_answer=text)
+    )
+
+    assert result == {
+        "passed": passed,
         "checks": [
             {
-                "name": "Due date",
-                "looked_at": "The final answer",
-                "expected": "17 January( 2027)?[.]$",
-                "found": "It is due on 17 January.",
-                "outcome": "passed",
-                "message": "The final answer matches the pattern.",
-            }
-        ],
-    }
-
-
-def test_final_answer_matches_fails_when_the_pattern_is_not_found_in_it() -> None:
-    assert grade(ANSWER_MATCHES, final_answer="It is due on 17 January 2026.") == {
-        "passed": False,
-        "checks": [
-            {
-                "name": "Due date",
-                "looked_at": "The final answer",
-                "expected": "17 January( 2027)?[.]$",
-                "found": "It is due on 17 January 2026.",
-                "outcome": "failed",
-                "message": "The final answer does not match the pattern.",
+                "name": check["name"],
+                "looked_at": path or "The final answer",
+                "expected": check.get("expected") or check["pattern"],
+                "found": text,
+                "outcome": "passed" if passed else "failed",
+                "message": message,
             }
         ],
     }
@@ -441,17 +342,87 @@ def test_only_changed_compares_omitted_files_by_bytes_across_steps() -> None:
         "files": [binary, large, {"path": "answer", "content": "new"}],
         "final_answer": None,
     }
-    client = TestClient(app)
-    response = client.post("/grade", json=request)
-    assert response.status_code == 200, response.text
-    assert response.json()["passed"]
+    assert post("/grade", request)["passed"]
 
     replaced = {
         **binary,
         "sha256": "aa687b58b0e73e2e383f8c500d75b591e188efe0168b3ffbcd3771caaa6dd4c7",
     }
-    result = client.post("/grade", json={**request, "files": [replaced]}).json()
+    result = post("/grade", {**request, "files": [replaced]})
     assert result["checks"][0]["found"] == '["binary.dat", "large"]'
+
+
+JSON_EQUALS = {"type": "file_json_equals", "name": "Total", "path": "a.json", "pointer": ""}
+
+
+@pytest.mark.parametrize(
+    ("expected", "content"),
+    [
+        (2, "2.0"),
+        (2.0, "2"),
+        (1240, "1240.00"),
+        (100, "1e2"),
+        ({"total": 1240, "lines": [1, 2.5]}, '{"lines": [1.0, 2.50], "total": 1240.00}'),
+        ([{"paid": True, "note": None}], '[{"note": null, "paid": true}]'),
+        ("2", '"2"'),
+    ],
+)
+def test_equal_json_values_pass_however_they_are_written(expected: object, content: str) -> None:
+    result = grade(
+        {**JSON_EQUALS, "expected": expected}, files=[{"path": "a.json", "content": content}]
+    )
+
+    assert result["passed"] is True
+    assert result["checks"][0]["message"] == "Matches."
+
+
+@pytest.mark.parametrize(
+    ("expected", "content"),
+    [
+        (2, "2.1"),
+        (2, '"2"'),
+        (True, "1"),
+        (1, "true"),
+        (False, "0"),
+        (0, "false"),
+        (None, "0"),
+        ({"paid": [True]}, '{"paid": [1]}'),
+        ({"paid": [0]}, '{"paid": [false]}'),
+        ([1, 2], "[2, 1]"),
+        ([1], "[1, 2]"),
+        ({"total": 1}, '{"total": 1, "tax": 0}'),
+        ({"total": 1, "tax": None}, '{"total": 1}'),
+        ([], "{}"),
+        (9007199254740993, "9007199254740992.0"),
+        (None, "not JSON"),
+        (None, "NaN"),
+    ],
+)
+def test_different_json_values_fail(expected: object, content: str) -> None:
+    result = grade(
+        {**JSON_EQUALS, "expected": expected}, files=[{"path": "a.json", "content": content}]
+    )
+
+    assert result["passed"] is False
+    assert result["checks"][0]["message"] == "Does not match."
+
+
+def test_a_json_check_shows_both_values() -> None:
+    check = {**JSON_EQUALS, "pointer": "/total", "expected": 1240}
+
+    assert grade(check, files=[{"path": "a.json", "content": '{"total": 1240.00}'}]) == {
+        "passed": True,
+        "checks": [
+            {
+                "name": "Total",
+                "looked_at": "a.json#/total",
+                "expected": "1240",
+                "found": "1240.0",
+                "outcome": "passed",
+                "message": "Matches.",
+            }
+        ],
+    }
 
 
 def test_decimal_weights_at_a_pass_mark_and_slash_text_in_a_reply() -> None:
@@ -464,17 +435,11 @@ def test_decimal_weights_at_a_pass_mark_and_slash_text_in_a_reply() -> None:
         "final_answer": "1/3",
         "scoring": {"rule": "weighted", "passMark": 50, "rubricWeight": 0},
     }
-    client = TestClient(app)
-    result = client.post("/grade", json=request).json()
+    result = post("/grade", request)
     assert result["score"] == 50 and result["passed"]
     assert result["checks"][0]["found"] == "1/3"
-    assert not client.post(
-        "/grade",
-        json={
-            **request,
-            "scoring": {"rule": "weighted", "passMark": 50.00000001, "rubricWeight": 0},
-        },
-    ).json()["passed"]
+    scoring = {"rule": "weighted", "passMark": 50.00000001, "rubricWeight": 0}
+    assert not post("/grade", {**request, "scoring": scoring})["passed"]
 
 
 def test_weighted_workspace_and_required_check() -> None:
@@ -497,17 +462,14 @@ def test_weighted_workspace_and_required_check() -> None:
         "final_answer": None,
         "scoring": {"rule": "weighted", "passMark": 80, "rubricWeight": 0},
     }
-    client = TestClient(app)
-    result = client.post("/grade", json=request).json()
+    result = post("/grade", request)
     assert result["checks"][1]["found"] == '["old"]'
     assert result["score"] == result["pass_mark"] == 80
     assert result["passed"]
     assert [p["earned"] for p in result["parts"]] == [3, 0, 1]
-    assert not client.post("/grade", json={**request, "scoring": {"rule": "all_must_pass"}}).json()[
-        "passed"
-    ]
+    assert not post("/grade", {**request, "scoring": {"rule": "all_must_pass"}})["passed"]
     checks[1]["required"] = True
-    assert not client.post("/grade", json=request).json()["passed"]
+    assert not post("/grade", request)["passed"]
 
 
 @pytest.mark.parametrize(
@@ -535,22 +497,21 @@ def test_unit_run(code: int | None, outcome: str) -> None:
             }
         ],
     }
-    grade_result = TestClient(app).post("/grade", json=request).json()
+    grade_result = post("/grade", request)
     assert grade_result["checks"][0]["outcome"] == outcome
     assert grade_result["test_runs"] == request["test_runs"]
 
 
+RIGHT = {"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
+WRONG = {**RIGHT, "final_answer": "wrong"}
+
+
 def test_one_trial_combines_two_steps_and_a_task_rubric() -> None:
-    client = TestClient(app)
-    first = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
-    ).json()
-    second = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "wrong"}
-    ).json()
-    task = client.post(
+    first = post("/grade", RIGHT)
+    second = post("/grade", WRONG)
+    task = post(
         "/grade",
-        json={
+        {
             "checks": [],
             "files": [],
             "final_answer": "wrong",
@@ -562,7 +523,7 @@ def test_one_trial_combines_two_steps_and_a_task_rubric() -> None:
                 "required_met": True,
             },
         },
-    ).json()
+    )
     # 2 full points, none for the second step, half a point for the task.
     body = {
         "assessments": [
@@ -572,9 +533,7 @@ def test_one_trial_combines_two_steps_and_a_task_rubric() -> None:
         ],
         "pass_mark": 62.5,
     }
-    response = client.post("/aggregate", json=body)
-    assert response.status_code == 200, response.text
-    result = response.json()
+    result = post("/aggregate", body)
     assert result["passed"]
     assert result["score"] == result["pass_mark"] == 62.5
     assert [part["earned"] for part in result["parts"]] == [2, 0, 0.5]
@@ -589,17 +548,12 @@ def test_one_trial_combines_two_steps_and_a_task_rubric() -> None:
 def test_a_high_score_cannot_override_a_required_failure_stop_or_budget(
     change: dict[str, object], stop: int | None
 ) -> None:
-    client = TestClient(app)
-    right = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
-    ).json()
-    wrong = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "wrong"}
-    ).json()
+    right = post("/grade", RIGHT)
+    wrong = post("/grade", WRONG)
     last = {"step": 3, "grade": None, "status": "skipped"} if stop else {"step": 3, "grade": right}
-    response = client.post(
+    result = post(
         "/aggregate",
-        json={
+        {
             "assessments": [
                 {"step": 1, "weight": 8, "grade": right},
                 {"step": 2, "grade": wrong, **change},
@@ -608,19 +562,14 @@ def test_a_high_score_cannot_override_a_required_failure_stop_or_budget(
             "pass_mark": 80,
         },
     )
-    assert response.status_code == 200, response.text
-    result = response.json()
     assert result["score"] == (80 if stop else 90)
     assert not result["passed"]
     assert result["stopped_at"] == stop
 
 
 def test_aggregate_refuses_a_missing_assessment_without_a_stop() -> None:
-    client = TestClient(app)
-    first = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
-    ).json()
-    response = client.post(
+    first = post("/grade", RIGHT)
+    response = TestClient(app).post(
         "/aggregate",
         json={
             "assessments": [
@@ -634,35 +583,27 @@ def test_aggregate_refuses_a_missing_assessment_without_a_stop() -> None:
 
 
 def test_a_single_step_preserves_its_own_pass_rule() -> None:
-    client = TestClient(app)
-    grade = client.post(
+    grade = post(
         "/grade",
-        json={
+        {
+            **RIGHT,
             "checks": [{**ANSWER_EQUALS, "weight": 4}, ANSWER_CONTAINS],
-            "files": [],
-            "final_answer": "$1,116.00",
             "scoring": {"rule": "weighted", "passMark": 80, "rubricWeight": 0},
         },
-    ).json()
-    result = client.post(
-        "/aggregate", json={"assessments": [{"step": 1, "grade": grade}], "pass_mark": 100}
-    ).json()
+    )
+    result = post("/aggregate", {"assessments": [{"step": 1, "grade": grade}], "pass_mark": 100})
     assert result["score"] == result["pass_mark"] == 80
     assert result["passed"]
 
 
 @pytest.mark.parametrize("required", ["criterion", "check"])
 def test_other_steps_cannot_compensate_for_a_required_check_or_criterion(required: str) -> None:
-    client = TestClient(app)
-    right = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
-    ).json()
-    wrong = client.post(
+    right = post("/grade", RIGHT)
+    wrong = post(
         "/grade",
-        json={
+        {
+            **WRONG,
             "checks": [{**ANSWER_EQUALS, "required": required == "check"}],
-            "files": [],
-            "final_answer": "wrong",
             "rubric_result": {
                 "marks": [],
                 "score": 0,
@@ -671,26 +612,23 @@ def test_other_steps_cannot_compensate_for_a_required_check_or_criterion(require
                 "required_met": required != "criterion",
             },
         },
-    ).json()
-    result = client.post(
+    )
+    result = post(
         "/aggregate",
-        json={
+        {
             "assessments": [{"step": 1, "grade": right}, {"step": 2, "grade": wrong}],
             "pass_mark": 50,
         },
-    ).json()
+    )
     assert result["score"] == 50
     assert not result["passed"]
 
 
 def test_full_marks_with_decimal_step_weights_meet_a_hundred_percent_cutoff() -> None:
-    client = TestClient(app)
-    full = client.post(
-        "/grade", json={"checks": [ANSWER_EQUALS], "files": [], "final_answer": "$1,116.00"}
-    ).json()
-    response = client.post(
+    full = post("/grade", RIGHT)
+    result = post(
         "/aggregate",
-        json={
+        {
             "assessments": [
                 {"step": 1, "weight": 0.1, "grade": full},
                 {"step": 2, "weight": 1.3, "grade": full},
@@ -698,13 +636,11 @@ def test_full_marks_with_decimal_step_weights_meet_a_hundred_percent_cutoff() ->
             "pass_mark": 100,
         },
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["score"] == 100
-    assert response.json()["passed"]
+    assert result["score"] == 100
+    assert result["passed"]
 
 
 def test_complementary_step_scores_meet_the_exact_overall_pass_mark() -> None:
-    client = TestClient(app)
     checks = [
         dict(type="final_answer_contains", name="Tax", expected="tax", weight=1),
         dict(type="final_answer_contains", name="Total", expected="total", weight=5),
@@ -712,13 +648,9 @@ def test_complementary_step_scores_meet_the_exact_overall_pass_mark() -> None:
     # The two steps earn 1/6 and 5/6. Their mean is exactly 50%.
     rows: list[dict[str, object]] = []
     for step, reply in enumerate(("tax", "total"), 1):
-        response = client.post(
-            "/grade", json={"checks": checks, "files": [], "final_answer": reply}
-        )
-        assert response.status_code == 200, response.text
-        rows.append({"step": step, "grade": response.json()})
+        grade = post("/grade", {"checks": checks, "files": [], "final_answer": reply})
+        rows.append({"step": step, "grade": grade})
     for mark, passed in [(50, True), (50.00000000000001, False)]:
-        result = client.post("/aggregate", json={"assessments": rows, "pass_mark": mark})
-        assert result.status_code == 200, result.text
-        assert result.json()["score"] == 50
-        assert result.json()["passed"] is passed
+        result = post("/aggregate", {"assessments": rows, "pass_mark": mark})
+        assert result["score"] == 50
+        assert result["passed"] is passed

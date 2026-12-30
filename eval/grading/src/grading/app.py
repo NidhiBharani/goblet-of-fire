@@ -55,6 +55,11 @@ def refuse(_: Request, refusal: RequestValidationError) -> JSONResponse:
     return JSONResponse({"detail": [fault.model_dump() for fault in faults]}, status_code=422)
 
 
+def _fault(message: str, kind: str, *location: str | int) -> RequestValidationError:
+    """A refusal of one field of the body, for a rule JSON Schema cannot say."""
+    return RequestValidationError([dict(loc=("body", *location), msg=message, type=kind)])
+
+
 @app.get("/health")
 def health() -> Health:
     return Health()
@@ -63,9 +68,7 @@ def health() -> Health:
 @app.post("/grade")
 def grade(request: GradeRequest) -> GradeResult:
     if not request.checks and not request.rubric_result:
-        raise RequestValidationError(
-            [dict(loc=("body", "checks"), msg="Give a check or rubric.", type="missing")]
-        )
+        raise _fault("Give a check or rubric.", "missing", "checks")
     return checks.grade(request)
 
 
@@ -82,15 +85,8 @@ def aggregate(request: AggregateRequest) -> GradeResult:
             or skipped != (row.grade is None)
             or (row.grade and row.grade.assessments)
         ):
-            raise RequestValidationError(
-                [
-                    dict(
-                        loc=("body", "assessments", position - 1),
-                        msg="The assessment does not match the executed steps.",
-                        type="value_error",
-                    )
-                ]
-            )
+            message = "The assessment does not match the executed steps."
+            raise _fault(message, "value_error", "assessments", position - 1)
     return result
 
 
@@ -104,9 +100,7 @@ def verify_marks(request: JudgeMarksRequest) -> RubricResult:
     try:
         return judge.verify_marks(request)
     except judge.InvalidMarksError as error:
-        raise RequestValidationError(
-            [dict(loc=("body", *error.location), msg=str(error), type="value_error")]
-        ) from error
+        raise _fault(str(error), "value_error", *error.location) from error
 
 
 @app.post("/judge-agreement")
@@ -135,15 +129,7 @@ def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationR
             or len(pairs) != len(request.pairs)
             or any(len(pair) != 2 for pair in pairs)
         ):
-            raise RequestValidationError(
-                [
-                    dict(
-                        loc=("body", "pairs"),
-                        msg="Give one distinct pair per comparison.",
-                        type="pairs",
-                    )
-                ]
-            )
+            raise _fault("Give one distinct pair per comparison.", "pairs", "pairs")
     # In a process of its own, for as long as it takes. A pattern check counts the processor time of
     # its whole process, so beside this work it would be stopped long before its time is up.
     with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as process:

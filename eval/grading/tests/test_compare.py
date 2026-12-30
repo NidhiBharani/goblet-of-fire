@@ -2,32 +2,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from service import DEFAULTS, post, trials
 
 from grading.app import app
 
-RESULTS = {"p": "passed", "f": "failed", "a": "awaiting_diagnosis", "n": "not_scored"}
-
-# What the platform sends when nobody changed the analysis settings.
-DEFAULTS: dict[str, Any] = {
-    "level": 0.95,
-    "minimum_difference": None,
-    "maximum_unscored": 0.05,
-    "exploratory": False,
-    "awaiting_diagnosis": "count_as_failures",
-    "cancelled": False,
-    "seed": 2208,
-}
-
-
-def trials(letters: str) -> list[dict[str, Any]]:
-    """Trials that all cost and took the same: no verdict depends on it."""
-    used = {"cost_usd": 0.01, "duration_ms": 60_000, "tokens": 50_000}
-    return [{"result": RESULTS[letter], **used} for letter in letters]
-
 
 def task(name: str, baseline: str, *configs: str, main: bool = True) -> dict[str, Any]:
-    """A task and its trials, one letter each: p passed, f failed, a awaiting diagnosis, n not
-    scored. The configs compared with the baseline are config-1, config-2 and so on."""
+    """A task and its trials, one letter each. The configs compared with the baseline are config-1,
+    config-2 and so on."""
     return {
         "task": name,
         "main": main,
@@ -54,9 +36,7 @@ def experiment(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
 
 
 def answer(request: dict[str, Any]) -> dict[str, Any]:
-    response = TestClient(app).post("/compare", json=request)
-    assert response.status_code == 200, response.text
-    return response.json()
+    return post("/compare", request)
 
 
 def compare(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:

@@ -93,7 +93,7 @@ The folder name must match the key. Reusing a key in the same set can replace yo
 | Implementation | Contract |
 | --- | --- |
 | [Process · any language](process.md) | Declare `command` as an argument array. Read one JSON request on stdin. Write events and one terminal result to stdout. [JavaScript example](../examples/stdio/process/echo) |
-| [In-process · Python](../../eval/runner/src/runner/adapter.py) | Omit `command`. Export `Adapter` from `adapter.py` with `capabilities`, `prepare`, `run_session`, `cancel`, `report`, `collect` and `clean_up`. |
+| [In-process · Python](../../eval/runner/src/runner/adapter.py) | Omit `command`. Export `Adapter` from `adapter.py` with `prepare`, `run_session`, `cancel`, `report`, `collect` and `clean_up`. |
 
 ### Register a new build
 
@@ -102,9 +102,9 @@ Create `eval/harnesses/<name>/`. Discovery reads the manifest. Adding a release 
 | File | Responsibility |
 | --- | --- |
 | `manifest.json` | Folder name, release, image base and optional executable. Use `other_versions` for older builds. |
-| `capabilities.json` | Declare supported settings, who applies them and release-specific limits. [Example](../../eval/harnesses/hermes/capabilities.json) |
+| `capabilities.json` | The only declaration of supported settings, who applies them and release-specific limits. [Example](../../eval/harnesses/hermes/capabilities.json) |
 | `normalization.json` (optional) | Map release versions or `*` to [settings that execute identically](../../eval/harnesses/opencode/normalization.json). |
-| `Dockerfile` | Install `HARNESS_VERSION`. In the final `FROM runner` stage, copy one manifest and its adapter under `/app/harnesses/<name>/`. Put non-Python source in `process/`. |
+| `Dockerfile` | Install `HARNESS_VERSION`. In the final `FROM runner` stage, copy one manifest, its capabilities and its adapter under `/app/harnesses/<name>/`. Put non-Python source in `process/`. |
 | `scripts/` and `tests/scripts/` | Exercise the program’s own tools, cancellation, faults, profiles and supported memory. [Second adapter test](../../eval/adapter_kit/tests/test_second_adapter.py) |
 
 ### Verify and install

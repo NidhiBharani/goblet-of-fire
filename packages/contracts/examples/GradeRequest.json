@@ -85,93 +85,46 @@
   },
   "invalid": {
     "a check type that does not exist": {
-      "change": {
-        "checks": [
-          {
-            "type": "vibes",
-            "name": "Vibes",
-            "expected": "good"
-          }
-        ]
-      },
+      "path": "/checks",
+      "value": [{ "type": "vibes", "name": "Vibes", "expected": "good" }],
       "fault": "type"
     },
     "a check with no expected value": {
-      "change": {
-        "checks": [
-          {
-            "type": "final_answer_equals",
-            "name": "Answer"
-          }
-        ]
-      },
+      "path": "/checks",
+      "value": [{ "type": "final_answer_equals", "name": "Answer" }],
       "fault": "expected"
     },
     "a check that finds nothing in particular": {
-      "change": {
-        "checks": [
-          {
-            "type": "final_answer_contains",
-            "name": "Answer",
-            "expected": ""
-          }
-        ]
-      },
+      "path": "/checks",
+      "value": [{ "type": "final_answer_contains", "name": "Answer", "expected": "" }],
       "fault": "expected"
     },
     "a check with no name": {
-      "change": {
-        "checks": [
-          {
-            "type": "file_exists",
-            "path": "invoice.json"
-          }
-        ]
-      },
+      "path": "/checks",
+      "value": [{ "type": "file_exists", "path": "invoice.json" }],
       "fault": "name"
     },
     "a check on a file above the workspace": {
-      "change": {
-        "checks": [
-          {
-            "type": "file_exists",
-            "name": "Passwords",
-            "path": "../passwd"
-          }
-        ]
-      },
+      "path": "/checks",
+      "value": [{ "type": "file_exists", "name": "Passwords", "path": "../passwd" }],
       "fault": "path"
     },
     "a field of another check type": {
-      "change": {
-        "checks": [
-          {
-            "type": "final_answer_equals",
-            "name": "Answer",
-            "expected": "4",
-            "path": "a.txt"
-          }
-        ]
-      },
+      "path": "/checks",
+      "value": [
+        { "type": "final_answer_equals", "name": "Answer", "expected": "4", "path": "a.txt" }
+      ],
       "fault": "path"
     },
     "the final answer left out": {
-      "remove": "final_answer",
+      "path": "/final_answer",
+      "remove": true,
       "fault": "final_answer"
     },
-    "the config": {
-      "change": {
-        "config": "House config v4"
-      },
-      "fault": "config"
-    },
+    "the config": { "path": "/config", "value": "House config v4", "fault": "config" },
     "rubric without marks": {
-      "change": {
-        "checks": [],
-        "rubric_result": {
-          "score": 0
-        }
-      },
+      "path": "/rubric_result",
+      "value": { "score": 0 },
       "fault": "rubric_result"
     }
   }

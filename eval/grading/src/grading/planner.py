@@ -21,6 +21,7 @@ from contracts import (
     SimulatedSampleSize,
 )
 from grading import simulation
+from grading.comparison import FEWEST_MAIN_TASKS
 from grading.permutation import p_values
 
 # The share of runs that must find the gap.
@@ -29,9 +30,6 @@ POWER = 0.8
 # As many as the simulated power table of the Run size sheet. The standard error of a share of 0.8
 # is then sqrt(0.8 x 0.2 / 1,500) = 0.01.
 RUNS = 1_500
-
-# With fewer main tasks there is no verdict (docs/prd/rules.md, Verdict method, step 9).
-FEWEST_TASKS = 10
 
 # The contract lets a plan have no more than this either.
 MOST_TASKS = 2_000
@@ -118,8 +116,8 @@ def _narrowed(
 
     It doubles the tasks until they are enough, then halves what is left between.
     """
-    too_few, enough = FEWEST_TASKS - 1, None
-    tasks = FEWEST_TASKS
+    too_few, enough = FEWEST_MAIN_TASKS - 1, None
+    tasks = FEWEST_MAIN_TASKS
     while enough is None and too_few < MOST_TASKS:
         yield too_few, enough
         if _finds(request, before, after, tasks):

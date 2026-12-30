@@ -3,29 +3,34 @@
 import json
 import os
 import threading
-from collections.abc import Generator, Iterator, Mapping
+from collections.abc import Generator, Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 
 from contracts import HarnessManifest, TrialSpec
 from runner.adapter import (
     BudgetReached,
-    Capability,
     Failed,
     Finished,
     HarnessAdapter,
     Report,
     SessionEvent,
-    SettingName,
     Usage,
 )
 from runner.process import HarnessProcess
 
 _MAX_LINE = 20 * 1024 * 1024
 _DESCRIBE_SECONDS = 10
+# The orchestrator names the egress proxy in these, in both cases, when the network policy has one.
+_PROXY = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
+_PASSED_ON = (
+    *("PATH", "LANG", "LC_ALL", "HOME", "TMPDIR"),
+    *_PROXY,
+    *(name.lower() for name in _PROXY),
+)
 
 
 class _ProtocolError(ValueError):
@@ -36,17 +41,9 @@ class _Wire(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
 
-class _Setting(_Wire):
-    supported: bool
-    applied_by: Literal["adapter", "gateway"] | None
-    reason: str = Field(min_length=1)
-    max_characters: int | None = Field(default=None, ge=0)
-
-
 class _Description(_Wire):
     type: Literal["description"]
     version: str = Field(min_length=1)
-    capabilities: dict[SettingName, _Setting]
 
 
 class _Counts(_Wire):
@@ -112,11 +109,7 @@ class ProcessAdapter(HarnessAdapter):
         # The command comes from the installed image, never a task or workspace file.
         if not self._command or not Path(self._command[0]).is_absolute():
             raise _ProtocolError("The harness executable must have an absolute path.")
-        env = {
-            k: os.environ[k]
-            for k in ("PATH", "LANG", "LC_ALL", "HOME", "TMPDIR")
-            if k in os.environ
-        }
+        env = {name: os.environ[name] for name in _PASSED_ON if name in os.environ}
         expired = threading.Event()
 
         def abort() -> None:
@@ -147,9 +140,9 @@ class ProcessAdapter(HarnessAdapter):
         if self._cancelled.is_set():
             raise _ProtocolError("The harness process was cancelled.")
         if process.exit_status != 0:
-            raise _ProtocolError("The harness process did not exit successfully.")
+            raise _ProtocolError(f"The harness process ended with status {process.exit_status}.")
 
-    def _describe(self) -> _Description:
+    def _installed_version(self) -> str:
         with closing(
             self._request(
                 self._describe_process, {"op": "describe"}, self._folder, _DESCRIBE_SECONDS
@@ -164,18 +157,10 @@ class ProcessAdapter(HarnessAdapter):
             raise _ProtocolError("Invalid harness description.") from None
         if info.version not in self._versions:
             raise _ProtocolError("The harness reported an undeclared version.")
-        if set(info.capabilities) != set(get_args(SettingName.__value__)):
-            raise _ProtocolError("Incomplete harness capabilities.")
-        return info
-
-    def capabilities(self) -> Mapping[SettingName, Capability]:
-        return {
-            name: Capability(**value.model_dump())
-            for name, value in self._describe().capabilities.items()
-        }
+        return info.version
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
-        version = self._describe().version
+        version = self._installed_version()
         self._spec = spec
         self._home = home
         self._workspace = workspace
@@ -194,10 +179,13 @@ class ProcessAdapter(HarnessAdapter):
         result: _Result | None = None
         try:
             with closing(self._request(self._session_process, request, self._workspace)) as lines:
-                for line in lines:
+                for number, line in enumerate(lines, start=1):
                     if result is not None:
                         raise _ProtocolError("Unexpected output after the harness result.")
-                    item = _LINE.validate_json(line, strict=True)
+                    try:
+                        item = _LINE.validate_json(line, strict=True)
+                    except ValidationError:
+                        raise _ProtocolError(f"Invalid harness event on line {number}.") from None
                     fields = item.model_dump(mode="json", exclude={"type", "ending"})
                     if _contains_token(fields, spec.trial_token):
                         raise _ProtocolError("Harness output contained the trial token.")
@@ -209,9 +197,9 @@ class ProcessAdapter(HarnessAdapter):
                 raise _ProtocolError("The harness did not return a result.")
             self._report = result.report()
             self._answer = result.answer
-        except (_ProtocolError, ValidationError) as error:
-            message = str(error) if isinstance(error, _ProtocolError) else "Invalid harness event."
-            self._report = Report(Failed("harness", "the harness process", message), Usage(0, 0, 0))
+        except _ProtocolError as error:
+            failure = Failed("harness", "the harness process", str(error))
+            self._report = Report(failure, Usage(0, 0, 0))
 
     def cancel(self) -> None:
         self._cancelled.set()

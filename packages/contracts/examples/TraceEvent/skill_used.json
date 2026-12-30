@@ -10,18 +10,7 @@
     }
   },
   "invalid": {
-    "no skill": {
-      "remove": "skill",
-      "fault": "skill"
-    },
-    "a skill with no name": {
-      "change": {
-        "skill": {
-          "name": "",
-          "version": "3"
-        }
-      },
-      "fault": "name"
-    }
+    "no skill": { "path": "/skill", "remove": true, "fault": "skill" },
+    "a skill with no name": { "path": "/skill/name", "value": "", "fault": "name" }
   }
 }

@@ -29,7 +29,7 @@ from contracts import (
     ToolResult,
 )
 from runner import HOME, WORKSPACE
-from runner.adapter import SettingName
+from runner.capabilities import SettingName
 
 
 def test_finishes_with_its_answer(harness: Harness, trials: Trials) -> None:
@@ -149,17 +149,16 @@ def test_capability_entry(harness: Harness) -> None:
 
 
 def test_declares_every_setting(harness: Harness, trials: Trials) -> None:
-    declared = json.loads(trials.start(harness.manifest, "--capabilities"))
+    declared = json.loads(trials.start(harness.manifest, "--capabilities"))["settings"]
 
     assert set(declared) == set(get_args(SettingName.__value__))
-    assert all(setting["reason"] for setting in declared.values())
     file = HARNESSES / harness.manifest.name / "capabilities.json"
     settings = json.loads(file.read_text())["settings"]
-    assert set(settings) == set(declared)
-    for name, setting in settings.items():
-        assert declared[name]["supported"] == (setting["support"] == "yes"), name
-        assert declared[name]["applied_by"] == setting.get("applied_by"), name
-        assert declared[name].get("max_characters") == setting.get("max_characters"), name
+    for name, setting in declared.items():
+        assert setting["reason"], name
+        assert (setting["applied_by"] is not None) == (setting["support"] == "yes"), name
+        # The image carries the folder's own file.
+        assert setting == {key: settings[name].get(key) for key in setting}, name
 
 
 def test_can_write_only_in_its_home_and_workspace(harness: Harness, trials: Trials) -> None:
@@ -224,7 +223,7 @@ def test_profile_and_tool_selection(
 
 
 def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> None:
-    declared = json.loads(trials.start(harness.manifest, "--capabilities"))
+    declared = json.loads(trials.start(harness.manifest, "--capabilities"))["settings"]
     spec = trials.spec("Reference is blue.")
     recall_step = TaskStepInput(
         position=2, session=2, reset_workspace=True, prompt=marker("recall-reference")
@@ -234,7 +233,7 @@ def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> 
     events = check(off, harness.manifest, Finished())
     assert off.output and off.output.final_answer == "Unknown." and off.output.memory_files is None
     assert not any(isinstance(e, (MemoryLoaded, MemoryWritten)) for e in events)
-    if not declared["memory_mode"]["supported"]:
+    if declared["memory_mode"]["support"] != "yes":
         return
     spec.memory.on = True
     spec.memory.files = []

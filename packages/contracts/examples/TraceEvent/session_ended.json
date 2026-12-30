@@ -26,19 +26,8 @@
     }
   },
   "invalid": {
-    "no reason": {
-      "remove": "reason",
-      "fault": "reason"
-    },
-    "a reason that does not exist": {
-      "change": {
-        "reason": "bored"
-      },
-      "fault": "reason"
-    },
-    "no session number": {
-      "remove": "session",
-      "fault": "session"
-    }
+    "no reason": { "path": "/reason", "remove": true, "fault": "reason" },
+    "a reason that does not exist": { "path": "/reason", "value": "bored", "fault": "reason" },
+    "no session number": { "path": "/session", "remove": true, "fault": "session" }
   }
 }

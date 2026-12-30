@@ -1,0 +1,48 @@
+{
+  "kind": "adapter",
+  "name": "stdio",
+  "label": "Offline echo",
+  "version": 1,
+  "origin": "custom",
+  "status": "draft",
+  "harness_versions": [
+    "1.0.0"
+  ],
+  "settings": {
+    "memory_mode": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    },
+    "skills": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    },
+    "tools": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    },
+    "step_budget": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    },
+    "temperature": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    },
+    "thinking_effort": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    },
+    "max_output_tokens": {
+      "support": "no",
+      "reason": "The offline echo makes no model call.",
+      "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/main/docs/wiki/process.md"
+    }
+  }
+}

@@ -61,6 +61,7 @@ from grading.permutation import MOST_TASKS_FOR_EVERY_ARRANGEMENT, RANDOM_ARRANGE
 
 RESAMPLES = 10_000
 
+# With fewer main tasks there is no verdict (docs/prd/rules.md, Verdict method, step 9).
 FEWEST_MAIN_TASKS = 10
 
 type Verdict = Literal["better", "worse", "inconclusive", "same"]
@@ -379,22 +380,29 @@ def _own_figures(
     sides: Sequence[Sequence[ComparedTrial]], chosen: Sequence[bool], request: ComparisonRequest
 ) -> _OwnFigures:
     """One config's figures over the chosen tasks, from its trials on every task."""
-    missing = {"not_scored"}
-    if request.awaiting_diagnosis == "leave_out":
-        missing.add("awaiting_diagnosis")
     tasks = [
         (task.main, trials)
         for task, trials, is_chosen in zip(request.tasks, sides, chosen, strict=True)
         if is_chosen
     ]
-    scored = [[trial for trial in trials if trial.result not in missing] for _, trials in tasks]
     return _OwnFigures(
         pass_rate=_mean_pass_rate([trials for _, trials in tasks], request),
         main_pass_rate=_mean_pass_rate([trials for main, trials in tasks if main], request),
         other_pass_rate=_mean_pass_rate([trials for main, trials in tasks if not main], request),
-        figures=secondary_figures.work_out(
-            scored, request.level, RESAMPLES, _random(request.seed).for_figures
-        ),
+        figures=_figures([trials for _, trials in tasks], request),
+    )
+
+
+def _figures(
+    tasks: Sequence[Sequence[ComparedTrial]], request: ComparisonRequest | RunFiguresRequest
+) -> SecondaryFigures:
+    """What the trials that count on these tasks cost and took."""
+    missing = {"not_scored"}
+    if request.awaiting_diagnosis == "leave_out":
+        missing.add("awaiting_diagnosis")
+    scored = [[trial for trial in trials if trial.result not in missing] for trials in tasks]
+    return secondary_figures.work_out(
+        scored, request.level, RESAMPLES, _random(request.seed).for_figures
     )
 
 
@@ -741,18 +749,12 @@ def _reliability(clean_tasks: list[bool], level: float) -> RunReliability | None
 
 
 def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
-    missing = {"not_scored"}
-    if request.awaiting_diagnosis == "leave_out":
-        missing.add("awaiting_diagnosis")
-
     def measures(name: str, tasks: list[RunTask]) -> RunMeasures:
-        scored = [[t for t in task.trials if t.result not in missing] for task in tasks]
+        trials = [task.trials for task in tasks]
         return RunMeasures(
             id=name,
-            pass_rate=_mean_pass_rate([t.trials for t in tasks], request),
-            figures=secondary_figures.work_out(
-                scored, request.level, RESAMPLES, _random(request.seed).for_figures
-            ),
+            pass_rate=_mean_pass_rate(trials, request),
+            figures=_figures(trials, request),
         )
 
     agents: dict[str, list[RunTask]] = {}

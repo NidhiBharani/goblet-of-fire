@@ -3,9 +3,7 @@
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
-
-from grading.app import app
+from service import compare_one
 
 SHOP = {"grouping": "agent", "group": "shop-assistant"}
 CODE = {"grouping": "agent", "group": "code-helper"}
@@ -32,28 +30,9 @@ def task(
     }
 
 
-def compare(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
-    request: dict[str, Any] = {
-        "baseline": "baseline",
-        "comparisons": [{"config": "config-1", "planned_groups": []}],
-        "tasks": [{"task": f"task-{number}", **each} for number, each in enumerate(tasks)],
-        "level": 0.95,
-        "minimum_difference": None,
-        "maximum_unscored": 0.05,
-        "exploratory": False,
-        "awaiting_diagnosis": "count_as_failures",
-        "cancelled": False,
-        "seed": 2208,
-        **settings,
-    }
-    response = TestClient(app).post("/compare", json=request)
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
 def of_config(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
     """The figures of the config compared with the baseline, over all the tasks."""
-    [_, config] = compare(*tasks, **settings)["configs"]
+    [_, config] = compare_one(*tasks, **settings)["configs"]
     assert config["config"] == "config-1"
     return config["figures"]
 
@@ -234,7 +213,7 @@ def test_each_config_has_its_own_figures_for_each_agent() -> None:
     #               on the code helper's: 0.06 and one unknown, 90 and 110 seconds, 80 and 100.
     # config-1      on the shop's tasks: 0.02, 0.02 and 0.05, 40, 60 and 80 seconds, 30, 30 and 60.
     #               on the code helper's: 0.03, 100 seconds, 80.
-    result = compare(
+    result = compare_one(
         task(
             [trial("passed", 0.02, 40, 30_000), trial("failed", 0.02, 60, 30_000)],
             SHOP,
@@ -290,7 +269,7 @@ def test_cost_time_and_tokens_change_nothing_else_in_the_answer() -> None:
             task([passed, passed] if n < 12 else [failed, passed if n > 14 else failed], SHOP)
             for n in range(24)
         ]
-        return compare(*tasks)
+        return compare_one(*tasks)
 
     usual, dear, unknown = (
         answer(0.01, 60, 50_000),

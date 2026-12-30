@@ -21,18 +21,10 @@
     }
   },
   "invalid": {
-    "no list": {
-      "remove": "skills",
-      "fault": "skills"
-    },
+    "no list": { "path": "/skills", "remove": true, "fault": "skills" },
     "a skill with no version field": {
-      "change": {
-        "skills": [
-          {
-            "name": "refund-policy"
-          }
-        ]
-      },
+      "path": "/skills",
+      "value": [{ "name": "refund-policy" }],
       "fault": "version"
     }
   }

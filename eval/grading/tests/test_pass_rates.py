@@ -4,21 +4,11 @@ what its trials cost and took."""
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
-
-from grading.app import app
-
-RESULTS = {"p": "passed", "f": "failed", "a": "awaiting_diagnosis", "n": "not_scored"}
-
-
-def trials(letters: str) -> list[dict[str, Any]]:
-    used = {"cost_usd": 0.01, "duration_ms": 60_000, "tokens": 50_000}
-    return [{"result": RESULTS[letter], **used} for letter in letters]
+from service import compare_one, post, trials
 
 
 def task(baseline: str, config: str, *groups: dict[str, str], main: bool = True) -> dict[str, Any]:
-    """A task and its trials, one letter each: p passed, f failed, a awaiting diagnosis, n not
-    scored."""
+    """A task and its trials, one letter each."""
     return {
         "main": main,
         "groups": groups,
@@ -27,28 +17,9 @@ def task(baseline: str, config: str, *groups: dict[str, str], main: bool = True)
     }
 
 
-def compare(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
-    request: dict[str, Any] = {
-        "baseline": "baseline",
-        "comparisons": [{"config": "config-1", "planned_groups": []}],
-        "tasks": [{"task": f"task-{number}", **each} for number, each in enumerate(tasks)],
-        "level": 0.95,
-        "minimum_difference": None,
-        "maximum_unscored": 0.05,
-        "exploratory": False,
-        "awaiting_diagnosis": "count_as_failures",
-        "cancelled": False,
-        "seed": 2208,
-        **settings,
-    }
-    response = TestClient(app).post("/compare", json=request)
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
 def pass_rates(*tasks: dict[str, Any], **settings: object) -> list[dict[str, Any]]:
     """Over all the tasks: the baseline's, then the config's."""
-    configs = compare(*tasks, **settings)["configs"]
+    configs = compare_one(*tasks, **settings)["configs"]
     assert [config["config"] for config in configs] == ["baseline", "config-1"]
     return [config["pass_rate"] for config in configs]
 
@@ -142,7 +113,7 @@ CODE = {"grouping": "agent", "group": "code-helper"}
 
 
 def test_each_config_has_its_own_pass_rate_on_each_agent_and_its_change_from_the_baseline() -> None:
-    baseline, config = compare(
+    baseline, config = compare_one(
         task("pf", "pppf", SHOP),
         task("pppp", "p", SHOP, main=False),
         task("ppf", "f", CODE),
@@ -167,7 +138,7 @@ def test_each_config_has_its_own_pass_rate_on_each_agent_and_its_change_from_the
 
 
 def test_the_config_that_varies_most_is_named_with_the_pass_rates_given_for_it() -> None:
-    result = compare(
+    result = compare_one(
         task("ppf", "pppf", SHOP),
         task("p", "pf", SHOP, main=False),
         task("pf", "pfffff", CODE),
@@ -190,12 +161,12 @@ def test_a_group_with_no_task_mostly_scored_has_no_pass_rate_and_no_change() -> 
     tasks = [task("pf", "pp", SHOP), task("n", "pf", CODE)]
     missing = {"state": "missing", "reason": "no_task_mostly_scored"}
 
-    baseline, config = compare(*tasks)["configs"]
+    baseline, config = compare_one(*tasks)["configs"]
     assert baseline["groups"][1]["pass_rate"] == missing
     assert config["groups"][1]["pass_rate"]["value"] == 0.5
     assert [change_of(group) for group in config["groups"]] == [0.5, None]
 
-    [_, config] = compare(task("pf", "pp", SHOP), task("pf", "n", CODE))["configs"]
+    [_, config] = compare_one(task("pf", "pp", SHOP), task("pf", "n", CODE))["configs"]
     assert config["groups"][1]["pass_rate"] == missing
     assert change_of(config["groups"][1]) is None
 
@@ -204,7 +175,7 @@ def test_trials_awaiting_diagnosis_are_in_the_pass_rate_unless_they_are_left_out
     tasks = [task("pf", "pppfa", SHOP), task("pf", "pa", SHOP)]
 
     def of_config(**settings: object) -> tuple[Any, Any]:
-        [_, config] = compare(*tasks, **settings)["configs"]
+        [_, config] = compare_one(*tasks, **settings)["configs"]
         [shop] = config["groups"]
         assert shop["pass_rate"] == config["pass_rate"]
         return config["pass_rate"], change_of(shop)
@@ -219,7 +190,7 @@ def test_trials_awaiting_diagnosis_are_in_the_pass_rate_unless_they_are_left_out
 
 
 def test_a_config_has_its_own_pass_rate_on_the_main_tasks_and_on_the_others() -> None:
-    [baseline, config] = compare(
+    [baseline, config] = compare_one(
         task("pf", "pppf", SHOP),
         task("p", "f", SHOP),
         task("ppf", "p", SHOP, main=False),
@@ -252,7 +223,7 @@ def test_cost_time_and_tokens_have_their_change_from_the_baseline_in_each_group(
     ]
     unknown = task("p", "p", CODE)
     unknown["configs"][0]["trials"][0]["cost_usd"] = None
-    [baseline, config] = compare(dearer, unknown)["configs"]
+    [baseline, config] = compare_one(dearer, unknown)["configs"]
     [shop, code] = config["groups"]
 
     # The baseline's trials cost 0.01, took 60 s and used 50,000 tokens each.
@@ -271,9 +242,9 @@ def test_run_figures_over_shared_tasks() -> None:
     # with probabilities 1/4, 1/2, 1/4 even with unequal trial counts.
     first = trials("ppp")
     first[0]["cost_usd"] = None
-    response = TestClient(app).post(
+    data = post(
         "/run-figures",
-        json={
+        {
             "tasks": [
                 {"task": "a", "agent": "shop", "trials": first},
                 {"task": "b", "agent": "shop", "trials": trials("f")},
@@ -283,8 +254,6 @@ def test_run_figures_over_shared_tasks() -> None:
             "awaiting_diagnosis": "count_as_failures",
         },
     )
-    assert response.status_code == 200
-    data = response.json()
     assert data["overall"]["pass_rate"] == {
         "state": "known",
         "value": 0.5,
@@ -296,9 +265,9 @@ def test_run_figures_over_shared_tasks() -> None:
 
 
 def test_reliability_includes_tasks_without_a_shared_score() -> None:
-    response = TestClient(app).post(
+    result = post(
         "/run-figures",
-        json={
+        {
             "tasks": [],
             "clean_tasks": [True, False, True, True],
             "seed": 32,
@@ -306,8 +275,6 @@ def test_reliability_includes_tasks_without_a_shared_score() -> None:
             "awaiting_diagnosis": "leave_out",
         },
     )
-    assert response.status_code == 200
-    result = response.json()
     assert result["overall"]["pass_rate"]["state"] == "missing"
     reliability = result["reliability"]
     assert reliability["clean"] == 3

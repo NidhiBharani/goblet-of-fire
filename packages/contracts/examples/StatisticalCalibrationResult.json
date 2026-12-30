@@ -69,40 +69,8 @@
     }
   },
   "invalid": {
-    "no runs": {
-      "remove": "runs",
-      "fault": "runs"
-    },
-    "an answer for no effect": {
-      "change": {
-        "effects": []
-      },
-      "fault": "effects"
-    },
-    "a share in percent": {
-      "change": {
-        "effects": [
-          {
-            "effect": {
-              "baseline_pass_rate": 0.2,
-              "config_pass_rate": 0.8
-            },
-            "verdicts": {
-              "better": 99,
-              "worse": 0,
-              "inconclusive": 0,
-              "no_verdict": 0
-            },
-            "any_false_verdict": null,
-            "interval": {
-              "level": 0.95,
-              "coverage": 0.96
-            },
-            "stopped_by": []
-          }
-        ]
-      },
-      "fault": "better"
-    }
+    "no runs": { "path": "/runs", "remove": true, "fault": "runs" },
+    "an answer for no effect": { "path": "/effects/0", "remove": true, "fault": "effects" },
+    "a share in percent": { "path": "/effects/0/verdicts/better", "value": 99, "fault": "better" }
   }
 }

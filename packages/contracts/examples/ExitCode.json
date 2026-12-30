@@ -6,17 +6,8 @@
     "stopped from outside": 143
   },
   "invalid": {
-    "killed": {
-      "value": 137,
-      "fault": "ExitCode"
-    },
-    "a general failure": {
-      "value": 1,
-      "fault": "ExitCode"
-    },
-    "a code sent as text": {
-      "value": "10",
-      "fault": "ExitCode"
-    }
+    "killed": { "path": "", "value": 137, "fault": "ExitCode" },
+    "a general failure": { "path": "", "value": 1, "fault": "ExitCode" },
+    "a code sent as text": { "path": "", "value": "10", "fault": "ExitCode" }
   }
 }
