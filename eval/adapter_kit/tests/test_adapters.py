@@ -305,7 +305,14 @@ def test_task_steps_keep_history_and_workspace_independently(
     run = trials.run(harness.manifest, spec, following=following)
     events = check(run, harness.manifest, Finished())
     assert [e.session for e in events if isinstance(e, SessionStarted)] == [1, 2]
-    assert [e.position for e in events if isinstance(e, TaskStepStarted)] == [1, 2, 3]
+    started = [e for e in events if isinstance(e, TaskStepStarted)]
+    assert [e.position for e in started] == [1, 2, 3]
+    # A name already in use gets a number, and the prompt says nothing of the files (ADR-0018).
+    assert [[path.root for path in e.introduced_files] for e in started] == [
+        ["note"],
+        ["note"],
+        ["note.1"],
+    ]
     assert [e.position for e in events if isinstance(e, TaskStepEnded)] == [1, 2, 3]
     assert run.output and run.output.steps
     assert [step.final_answer for step in run.output.steps] == [
@@ -316,9 +323,8 @@ def test_task_steps_keep_history_and_workspace_independently(
     assert [[f.content for f in step.changed_files] for step in run.output.steps] == [
         ["original"],
         ["second"],
-        ["second"],
+        ["second", "incoming"],
     ]
     prompts = [e.text for e in events if isinstance(e, MessageEvent) and e.sender == "user"]
+    assert prompts == [spec.question, "Continue.", "Start again."]
     assert [step.prompt for step in run.output.steps] == prompts
-    assert "incoming" in prompts[2] and "note" in prompts[2]
-    assert "incoming" not in "".join(prompts[:2])
