@@ -120,12 +120,13 @@ test('the settings of a run are read back from what its trials recorded', async 
   expect(settings).toMatchObject({ scored: 4, matching: 4, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs.map(({ settings }) => settings)).toEqual(
     ['gpt-6-luna', 'mistral-5-nano'].map((model) => {
-      const all = (value: string | null) => [{ value, trials: 2, matches: true }];
+      const all = (value: string | number | null) => [{ value, trials: 2, matches: true }];
       return [
         { setting: 'memory', requested: 'on', applied: all('empty') },
         { setting: 'thinking_effort', requested: null, applied: all(null) },
         { setting: 'temperature', requested: null, applied: all(null) },
-        { setting: 'max_output_tokens', requested: null, applied: all(null) },
+        // A model config saved without a limit gets this one (docs/reference/configs.md).
+        { setting: 'max_output_tokens', requested: 65536, applied: all(65536) },
         // No trial reached it, so none was stopped.
         { setting: 'step_budget', requested: 30, applied: [] },
         { setting: 'model', requested: model, applied: all(model) },
