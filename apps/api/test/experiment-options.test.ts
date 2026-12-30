@@ -417,7 +417,9 @@ test('new experiments lock cache rates, preserve full token counts and prefer re
     if (event.type !== 'model_call' || !trial.runId) throw new Error('Missing trace or run');
     const key = { attemptId: attempt.id, position: 1 };
     await db.traceEvent.create({ data: { ...key, event: toJson(event) } });
-    await db.modelCall.create({ data: { ...key, at: event.time, purpose: 'agent', ...describeCall(event) } });
+    await db.modelCall.create({
+      data: { ...key, at: event.time, purpose: 'agent', ...describeCall(event) },
+    });
     await change({ ...rates, cachedInputPricePerMillion: 1 });
     const usage = async () => (await readCallTotals(db, trial.id, experimentId)).ofTrial;
     const expected = (400 * 0.105 + 600 * 0.0125 + 100 * 0.3) / 1e6;
