@@ -248,9 +248,11 @@ test('an unpublished experiment can be deleted with its runs, traces and trials'
 
 test('a price first recorded after saving a draft reaches its estimate, trials, spend and budget', async () => {
   const { admin, project } = platform;
+  // Pinned to the real model that the proxy reports now: a rate never covers a pin of another one.
+  await channelPair(admin, '/api/projects/' + project, 'Priced later');
   const address = await makeDraft(admin, project, {
     main: ['Missing price'],
-    baseline: 'Script tools',
+    baseline: ['Priced later', 'Script tools'],
     compared: ['Script comparison'],
   });
   const { name, plan, estimate } = await readExperiment(admin, address);
@@ -267,6 +269,7 @@ test('a price first recorded after saving a draft reaches its estimate, trials, 
     await change({
       inputPricePerMillion: 1,
       outputPricePerMillion: 5,
+      priceUnpricedPins: true,
       priceDate: '2026-01-01',
     });
     const preview = await readExperiment(admin, address);
