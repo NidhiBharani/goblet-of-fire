@@ -53,7 +53,7 @@ test('a project switch leaves detail behind and keeps the project across Setup',
   try {
     await page.reload();
     await nav.getByRole('link', { name: 'Model Configs' }).click();
-    await page.getByRole('link', { name: 'House model' }).click();
+    await page.getByRole('link', { name: 'House model', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'House model' })).toBeVisible();
     const picker = page.getByRole('combobox', { name: 'Project', exact: true });
     await picker.selectOption({ label: name });
@@ -66,7 +66,7 @@ test('a project switch leaves detail behind and keeps the project across Setup',
       path + '/tasks',
     );
     await picker.selectOption({ label: 'Sample project' });
-    await expect(page.getByRole('link', { name: 'House model' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'House model', exact: true })).toBeVisible();
   } finally {
     expect((await page.request.post('/api' + path + '/archive')).ok()).toBe(true);
   }
