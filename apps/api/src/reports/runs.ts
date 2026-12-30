@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   parseRunFiguresResult,
@@ -10,6 +9,7 @@ import { compareConfigs } from '../configs/config-difference.js';
 import { endedStates } from '../experiments/comparison-request.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import { PlatformFault, postInternal } from '../orchestrator/internal-call.js';
+import { keepAnswers } from '../orchestrator/kept-answers.js';
 import { readContent } from '../tasks/versions.js';
 import { configChanges } from '../trail/differences.js';
 import type { Db } from '../trail/sources.js';
@@ -27,26 +27,8 @@ export type RunRow = RunHistory['runs'][number];
 const FIGURES_LIMIT_MS = 5 * 60_000;
 const logger = new Logger('RunFigures');
 
-/**
- * The answers of the grading service, the last one used at the end. The same request always has the
- * same answer, and it holds every result, so a diagnosis or another official score version makes
- * another request. Pages that ask at the same time wait for one answer.
- */
-const answers = new Map<string, Promise<RunFiguresResult>>();
-const MOST_ANSWERS = 500;
-
-function figuresOf(url: string, request: RunFiguresRequest): Promise<RunFiguresResult> {
-  const key = createHash('sha256').update(JSON.stringify(request)).digest('base64');
-  const answer = answers.get(key) ?? workOutFigures(url, request);
-  answers.delete(key);
-  answers.set(key, answer);
-  answer.catch(() => answers.delete(key));
-  for (const oldest of answers.keys()) {
-    if (answers.size <= MOST_ANSWERS) break;
-    answers.delete(oldest);
-  }
-  return answer;
-}
+/** A request holds every result, so a diagnosis or another official score makes another one. */
+const keepFigures = keepAnswers<RunFiguresResult>();
 
 /** The figures of one run. An outage of the grading service is not an error of the request. */
 async function workOutFigures(url: string, request: RunFiguresRequest): Promise<RunFiguresResult> {
@@ -184,20 +166,20 @@ async function runFigures(
     for (const { id, taskVersionId } of run.trials)
       clean.set(taskVersionId, (clean.get(taskVersionId) ?? true) && gradedFirstTry.has(id));
   }
+  const request: RunFiguresRequest = {
+    by_task: !totalsOnly,
+    clean_tasks: [...clean.values()],
+    level: plan.analysis.confidenceLevel / 100,
+    seed: run.experiment.seed ?? 0,
+    awaiting_diagnosis: q['awaiting-diagnosis'] === 'left-out' ? 'leave_out' : 'count_as_failures',
+    tasks: included.map((t) => ({
+      task: t.taskId,
+      trials: t.trials.flatMap(({ id }) => trials.get(id) ?? []),
+    })),
+  };
   const result =
     ended && (included.length || clean.size)
-      ? await figuresOf(url, {
-          by_task: !totalsOnly,
-          clean_tasks: [...clean.values()],
-          level: plan.analysis.confidenceLevel / 100,
-          seed: run.experiment.seed ?? 0,
-          awaiting_diagnosis:
-            q['awaiting-diagnosis'] === 'left-out' ? 'leave_out' : 'count_as_failures',
-          tasks: included.map((t) => ({
-            task: t.taskId,
-            trials: t.trials.flatMap(({ id }) => trials.get(id) ?? []),
-          })),
-        })
+      ? await keepFigures(request, () => workOutFigures(url, request))
       : null;
   // A trace covers the same scored trials as the figures beside it, or it is left out.
   const withTrace = (m: RunMeasures | undefined, of: typeof included) => {

@@ -152,7 +152,8 @@ function projectCharges(projectId: string) {
  SELECT m."trialId" AS trial, m.at,
  CASE WHEN m.purpose='pilot' THEN 'pilot_run'
  WHEN m.purpose <> 'agent' THEN m.purpose::text
- WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=m."trialId" AND newer.number>m.number) THEN 'retries'
+ WHEN m.attempt IN (SELECT older.id FROM "Attempt" older
+   JOIN "Attempt" newer ON newer."trialId"=older."trialId" AND newer.number>older.number) THEN 'retries'
  WHEN m."crossCheckId" IS NOT NULL THEN 'cross_check'
  WHEN m."runId" IS NULL THEN 'pilot_run' ELSE 'agent' END AS purpose, m.usd
  FROM (${trialCalls}) m

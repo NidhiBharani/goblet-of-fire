@@ -5,8 +5,13 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { parseSampleSizeResult, type SampleSizeRequest } from '@goblet/contracts';
+import {
+  parseSampleSizeResult,
+  type SampleSizeRequest,
+  type SampleSizeResult,
+} from '@goblet/contracts';
 import { PlatformFault, postInternal } from '../orchestrator/internal-call.js';
+import { keepAnswers } from '../orchestrator/kept-answers.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import type { PlannedSize, SampleSize } from './sample-size.schema.js';
 
@@ -21,6 +26,8 @@ const SEED = 2208;
 @Injectable()
 export class SampleSizePlanner {
   private readonly logger = new Logger(SampleSizePlanner.name);
+  /** Each takes the grading service seconds, and every visit to the results of an experiment asks one. */
+  private readonly keep = keepAnswers<SampleSizeResult>();
 
   constructor(@Inject(SETTINGS) private readonly settings: Settings) {}
 
@@ -38,8 +45,10 @@ export class SampleSizePlanner {
       level: CONFIDENCE_LEVEL,
       seed: SEED,
     };
-    const answer = await this.ask(request);
-    return { request, result: parseSampleSizeResult(await answer.json()) };
+    const result = await this.keep(request, async () =>
+      parseSampleSizeResult(await (await this.ask(request)).json()),
+    );
+    return { request, result };
   }
 
   private async ask(request: SampleSizeRequest): Promise<Response> {

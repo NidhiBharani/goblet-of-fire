@@ -1,3 +1,6 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { text } from 'node:stream/consumers';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import { Visitor, type StartedApi, startApi } from './platform.js';
@@ -190,6 +193,42 @@ test('without the grading service only the planner fails, and says so', async ()
     expect(saved).toMatchObject({ status: 200, body: { name: 'Still saved' } });
   } finally {
     await cutOff.close();
+  }
+});
+
+test('the same question is worked out once, and another one again', async () => {
+  // Passes each question on to the grading service, and counts them.
+  let asked = 0;
+  const counter = createServer((request, response) => {
+    asked += 1;
+    void (async () => {
+      const answer = await fetch(new URL(request.url ?? '', grading.url), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: await text(request),
+      });
+      response.writeHead(answer.status, { 'content-type': 'application/json' });
+      response.end(await answer.text());
+    })();
+  });
+  await once(counter.listen(0, '127.0.0.1'), 'listening');
+  const { port } = z.object({ port: z.number() }).parse(counter.address());
+  const { app, origin } = await api.platform.startApi({
+    env: { GRADING_URL: `http://127.0.0.1:${String(port)}` },
+  });
+  try {
+    const visitor = new Visitor(origin);
+    visitor.cookie = admin.cookie;
+    const [first, second] = await Promise.all([ask({}, visitor), ask({}, visitor)]);
+    expect(first).toMatchObject({ status: 200 });
+    expect(second).toEqual(first);
+    expect(await ask({}, visitor)).toEqual(first);
+    expect(asked).toBe(1);
+    expect(await ask({ mainTasks: '33' }, visitor)).not.toEqual(first);
+    expect(asked).toBe(2);
+  } finally {
+    await app.close();
+    counter.close();
   }
 });
 
