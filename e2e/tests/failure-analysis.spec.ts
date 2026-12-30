@@ -310,6 +310,11 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   const inReport = region(page, 'Selected trials').getByRole('button', { name: /^Remove / });
   const add = page.getByRole('button', { name: 'Add to report' });
   const baseline = page.getByLabel('Baseline trial', { exact: true });
+  // The page reads both trials again after a choice, and shows no options until then.
+  await expect(
+    page.getByRole('link', { name: 'House model v1 / House harness v1, trial 3' }),
+  ).toBeVisible();
+  await expect(baseline.getByRole('option')).toHaveCount(3);
   const first = await baseline.inputValue();
   const ids = await baseline
     .getByRole('option')
