@@ -1,4 +1,4 @@
-# One image per version. The newest also keeps the original name for existing configs.
+# One image per version.
 # The fields come from one manifest.json. Paths start at eval/
 
 variable "TAG" {}
@@ -15,6 +15,6 @@ target "harness" {
   args = { HARNESS_VERSION = release }
   context  = "harnesses/${name}"
   contexts = { runner = "target:runner" }
-  tags     = concat(["${image}-${regex_replace(release, "[^a-z0-9.]", "-")}:${TAG}"], release == version ? ["${image}:${TAG}"] : [])
+  tags     = ["${image}-${regex_replace(release, "[^a-z0-9.]", "-")}:${TAG}"]
   output   = ["type=docker"]
 }

@@ -107,8 +107,7 @@ class Trials:
     def started(cls, harnesses: Sequence[HarnessManifest]) -> Generator[Trials]:
         # Runs on one machine at once never meet: each has its own images, network and containers.
         name = f"gof-kit-{uuid4().hex[:8]}"
-        images = [f"{name}-canned-model", *(f"{manifest.image}:{name}" for manifest in harnesses)]
-        images.extend(_image(b, name) for m in harnesses for b in builds(m))
+        images = [f"{name}-canned-model", *(_image(b, name) for m in harnesses for b in builds(m))]
         tests = [_KIT_SCRIPTS, *HARNESSES.glob("*/tests/scripts")]
         folders = ["scripts", "harness-scripts", *(f"/{f.relative_to(REPO)}" for f in tests)]
         try:
