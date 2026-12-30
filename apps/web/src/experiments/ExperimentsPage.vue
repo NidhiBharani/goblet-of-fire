@@ -5,8 +5,8 @@ import EmptyState from '../ui/EmptyState.vue';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
 import { experimentListSchema, experimentStateNames } from '@goblet/api/experiment';
-import { computed, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
@@ -15,6 +15,7 @@ import PersonName from '../ui/PersonName.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import TableDetails from '../ui/TableDetails.vue';
 import StateLine from '../ui/StateLine.vue';
+import { useQueryFilters } from '../ui/use-query-filters';
 import { counted } from '../ui/words';
 import NewExperimentDialog from './NewExperimentDialog.vue';
 import DuplicateDialog from './DuplicateDialog.vue';
@@ -25,7 +26,6 @@ import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import VerdictBadge from './VerdictBadge.vue';
 import { showDayOf, showMoment } from './show-moment';
 
-const route = useRoute();
 const { choice, query } = useAwaitingDiagnosis();
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
@@ -46,28 +46,7 @@ const mayPlan = computed(
     holds(session.value, 'config.view', props.projectId),
 );
 
-// A second field can change before the session check for the first navigation returns.
-const filters = ref(route.query);
-watch(
-  () => route.query,
-  (value) => {
-    filters.value = value;
-  },
-);
-function filter(key: string) {
-  return computed({
-    get: () => {
-      const value = filters.value[key];
-      return typeof value === 'string' ? value : '';
-    },
-    set: (value: string) => {
-      const { [key]: previous, ...other } = filters.value;
-      if (previous === value) return;
-      filters.value = value ? { ...other, [key]: value } : other;
-      void router.replace({ query: filters.value });
-    },
-  });
-}
+const filter = useQueryFilters();
 const search = filter('search');
 const status = filter('status');
 const ownerId = filter('ownerId');

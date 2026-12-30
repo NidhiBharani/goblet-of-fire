@@ -81,6 +81,14 @@ function checkedOf(event: Event): boolean {
   return event.target instanceof HTMLInputElement && event.target.checked;
 }
 
+const trialCounts = computed(() => {
+  const { trialsPerMainTask, trialsPerOtherTask } = props.review.settings;
+  return [
+    { kind: 'main', setting: trialsPerMainTask },
+    { kind: 'other', setting: trialsPerOtherTask },
+  ] as const;
+});
+
 const size = computed(() => {
   const { configCount, mainTaskCount, otherTaskCount, trialCount } = props.review;
   const { main, other } = plan.value.trialsPerTask;
@@ -107,46 +115,28 @@ const size = computed(() => {
       Changing the version clears the task selection.
     </p>
     <div class="fields numbers">
-      <FormField v-slot="{ field }" label="Trials per main task">
+      <FormField
+        v-for="{ kind, setting } in trialCounts"
+        :key="kind"
+        v-slot="{ field }"
+        :label="`Trials per ${kind} task`"
+      >
         <input
           v-bind="field"
-          v-model.number="plan.trialsPerTask.main"
+          v-model.number="plan.trialsPerTask[kind]"
           type="number"
           min="1"
           step="1"
           required
         /><button
           v-if="
-            mayBeReset &&
-            review.settings.trialsPerMainTask.reset.source === 'project' &&
-            review.settings.trialsPerMainTask.source === 'this experiment'
+            mayBeReset && setting.reset.source === 'project' && setting.source === 'this experiment'
           "
           class="link"
           type="button"
-          @click="plan.trialsPerTask.main = review.settings.trialsPerMainTask.reset.value"
+          @click="plan.trialsPerTask[kind] = setting.reset.value"
         >
-          Changed · Reset to {{ review.settings.trialsPerMainTask.reset.value }}
-        </button>
-      </FormField>
-      <FormField v-slot="{ field }" label="Trials per other task">
-        <input
-          v-bind="field"
-          v-model.number="plan.trialsPerTask.other"
-          type="number"
-          min="1"
-          step="1"
-          required
-        /><button
-          v-if="
-            mayBeReset &&
-            review.settings.trialsPerOtherTask.reset.source === 'project' &&
-            review.settings.trialsPerOtherTask.source === 'this experiment'
-          "
-          class="link"
-          type="button"
-          @click="plan.trialsPerTask.other = review.settings.trialsPerOtherTask.reset.value"
-        >
-          Changed · Reset to {{ review.settings.trialsPerOtherTask.reset.value }}
+          Changed · Reset to {{ setting.reset.value }}
         </button>
       </FormField>
       <FormField v-slot="{ field }" label="Tag">

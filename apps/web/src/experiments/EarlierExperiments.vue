@@ -4,9 +4,12 @@ import TableDetails from '../ui/TableDetails.vue';
 import type { ExperimentAnswer } from '@goblet/api/experiment';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
+import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import VerdictBadge from './VerdictBadge.vue';
+
 /** The attempts at the same question before this one, with what each recorded. */
 defineProps<{ projectId: string; earlier: ExperimentAnswer['earlierExperiments'] }>();
+const { query } = useAwaitingDiagnosis();
 </script>
 <template>
   <AppCard v-if="earlier.length" title="Earlier experiments">
@@ -20,9 +23,15 @@ defineProps<{ projectId: string; earlier: ExperimentAnswer['earlierExperiments']
       <tbody>
         <tr v-for="one in earlier" :key="one.id">
           <th scope="row">
-            <RouterLink class="name" :to="`/projects/${projectId}/experiments/${one.id}/results`">{{
-              one.name
-            }}</RouterLink>
+            <RouterLink
+              class="name"
+              :to="{
+                name: 'experiment-results',
+                params: { projectId, experimentId: one.id },
+                query,
+              }"
+              >{{ one.name }}</RouterLink
+            >
           </th>
           <td>
             <TableDetails

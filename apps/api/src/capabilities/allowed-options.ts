@@ -82,16 +82,9 @@ export function allowedOptions({ adapter, model, pair, responses }: Match): Opti
     const validDefault =
       (!values || values.includes(String(standard))) &&
       (!numeric || ((min === null || standard >= min) && (max === null || standard <= max)));
-    // Older maps repeated the implementation note in place of a reason.
-    const explanation =
-      name === 'tools' && values?.length && setting?.reason === setting?.how
-        ? 'This build supports only these tools: ' +
-          values.map((v) => v.replaceAll('_', ' ')).join(', ') +
-          '.'
-        : setting?.reason;
     options[camel(name)] = {
       allowed: reason === null,
-      reason: reason ?? explanation ?? null,
+      reason: reason ?? setting?.reason ?? null,
       type: setting?.type ?? a?.type ?? null,
       values,
       min,

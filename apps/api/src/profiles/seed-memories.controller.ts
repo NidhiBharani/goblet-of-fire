@@ -1,4 +1,4 @@
-import { AdapterSettings } from '../configs/adapter-settings.js';
+import { harnessSupport } from '../configs/harness-support.js';
 import { Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -16,10 +16,7 @@ import { byCreation, detail, inProject, newest } from './versions.js';
 
 @Controller('projects/:projectId/seed-memories')
 export class SeedMemoriesController {
-  constructor(
-    @Inject(AdapterSettings) private readonly adapters: AdapterSettings,
-    @Inject(Database) private readonly database: Database,
-  ) {}
+  constructor(@Inject(Database) private readonly database: Database) {}
 
   @Get()
   @Needs('config.view', projectInAddress)
@@ -42,10 +39,7 @@ export class SeedMemoriesController {
       include: { versions: { orderBy: { number: 'desc' } } },
     });
     const answer = detail(item?.versions.map((version) => describeSeedMemory(item, version)) ?? []);
-    return {
-      ...answer,
-      harnessSupport: await this.adapters.profileSupport(this.database, answer.text),
-    };
+    return { ...answer, harnessSupport: await harnessSupport(this.database, answer.text) };
   }
 
   @Post()

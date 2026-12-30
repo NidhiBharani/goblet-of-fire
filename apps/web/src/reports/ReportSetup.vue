@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { PlanLabels } from '../experiments/plan-labels';
+import { inPlanOrder, type PlanLabels } from '../experiments/plan-labels';
 import { describeReviews } from '../experiments/verdict-words';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
@@ -14,11 +14,7 @@ import { type Report } from './report';
 /** What was asked and how it was tested. */
 const props = defineProps<{ report: Report; labels: PlanLabels; projectId: string }>();
 const session = useSession();
-const configs = computed(() =>
-  props.report.configs.toSorted(
-    (a, b) => props.labels.place(a.versionId) - props.labels.place(b.versionId),
-  ),
-);
+const configs = computed(() => inPlanOrder(props.report.configs, props.labels, (c) => c.versionId));
 const results = computed(() =>
   props.report.results.state === 'worked out' ? props.report.results : undefined,
 );
@@ -34,14 +30,12 @@ const results = computed(() =>
           <ConfigName :name="labels.name(c.versionId)" :place="labels.place(c.versionId)" />
           <p class="muted">{{ madeOfVersion(c) }}</p>
           <EvaluatedSettings
-            v-if="c.modelConfigVersionId && c.harnessConfigVersionId && c.harnessSettings"
             :project-id
             :model-id="c.modelConfigVersionId"
             :harness-id="c.harnessConfigVersionId"
             :model="c.settings"
             :harness="c.harnessSettings"
           />
-          <template v-else>{{ configVersionName(c) }}</template>
         </div>
       </dd>
       <dt>Tasks</dt>
@@ -82,7 +76,7 @@ const results = computed(() =>
         </dd>
       </template>
     </dl>
-    <details v-if="report.taskVersions?.length">
+    <details v-if="report.taskVersions.length">
       <summary>Task versions</summary>
       <DataTable :min-width="280">
         <thead>
@@ -104,7 +98,7 @@ const results = computed(() =>
             </th>
             <td>
               <EvidenceLink :filters="{ task: t.versionId }">{{
-                counted(t.configs.length, 'config')
+                counted(configs.length, 'config')
               }}</EvidenceLink>
             </td>
           </tr>

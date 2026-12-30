@@ -64,6 +64,19 @@ textarea {
   font: inherit;
 }
 
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--muted);
+}
+
 /* An icon beside words that wrap keeps its size. */
 .lucide {
   flex: none;
@@ -399,6 +412,15 @@ button.link {
   border-top: 1px solid var(--border);
 }
 
+/* Rows that fill a card, whose own padding is enough at both ends. */
+.rows.flush > :first-child {
+  padding-top: 0;
+}
+
+.rows.flush > :last-child {
+  padding-bottom: 0;
+}
+
 /* A row whose name is on the left and whose control or value is on the right. */
 .split {
   display: flex;
@@ -413,6 +435,12 @@ button.link {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+:where(ul, ol).stack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .stack > .button,

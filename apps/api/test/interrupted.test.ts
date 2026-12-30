@@ -355,7 +355,7 @@ describe('with a completed experiment', () => {
       expect(pin.modelConfigVersionId).toBeTruthy();
       expect(pin.modelEntryVersionId).toBeTruthy();
       expect(pin.harnessConfigVersionId).toBeTruthy();
-      expect(pin.harnessSettings?.stepBudget).toBe(27);
+      expect(pin.harnessSettings.stepBudget).toBe(27);
     }
     const method = { seed: SEED, test: 'paired_permutation', correction: 'holm', comparisons: 1 };
     expect(kept['the verdicts']).toMatchObject({

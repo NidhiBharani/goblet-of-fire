@@ -30,7 +30,7 @@ export async function evidenceFor(db: Prisma.TransactionClient, trialId: string)
   const last = trial.attempts[0];
   const events = last?.trace.map((t) => parseTraceEvent(t.event)) ?? [];
   const configured =
-    trialTermsSchema.nullable().parse(trial.terms)?.stepBudget ??
+    trialTermsSchema.parse(trial.terms).stepBudget ??
     configSettingsSchema.parse(trial.configVersion.settings).stepBudget;
   const task = readContent(trial.taskVersion);
   const budget = Math.min(configured, task.limits.steps ?? Infinity);
@@ -96,27 +96,6 @@ export async function evidenceFor(db: Prisma.TransactionClient, trialId: string)
     return 'unknown';
   }
   return { events, classify, last };
-}
-
-/** Older trials have no rule row. Backfill from their original evidence on first use. */
-export async function backfill(db: Prisma.TransactionClient, trialId: string) {
-  const { classify, last } = await evidenceFor(db, trialId);
-  const score = await db.trialScore.findUnique({
-    where: { trialId_number: { trialId, number: 1 } },
-  });
-  const ending = score?.ending ?? last?.ending;
-  if (!ending?.startsWith('failed_')) return;
-  await db.failureLabel.createMany({
-    data: [
-      {
-        trialId,
-        category: classify(ending, score?.grade, last?.output),
-        source: 'rule',
-        evidence: [],
-      },
-    ],
-    skipDuplicates: true,
-  });
 }
 
 export function timeline(events: TraceEvent[], ended: boolean) {

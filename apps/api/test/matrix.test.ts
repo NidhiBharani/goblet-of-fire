@@ -157,9 +157,6 @@ test('100 variations stay private to the draft and never enter the config or res
         'harness-config-versions',
         'skills',
         'seed-memories',
-        'profiles',
-        'configs',
-        'config-versions',
       ].map((kind) => read(sample + '/' + kind)),
     );
   const before = await libraries();
@@ -188,31 +185,10 @@ test('a private version cannot be edited, forged, shared as a setup or supplied 
   const settings = first?.resolved;
   if (!first || !settings || !plan.baselineId) throw new Error('Missing baseline');
   const other = await draft();
-  const configChanges = [
-    {
-      configVersionId: plan.baselineId,
-      settings: settings.settings,
-      harnessBuildId: settings.harnessBuildId,
-      modelEntryId: settings.modelEntryId,
-      reason: 'Overwrite',
-    },
-  ];
   expect((await admin.call('PUT', other, { name, plan })).status).toBe(400);
   expect(
-    (await admin.call('PUT', other, { name, plan: { ...plan, matrix: undefined }, configChanges }))
-      .status,
+    (await admin.call('PUT', other, { name, plan: { ...plan, matrix: undefined } })).status,
   ).toBe(400);
-  expect((await admin.call('PUT', address, { name, plan, configChanges })).status).toBe(400);
-  expect(
-    (
-      await admin.call('POST', other + '/grid', {
-        baselineId: plan.baselineId,
-        modelEntryIds: [settings.modelEntryId],
-        harnessBuildIds: [settings.harnessBuildId],
-        settings: {},
-      })
-    ).status,
-  ).toBe(404);
   expect(
     (await admin.call('POST', sample + '/saved-setups', { name, experimentId: id })).status,
   ).toBe(409);
@@ -263,30 +239,6 @@ test('view and run permissions suffice only on the runner’s own draft and neve
     });
     const before = await readExperiment(engineer, own);
     expect((await run('PUT', others, { name: 'Change', plan: before.plan })).status).toBe(403);
-    expect(
-      (
-        await run('PUT', own, {
-          name: 'Change',
-          plan: before.plan,
-          configChanges: [
-            {
-              configVersionId: before.plan.baselineId,
-              reason: 'Edit',
-              harnessBuildId: randomUUID(),
-              modelEntryId: randomUUID(),
-              settings: {
-                temperature: null,
-                thinkingEffort: null,
-                maxOutputTokens: null,
-                tokenBudget: 4000,
-                stepBudget: 8,
-                profiles: { mode: 'none' },
-              },
-            },
-          ],
-        })
-      ).status,
-    ).toBe(403);
     expect((await run('POST', own + '/matrix/preview', options)).status).toBe(201);
     expect((await run('POST', own + '/matrix', options)).status).toBe(201);
     const { plan, name } = await readExperiment(engineer, own);
@@ -455,12 +407,6 @@ test('skill choices with skills off share one run, active sets each keep their o
     }),
   );
   expect(made).toMatchObject({ runs: 5, plannedComparisons: 6 });
-  const { review } = await readExperiment(admin, address);
-  const offered = review.presets.flatMap(({ configs }) =>
-    configs ? [configs.baselineId, ...configs.compared.map((c) => c.configVersionId)] : [],
-  );
-  for (const cell of made.matrix.cells.filter((c) => c.selected))
-    expect(offered).not.toContain(cell.configVersionId);
   const cells = made.matrix.cells.filter((c) => c.selected);
   expect(cells.filter((c) => c.equivalentTo === disabled.key)).toHaveLength(3);
   expect(cells[1]?.selection.overrides.skillVersionIds).toEqual([a]);

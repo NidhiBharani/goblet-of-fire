@@ -2,50 +2,7 @@ import { z } from 'zod';
 import { chatCalls } from '../experiments/priced-calls.js';
 import { Prisma, type Deployment, type DeploymentChannel } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
-import { type ChatConfigs, deploymentSetup, fail, missing, type Tx } from './config.js';
-
-// Only the choice for this publication can stand in for old profile mappings.
-export function deployedProfile(
-  version: { settings: unknown } | null,
-  configVersionId: string | null,
-  legacyProfiles: { configVersionId: string; profileVersionId: string | null }[],
-) {
-  const profiles = version ? deploymentSetup.shape.settings.parse(version.settings).profiles : null;
-  const frozen =
-    profiles?.mode === 'each_agents_own'
-      ? legacyProfiles.find((p) => p.configVersionId === configVersionId)
-      : null;
-  return {
-    profileVersionId:
-      profiles?.mode === 'named' ? profiles.profileVersionId : (frozen?.profileVersionId ?? null),
-    unresolved: profiles?.mode === 'each_agents_own' && !frozen,
-  };
-}
-
-export const deploymentProfileSelection = {
-  configVersion: { select: { settings: true } },
-  legacyProfiles: { select: { configVersionId: true, profileVersionId: true } },
-} as const;
-
-export async function servingProfile(tx: Tx, projectId: string, profileId: string) {
-  const versions = await tx.behaviourProfileVersion.findMany({
-    where: { profileId },
-    select: { id: true },
-  });
-  const ids = new Set(versions.map((v) => v.id));
-  const live = await tx.deployment.findMany({
-    where: { projectId, enabled: true },
-    select: { name: true, configVersionId: true, ...deploymentProfileSelection },
-  });
-  return live.find((d) => {
-    const { profileVersionId } = deployedProfile(
-      d.configVersion,
-      d.configVersionId,
-      d.legacyProfiles,
-    );
-    return profileVersionId && ids.has(profileVersionId);
-  });
-}
+import { fail, missing, type Tx } from './config.js';
 
 /** Hold through admission only. All management writes lock the project first. */
 export async function requireDeployment(
@@ -60,24 +17,10 @@ export async function requireDeployment(
     where: { id, projectId, channel, archivedAt: null, project: { demo: false, archivedAt: null } },
   });
   if (!d) missing();
-  if (!d.enabled || !d.configVersionId)
-    fail(409, 'deployment_disabled', 'This deployment is disabled.');
+  if (!d.enabled) fail(409, 'deployment_disabled', 'This deployment is disabled.');
   return d;
 }
 
-export async function resolveDeployment(tx: Tx, configs: ChatConfigs, d: Deployment) {
-  const configVersionId = d.configVersionId ?? missing();
-  const frozen = d.legacyAgentId
-    ? await tx.legacyDeploymentProfile.findUnique({
-        where: { deploymentId_configVersionId: { deploymentId: d.id, configVersionId } },
-        select: { profileVersionId: true },
-      })
-    : null;
-  return configs.resolve(tx, d.projectId, configVersionId, frozen);
-}
-
-// Count charges once per deployment. The shared allowance is a second ceiling
-// on the same charges, never a separate bill.
 export async function deploymentCharges(tx: Tx, ids: string[], now = new Date()) {
   const today = new Date(now);
   today.setUTCHours(0, 0, 0, 0);
@@ -95,34 +38,17 @@ export async function deploymentCharges(tx: Tx, ids: string[], now = new Date())
       }),
     )
     .parse(rows);
-  const byDeployment = new Map(charges.map((c) => [c.deploymentId, c]));
-  return (group: string[]) => {
-    let spent = new Prisma.Decimal(0);
-    let unknownReplies = 0;
-    for (const id of group) {
-      const charge = byDeployment.get(id);
-      if (charge) {
-        spent = spent.plus(charge.spentTodayUsd);
-        unknownReplies += charge.unknownReplies;
-      }
-    }
-    return { spentTodayUsd: spent.toNumber(), unknownReplies };
-  };
+  return new Map(
+    charges.map(({ deploymentId, spentTodayUsd, unknownReplies }) => [
+      deploymentId,
+      { spentTodayUsd: spentTodayUsd.toNumber(), unknownReplies },
+    ]),
+  );
 }
 
-// The old publication shared a spending budget. Rate windows belong to individual deployments.
-async function exhaustedAllowance(tx: Tx, d: Deployment) {
-  const shared = d.legacyAgentId
-    ? await tx.apiLimits.findUniqueOrThrow({
-        where: { agentId: d.legacyAgentId },
-        select: { dailySpendUsd: true, deployments: { select: { id: true } } },
-      })
-    : null;
-  const ids = shared?.deployments.map((item) => item.id) ?? [d.id];
-  const charges = await deploymentCharges(tx, ids);
-  if (d.dailySpendUsd.lte(charges([d.id]).spentTodayUsd)) return 'This deployment';
-  if (shared?.dailySpendUsd.lte(charges(ids).spentTodayUsd)) return 'The shared allowance';
-  return null;
+async function spendReached(tx: Tx, d: Deployment) {
+  const spent = (await deploymentCharges(tx, [d.id])).get(d.id)?.spentTodayUsd ?? 0;
+  return d.dailySpendUsd.lte(spent);
 }
 
 // A replay reserves all of its turns at admission. Earlier replies may have
@@ -131,19 +57,18 @@ export async function replayStop(tx: Tx, id: string, versionId: string | null) {
   const deployment = await tx.deployment.findUniqueOrThrow({ where: { id } });
   if (!deployment.enabled) return 'Deployment disabled';
   if (deployment.configVersionId !== versionId) return 'Deployment version changed';
-  if (await exhaustedAllowance(tx, deployment)) return 'Daily spend limit reached';
+  if (await spendReached(tx, deployment)) return 'Daily spend limit reached';
   return null;
 }
 
 // Called inside the same serialized admission transaction as insertion of
-// the replies. Conversations, including upgraded ones, own every charge once.
+// the replies.
 export async function admitDeployment(tx: Tx, d: Deployment, count: number) {
-  const label = await exhaustedAllowance(tx, d);
-  if (label)
+  if (await spendReached(tx, d))
     fail(
       429,
       'daily_spend_reached',
-      label + ' reached its daily spend limit. Try again after midnight UTC.',
+      'This deployment reached its daily spend limit. Try again after midnight UTC.',
     );
   const { callsPerMinute } = d;
   if (count > callsPerMinute)

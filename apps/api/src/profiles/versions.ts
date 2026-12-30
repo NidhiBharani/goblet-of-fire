@@ -65,14 +65,3 @@ export const byCreation = [{ createdAt: 'asc' }, { id: 'asc' }] satisfies {
   createdAt?: 'asc';
   id?: 'asc';
 }[];
-
-/** The trial records the choice, including No profile. Never resolve a config again. */
-export const profileSelection = {
-  select: { id: true, number: true, profile: { select: { name: true } } },
-} as const;
-
-export function recordedProfile(
-  version: { id: string; number: number; profile: { name: string } } | null,
-) {
-  return version && { versionId: version.id, name: version.profile.name, number: version.number };
-}

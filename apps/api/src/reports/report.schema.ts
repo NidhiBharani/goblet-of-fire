@@ -4,13 +4,8 @@ import { z } from 'zod';
 import { configVersionSchema } from '../configs/config.schema.js';
 import { planSchema } from '../experiments/plan.js';
 import { resultsSchema, spendReportSchema } from '../experiments/results.schema.js';
-import { trialResultSchema, trialSchema } from '../trials/trial.schema.js';
-import {
-  isComparisonResult,
-  type ComparisonResult,
-  isRunMeasures,
-  type RunMeasures,
-} from '@goblet/contracts';
+import { trialResultSchema } from '../trials/trial.schema.js';
+import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
 
 export const reportText = z.strictObject({
   recommendation: typedText,
@@ -36,25 +31,13 @@ const code = z.enum([
 ]);
 const limitation = z.object({ code, words: z.string(), limits: z.boolean(), count: z.number() });
 export type Limitation = z.infer<typeof limitation>;
-const byAgent = z.array(
-  z.object({ configVersionId: z.string(), agents: z.array(z.custom<RunMeasures>(isRunMeasures)) }),
-);
 export const snapshotSchema = reportText.extend({
   experimentId: z.string(),
   name: z.string(),
   hypothesis: z.string(),
   setup: planSchema,
   configs: z.array(configVersionSchema),
-  taskVersions: z
-    .array(
-      trialSchema.shape.task.extend({
-        configs: z.array(
-          z.object({ configVersionId: z.string(), profile: trialSchema.shape.profile.unwrap() }),
-        ),
-      }),
-    )
-    .optional(),
-  agents: z.array(z.object({ id: z.string(), name: z.string() })),
+  taskVersions: z.array(z.object({ versionId: z.string(), name: z.string(), number: z.number() })),
   n: z.object({ mainTasks: z.number(), tasks: z.number(), trials: z.number() }),
   results: resultsSchema,
   spend: spendReportSchema.nullable(),
@@ -73,8 +56,7 @@ export const snapshotSchema = reportText.extend({
     z.object({ setting: z.string(), name: z.string(), value: z.string(), default: z.string() }),
   ),
   limitations: z.array(limitation),
-  earlierExperiments: experimentSchema.shape.earlierExperiments.default([]),
-  byAgent: z.object({ countedAsFailures: byAgent, leftOut: byAgent }),
+  earlierExperiments: experimentSchema.shape.earlierExperiments,
 });
 export type ReportSnapshot = z.infer<typeof snapshotSchema>;
 export const decisionInput = z.strictObject({
@@ -100,7 +82,6 @@ export const reportAnswer = snapshotSchema.extend({
   decisions: decisionsSchema,
   latestVersion: z.number().optional(),
   comparison: z.custom<ComparisonResult>(isComparisonResult).nullable(),
-  resultsByAgent: snapshotSchema.shape.byAgent.shape.leftOut,
   findings: z.array(
     z.object({
       reference: z.string(),

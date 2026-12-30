@@ -1,4 +1,3 @@
-import { configHistory } from './config-history.js';
 import {
   BadRequestException,
   Controller,
@@ -16,18 +15,9 @@ import { checkTarget } from '../access/access.guard.js';
 
 import { Database } from '../database/database.js';
 
-import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { compare, differences, effect, identity, type SourceVersion } from './differences.js';
 import {
-  configChanges,
-  compare,
-  differences,
-  effect,
-  identity,
-  type SourceVersion,
-} from './differences.js';
-import {
-  configRow,
   find,
   grants,
   judgeUse,
@@ -42,10 +32,8 @@ import {
   comparisonQuery,
   kindSchema,
   partSchema,
-  runQuery,
   trailQuery,
   type Comparison,
-  type ConfigHistory,
   type Trail,
   type TrailEntry,
 } from './trail.schema.js';
@@ -62,9 +50,7 @@ export class TrailController {
     @Query({ schema: trailQuery }) q: z.infer<typeof trailQuery>,
   ): Promise<Trail> {
     const held = grants(caller, projectId);
-    const kinds = kindSchema.options.filter(
-      (k) => held[view[k]] && (q.kind ? q.kind === k : k !== 'config' && k !== 'profile'),
-    );
+    const kinds = kindSchema.options.filter((k) => held[view[k]] && (!q.kind || q.kind === k));
     // When filtering by a dependency, its saved consumers still belong in "Used by".
     const sources = new Set(kinds);
     if (held['config.view'] && kinds.includes('model_entry')) sources.add('model_config');
@@ -136,10 +122,6 @@ export class TrailController {
       const configs = await this.db.configVersion.findMany({
         where: { config: { projectId }, runs: { some: {} } },
         select: {
-          config: { select: { name: true } },
-          id: true,
-          configId: true,
-          number: true,
           modelConfigVersionId: true,
           harnessConfigVersionId: true,
           modelEntryId: true,
@@ -172,14 +154,6 @@ export class TrailController {
             v.runs.some((run) => experiments?.has(run.experimentId))
           ))
             continue;
-          if (e.kind === 'judge' && !v.modelConfigVersionId)
-            e.usedBy.configs.push({
-              kind: 'config',
-              configId: v.configId,
-              name: v.config.name,
-              number: v.number,
-              versionId: v.id,
-            });
           for (const run of v.runs) {
             if (
               e.kind === 'model_entry' &&
@@ -223,30 +197,5 @@ export class TrailController {
     if (a.itemId !== b.itemId)
       throw new BadRequestException('Choose two versions of the same item.');
     return compare(a, b, canViewAnswers(caller, projectId));
-  }
-  @Get('configs/:configId/versions')
-  @Needs('config.view', projectInAddress)
-  async configs(
-    @Param('projectId') projectId: string,
-    @Param('configId') configId: string,
-    @CurrentCaller() caller: Caller,
-    @Query({ schema: runQuery }) q: z.infer<typeof runQuery>,
-  ): Promise<ConfigHistory[]> {
-    if (!isId(configId)) throw new NotFoundException();
-    const { entries } = await configHistory(
-      this.db,
-      projectId,
-      !!grants(caller, projectId)['experiment.view'],
-      q,
-      configId,
-    );
-    if (!entries.length) throw new NotFoundException();
-    return entries.map(({ version, changes, runs }) => ({
-      ...version,
-      runs,
-      differences: changes
-        ? configChanges(changes)
-        : differences(undefined, configRow(version), true),
-    }));
   }
 }

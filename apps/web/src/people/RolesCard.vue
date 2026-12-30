@@ -186,10 +186,7 @@ function remove(key: string) {
 }
 
 fieldset {
-  min-width: 0;
-  margin: 0;
   padding: 10px 0;
-  border: 0;
 }
 
 fieldset + fieldset {
@@ -199,8 +196,6 @@ fieldset + fieldset {
 legend {
   float: left;
   width: 100%;
-  padding: 0 0 4px;
-  color: var(--muted);
 }
 
 .line {

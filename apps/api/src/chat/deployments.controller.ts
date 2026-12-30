@@ -13,10 +13,9 @@ import { explainSaveError } from '../projects/names.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { typedText } from '../typed-text.js';
-import { deployedProfile, resolveDeployment } from './deployments.js';
 import { configPairSchema, type ConfigPair } from '../configs/config.schema.js';
 import { materializeConfig } from '../configs/resolve-config.js';
-import { showHarness, ChatConfigs, eligible, fail, missing, type Tx } from './config.js';
+import { showHarness, eligible, missing, resolveDeployed, type Tx } from './config.js';
 
 const confirmed = z.literal(true);
 const createSchema = configPairSchema.extend({
@@ -83,13 +82,11 @@ async function record(
     targetName: label,
     detail: action,
   });
-  const version = configVersionId
-    ? await tx.configVersion.findUniqueOrThrow({
-        where: { id: configVersionId, config: { projectId } },
-        include: { config: true },
-      })
-    : null;
-  if (live && version) {
+  const version = await tx.configVersion.findUniqueOrThrow({
+    where: { id: configVersionId, config: { projectId } },
+    include: { config: true },
+  });
+  if (live) {
     const people = await tx.account.findMany({
       where: {
         deactivatedAt: null,
@@ -114,19 +111,17 @@ async function record(
           label +
           ' now uses ' +
           version.config.name +
-          (version.modelConfigVersionId ? '' : ' version ' + String(version.number)) +
           '. Changed by ' +
           caller.name +
           '.\n' +
           link.href,
       });
   }
-  const result = { ...d, dailySpendUsd: dailySpendUsd.toNumber() };
-  if (!version?.modelConfigVersionId) return result;
   const { modelConfigVersionId, harnessConfigVersionId, contentHash } = version;
   const evaluated = (await evaluatedSettings(tx, projectId, [contentHash])).has(contentHash);
   return {
-    ...result,
+    ...d,
+    dailySpendUsd: dailySpendUsd.toNumber(),
     modelConfigVersionId,
     harnessConfigVersionId,
     contentHash,
@@ -134,6 +129,12 @@ async function record(
     warnings: evaluated ? [] : ['Not evaluated'],
   };
 }
+
+const pins = {
+  modelConfigVersionId: true,
+  harnessConfigVersionId: true,
+  contentHash: true,
+} as const;
 
 async function savePair(tx: Tx, projectId: string, actor: string, input: ConfigPair) {
   const resolved = await eligible(tx, projectId, input, 409);
@@ -145,7 +146,6 @@ export class DeploymentsController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
-    @Inject(ChatConfigs) private readonly configs: ChatConfigs,
   ) {}
 
   @Get()
@@ -155,75 +155,51 @@ export class DeploymentsController {
       where: { projectId, archivedAt: null },
       orderBy: [{ name: 'asc' }, { channel: 'asc' }],
       include: {
-        legacyProfiles: true,
+        configVersion: { select: pins },
         changes: {
           orderBy: { id: 'desc' },
           include: {
             changedBy: { select: { name: true } },
             configVersion: {
               select: {
-                number: true,
-                settings: true,
-                modelConfigVersionId: true,
-                harnessConfigVersionId: true,
-                contentHash: true,
+                ...pins,
                 modelConfigVersion: { select: { config: { select: { archivedAt: true } } } },
                 harnessConfigVersion: { select: { config: { select: { archivedAt: true } } } },
-                config: { select: { name: true, projectId: true, archivedAt: true } },
+                config: { select: { name: true } },
               },
             },
           },
         },
-        sharedAllowance: true,
       },
     });
-    const hashes = deployments.flatMap((d) =>
-      d.changes.flatMap((c) => (c.configVersion ? [c.configVersion.contentHash] : [])),
-    );
+    const hashes = deployments.flatMap((d) => d.changes.map((c) => c.configVersion.contentHash));
     const evaluated = await evaluatedSettings(this.db, projectId, hashes);
-    return deployments.map(
-      ({ dailySpendUsd, sharedAllowance, changes, legacyProfiles, ...deployment }) => {
-        const history = changes.map(({ changedBy, configVersion: v, dailySpendUsd, ...change }) => {
-          const version = v?.config.projectId === projectId ? v : null;
-          return {
-            ...change,
-            changedBy: changedBy.name,
-            dailySpendUsd: dailySpendUsd?.toNumber() ?? null,
-            ...deployedProfile(version, change.configVersionId, legacyProfiles),
-            version: version
-              ? {
-                  name: version.config.name,
-                  number: version.number,
-                  modelConfigVersionId: version.modelConfigVersionId,
-                  harnessConfigVersionId: version.harnessConfigVersionId,
-                  contentHash: version.contentHash,
-                  evaluated: evaluated.has(version.contentHash),
-                  archived: !!(
-                    version.config.archivedAt ||
-                    version.modelConfigVersion?.config.archivedAt ||
-                    version.harnessConfigVersion?.config.archivedAt
-                  ),
-                }
-              : null,
-          };
-        });
-        const current = history.find((c) => c.configVersionId === deployment.configVersionId);
+    return deployments.map(({ dailySpendUsd, changes, configVersion, ...deployment }) => {
+      const history = changes.map(({ changedBy, configVersion, dailySpendUsd, ...change }) => {
+        const { config, modelConfigVersion, harnessConfigVersion, ...version } = configVersion;
         return {
-          ...deployment,
-          ownerId: changes.find((c) => c.action === 'created')?.changedById ?? null,
-          modelConfigVersionId: current?.version?.modelConfigVersionId ?? null,
-          harnessConfigVersionId: current?.version?.harnessConfigVersionId ?? null,
-          contentHash: current?.version?.contentHash ?? null,
-          evaluated: current?.version?.evaluated ?? false,
-          profileVersionId: current?.profileVersionId ?? null,
-          changes: history,
+          ...change,
+          changedBy: changedBy.name,
           dailySpendUsd: dailySpendUsd.toNumber(),
-          sharedAllowance: sharedAllowance && {
-            dailySpendUsd: sharedAllowance.dailySpendUsd.toNumber(),
+          version: {
+            ...version,
+            name: config.name,
+            evaluated: evaluated.has(version.contentHash),
+            archived: !!(
+              modelConfigVersion.config.archivedAt || harnessConfigVersion.config.archivedAt
+            ),
           },
         };
-      },
-    );
+      });
+      return {
+        ...deployment,
+        ...configVersion,
+        evaluated: evaluated.has(configVersion.contentHash),
+        ownerId: changes.find((c) => c.action === 'created')?.changedById ?? null,
+        changes: history,
+        dailySpendUsd: dailySpendUsd.toNumber(),
+      };
+    });
   }
 
   @Post('preview')
@@ -290,11 +266,8 @@ export class DeploymentsController {
         configVersionId = await savePair(tx, d.projectId, caller.id, input);
       }
       const enabled = 'enabled' in input ? input.enabled : d.enabled;
-      if (restoredFromId || ('enabled' in input && input.enabled)) {
-        if (!configVersionId)
-          fail(409, 'no_config', 'Select saved model and harness versions first.');
-        await resolveDeployment(tx, this.configs, { ...d, configVersionId });
-      }
+      if (restoredFromId || ('enabled' in input && input.enabled))
+        await resolveDeployed(tx, d.projectId, configVersionId);
       const updated = await tx.deployment.update({
         where: { id: d.id },
         data: { configVersionId, enabled },

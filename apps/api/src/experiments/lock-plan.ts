@@ -8,7 +8,6 @@ import { requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { trialVersions } from '../configs/resolve-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
-import { trialProfiles } from '../configs/lock-profiles.js';
 import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { trialTermsSchema } from '../trials/trial.schema.js';
@@ -114,14 +113,6 @@ export async function lockPlan(
       'Restore or enable the selected tasks and task set before starting.',
     );
   const byVersion = new Map(versions.map((v) => [v.id, v.limits]));
-  const profileFor = repeatedFromId
-    ? null
-    : await trialProfiles(
-        transaction,
-        projectId,
-        configVersionIds,
-        tasks.map((task) => task.taskVersionId),
-      );
   // Every trial of a given config and task was locked with the same versions.
   const pinned = repeatedFromId
     ? await transaction.trial.findMany({
@@ -129,7 +120,6 @@ export async function lockPlan(
         select: {
           configVersionId: true,
           taskVersionId: true,
-          profileVersionId: true,
           modelEntryVersionId: true,
           adapterEntryId: true,
           pairEntryId: true,
@@ -169,13 +159,12 @@ export async function lockPlan(
     }
     const place = before + 1;
     const previous = original.get(configVersionId + ' ' + taskVersionId);
-    if (!profileFor && !previous)
+    if (repeatedFromId && !previous)
       throw new ConflictException('The original trial versions are missing.');
     const versions = previous ?? {
       configVersionId,
       taskVersionId,
       ...snapshots.get(configVersionId),
-      profileVersionId: profileFor?.(configVersionId, taskVersionId) ?? null,
     };
     return [
       {

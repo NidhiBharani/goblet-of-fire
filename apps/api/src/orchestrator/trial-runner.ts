@@ -13,7 +13,6 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { opens } from '../experiment-limits/tidy-address.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { SETTINGS, type Settings } from '../settings.js';
 import { awaitsGrading } from '../trials/awaits-grading.js';
 import { waitingForOracle } from '../trials/unfinished.js';
 import { AwaitingOracle } from '../judge/oracle-marks.js';
@@ -53,7 +52,6 @@ export class TrialRunner {
     @Inject(TrialGrader) private readonly grader: TrialGrader,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
-    @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
 
   /**
@@ -141,12 +139,8 @@ export class TrialRunner {
     }
   }
 
-  /** A trial made before terms were kept has none, and runs under the platform defaults. */
   private termsOf({ terms, taskVersion }: TrialToRun): TrialTerms {
-    return taskTerms(
-      trialTermsSchema.nullable().parse(terms) ?? this.settings.defaultTrialTerms,
-      taskVersion.limits,
-    );
+    return taskTerms(trialTermsSchema.parse(terms), taskVersion.limits);
   }
 
   /** The attempt that was left running, or else a new one. Nothing when it may not begin. */
@@ -305,8 +299,7 @@ async function describeAttempt(
   const input = await harnessInput(
     database,
     settings,
-    harnessSettingsSchema.nullable().parse(configVersion.harnessSettings),
-    trial.profileVersionId,
+    harnessSettingsSchema.parse(configVersion.harnessSettings),
   );
   // Only a previous result in this run can contribute. A fault being retried has
   // neither a grade nor a completed attempt and leaves this snapshot untouched.

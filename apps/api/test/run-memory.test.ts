@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
-import { profileListSchema } from '../src/profiles/profile.schema.js';
-import { configVersionListSchema } from '../src/configs/config.schema.js';
+import { harnessConfigVersionSchema } from '../src/configs/config.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
+import { runConfigName, versionsToRun } from './platform.js';
 import { lastAttempt } from './trial-answers.js';
 import { platform, start, follow, readTrials, timesOf, readValidity } from './run-fixture.js';
 
@@ -28,15 +28,22 @@ function addMemoryTask(harness: string) {
   });
 }
 
+async function houseHarness() {
+  const { admin, project } = platform;
+  const harness = harnessConfigVersionSchema
+    .array()
+    .parse((await admin.call('GET', '/api/projects/' + project + '/harness-configs')).body)
+    .find((v) => v.name === 'House harness');
+  if (!harness) throw new Error('Missing House harness');
+  return harness;
+}
+
 // All state is created through this file's own API. The configs and task
 // versions are immutable. Shared memory belongs to one experiment.
 async function prepareMemory() {
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
-  const house = configVersionListSchema
-    .parse((await admin.call('GET', root + '/config-versions')).body)
-    .find((v) => v.name === 'House config');
-  if (!house) throw new Error('Missing House config');
+  const house = await houseHarness();
   const reason = 'Check memory across sessions';
   const make = async (path: string, body: Record<string, unknown>) => {
     const answer = await admin.call('POST', root + '/' + path, { ...body, reason });
@@ -55,40 +62,24 @@ async function prepareMemory() {
       },
     ],
   });
-  const profileVersionId = await make('profiles', {
+  const config = async (name: string, settings: object) =>
+    make('harness-configs', { name, harnessBuildId: house.harnessBuildId, settings });
+  const reference = {
+    instructions: 'Check the reference.',
     skillVersionIds: [skill],
-    harnessName: house.harness.name,
-    name: 'Reference',
-    instructions: 'Check the reference.',
     seedMemoryVersionId,
-  });
-  const config = async (
-    name: string,
-    memoryMode: string,
-    stepBudget = 30,
-    version = profileVersionId,
-  ) =>
-    make('configs', {
-      name,
-      harnessBuildId: house.harnessBuildId,
-      modelEntryId: house.modelEntryId,
-      settings: {
-        memoryMode,
-        stepBudget,
-        profiles: { mode: 'named', profileVersionId: version },
-      },
-    });
-  await config('Seeded', 'on_from_seed');
-  await config('Disabled', 'off');
-  const initial = await make('seed-memories', { name: 'Initial', text: 'Customer reference.' });
-  const sharedProfile = await make('profiles', {
-    harnessName: house.harness.name,
-    name: 'Shared notes',
+  };
+  await config('Seeded', { ...reference, memoryMode: 'on_from_seed' });
+  await config('Disabled', { ...reference, memoryMode: 'off' });
+  await config('Across trials', {
     instructions: 'Check the reference.',
-    seedMemoryVersionId: initial,
+    seedMemoryVersionId: await make('seed-memories', {
+      name: 'Initial',
+      text: 'Customer reference.',
+    }),
+    memoryMode: 'shared',
   });
-  await config('Across trials', 'shared', 30, sharedProfile);
-  await config('Two calls', 'on', 2);
+  await config('Two calls', { ...reference, memoryMode: 'on', stepBudget: 2 });
   const recallTask = await platform.addTask({ question: recall, checks });
   const task = await addMemoryTask(house.harness.name);
   const memory = (trial: TrialAnswer) =>
@@ -100,13 +91,13 @@ async function prepareMemory() {
     house,
     make,
     config,
-    profileVersionId,
-    seedMemoryVersionId,
+    reference,
     recallTask,
     task,
     memory,
   };
 }
+const acrossTrials = ['House model', 'Across trials'] as const;
 let prepared: ReturnType<typeof prepareMemory> | undefined;
 function memoryPlan() {
   return (prepared ??= prepareMemory());
@@ -129,30 +120,29 @@ test('linked sessions grade both steps and respect the shared step budget', asyn
     { type: 'memory_written', session: 1, before: null, after: 'Reference is blue.' },
     { type: 'memory_loaded', session: 2, text: 'Reference is blue.' },
   ]);
-  expect((await platform.runTrial(task, 'Two calls')).result).toBe('failed_out_of_budget');
+  expect((await platform.runTrial(task, ['House model', 'Two calls'])).result).toBe(
+    'failed_out_of_budget',
+  );
 });
 
-test('seeded, disabled and isolated memory respect the selected profile', async () => {
-  const { house, recallTask, memory, make, config, seedMemoryVersionId } = await memoryPlan();
+test('seeded, disabled and isolated memory respect the selected harness config', async () => {
+  const { recallTask, memory, config, reference } = await memoryPlan();
   const plain = await platform.runTrial(recallTask, 'House config');
   expect(plain.result).toBe('failed_wrong_result');
-  expect(plain.profile).toBeNull();
   expect(memory(plain)).toMatchObject([{ text: '' }]);
   expect(JSON.stringify(lastAttempt(plain).trace)).not.toContain('check-orders');
-  const seeded = await platform.runTrial(recallTask, 'Seeded');
+  const seeded = await platform.runTrial(recallTask, ['House model', 'Seeded']);
   expect(seeded.result).toBe('passed');
   expect(memory(seeded)).toMatchObject([{ text: 'Reference is blue.' }]);
-  const off = await platform.runTrial(recallTask, 'Disabled');
+  const off = await platform.runTrial(recallTask, ['House model', 'Disabled']);
   expect(memory(off)).toEqual([]);
   expect(lastAttempt(off).output?.finalAnswer).toBe('Unknown.');
-  const other = await make('profiles', {
-    harnessName: house.harness.name,
-    name: 'Other instructions',
+  await config('Other instructions', {
+    ...reference,
+    memoryMode: 'on_from_seed',
     instructions: 'Check the label.',
-    seedMemoryVersionId,
   });
-  await config('Other profile', 'on_from_seed', 30, other);
-  const changed = await platform.runTrial(recallTask, 'Other profile');
+  const changed = await platform.runTrial(recallTask, ['House model', 'Other instructions']);
   expect(
     lastAttempt(seeded).trace.some((e) => String(e['text']).includes('Check the reference.')),
   ).toBe(true);
@@ -161,20 +151,31 @@ test('seeded, disabled and isolated memory respect the selected profile', async 
   ).toBe(true);
 });
 
-test('standalone retries start from the pinned instructions, skills and seed after a profile edit', async () => {
-  const { admin, house, profileVersionId, make } = await memoryPlan();
-  const profiles = await admin.call('GET', '/api/projects/' + platform.project + '/profiles');
-  const original = profileListSchema
-    .parse(profiles.body)
-    .find((p) => p.versionId === profileVersionId);
-  if (!original) throw new Error('Missing pinned profile');
-  await make('profiles/' + original.id + '/versions', { instructions: 'Use the new policy.' });
+test('standalone retries start from the pinned instructions, skills and seed after a harness config edit', async () => {
+  const { admin, house, make, config, reference } = await memoryPlan();
+  const root = '/api/projects/' + platform.project;
+  const harnessConfigVersionId = await config('Pinned', {
+    ...reference,
+    memoryMode: 'on_from_seed',
+  });
+  const pinned = harnessConfigVersionSchema.parse(
+    (await admin.call('GET', root + '/harness-config-versions/' + harnessConfigVersionId)).body,
+  );
+  await make('harness-configs/' + pinned.configId + '/versions', {
+    baseVersionId: harnessConfigVersionId,
+    harnessBuildId: pinned.harnessBuildId,
+    settings: { ...pinned.settings, instructions: 'Use the new policy.' },
+  });
   const fault = await platform.addTask({
     question: '[canned-model: ' + house.harness.name + '-save-fault]',
     checks,
   });
-  const trial = await platform.runTrial(fault, 'Seeded');
-  expect(trial.profile).toEqual({ name: 'Reference', versionId: profileVersionId, number: 1 });
+  const started = await admin.call('POST', root + '/trials', {
+    ...(await versionsToRun(admin, platform.project, fault)),
+    harnessConfigVersionId,
+  });
+  const trial = await platform.waitForEnd(z.object({ id: z.string() }).parse(started.body).id);
+  expect(trial.config).toMatchObject({ harnessConfigName: 'Pinned', harnessConfigNumber: 1 });
   expect(trial.attempts).toHaveLength(4);
   for (const { trace } of trial.attempts) {
     expect(trace.find((e) => e.type === 'memory_loaded')).toMatchObject({
@@ -192,14 +193,14 @@ test('standalone retries start from the pinned instructions, skills and seed aft
 test('shared memory follows completed trials in run order and prevents a verdict', async () => {
   const { task, memory, admin } = await memoryPlan();
   const address = await start({
-    baseline: 'Across trials',
+    baseline: acrossTrials,
     compared: ['House config'],
     main: [task],
     trialsPerTask: { main: 2, other: 1 },
   });
   await follow(address);
   const completed = await readTrials(address);
-  const shared = completed.filter((t) => t.config.name === 'Across trials');
+  const shared = completed.filter((t) => t.config.name === runConfigName(acrossTrials));
   const [first, second] = shared;
   if (!first || !second) throw new Error('Missing repeated trials');
   expect(timesOf(second).from).toBeGreaterThanOrEqual(timesOf(first).to);
@@ -218,7 +219,7 @@ test('shared memory follows completed trials in run order and prevents a verdict
         ],
       },
     });
-  for (const isolated of completed.filter((t) => t.config.name === 'House config'))
+  for (const isolated of completed.filter((t) => t.config.name === runConfigName('House config')))
     expect(memory(isolated)[0]?.['text']).toBe('');
 });
 
@@ -229,12 +230,14 @@ test('a failed attempt never changes shared memory for a retry', async () => {
     checks,
   });
   const retry = await start({
-    baseline: 'Across trials',
+    baseline: acrossTrials,
     compared: ['House config'],
     main: [fault],
   });
   expect((await follow(retry)).at(-1)?.state).toBe('completed');
-  const retried = (await readTrials(retry)).find((t) => t.config.name === 'Across trials');
+  const retried = (await readTrials(retry)).find(
+    (t) => t.config.name === runConfigName(acrossTrials),
+  );
   expect(
     retried?.attempts,
     JSON.stringify(
@@ -257,37 +260,35 @@ test('a failed attempt never changes shared memory for a retry', async () => {
 test('memory and the step budget are checked by what each harness loaded and where it was stopped', async () => {
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
-  const house = configVersionListSchema
-    .parse((await admin.call('GET', root + '/config-versions')).body)
-    .find((v) => v.name === 'House config');
-  if (!house) throw new Error('Missing House config');
+  const house = await houseHarness();
   const make = async (path: string, body: Record<string, unknown>) => {
     const answer = await admin.call('POST', root + '/' + path, { ...body, reason: 'Evidence' });
     expect(answer.status).toBe(201);
     return z.object({ versionId: z.string() }).parse(answer.body).versionId;
   };
   const seedMemoryVersionId = await make('seed-memories', { name: 'Red', text: 'Orders are red.' });
-  const profileVersionId = await make('profiles', {
-    harnessName: house.harness.name,
-    name: 'Evidence',
-    instructions: 'Check the reference.',
-    seedMemoryVersionId,
-  });
   for (const [name, memoryMode, stepBudget] of [
     ['Evidence seeded', 'on_from_seed', 30],
     ['Evidence off', 'off', 30],
     ['Evidence two calls', 'on', 2],
   ])
-    await make('configs', {
+    await make('harness-configs', {
       name,
       harnessBuildId: house.harnessBuildId,
-      modelEntryId: house.modelEntryId,
-      settings: { memoryMode, stepBudget, profiles: { mode: 'named', profileVersionId } },
+      settings: {
+        memoryMode,
+        stepBudget,
+        instructions: 'Check the reference.',
+        seedMemoryVersionId,
+      },
     });
   const task = await addMemoryTask(house.harness.name);
   const checked = await start({
-    baseline: 'Evidence seeded',
-    compared: ['Evidence off', 'Evidence two calls'],
+    baseline: ['House model', 'Evidence seeded'],
+    compared: [
+      ['House model', 'Evidence off'],
+      ['House model', 'Evidence two calls'],
+    ],
     main: [task],
   });
   await follow(checked);

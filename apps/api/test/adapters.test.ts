@@ -1,5 +1,3 @@
-import { z } from 'zod';
-import { sampleProject, scriptHarness } from './platform.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import {
   copyFileSync,
@@ -11,14 +9,24 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { seedMemoryDetailSchema, seedMemoryListSchema } from '../src/profiles/profile.schema.js';
 import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { join } from 'node:path';
 import { parseHarnessManifest } from '@goblet/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { configVersionListSchema, harnessBuildListSchema } from '../src/configs/config.schema.js';
-import { harnessesFolder, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { harnessBuildListSchema } from '../src/configs/config.schema.js';
+import {
+  harnessesFolder,
+  newPassword,
+  Platform,
+  sampleProject,
+  savedPair,
+  scriptHarness,
+  usePasswordLink,
+  Visitor,
+} from './platform.js';
 
 let platform: Platform;
 let app: NestExpressApplication;
@@ -66,23 +74,14 @@ test('setup registers every release once, and all the shipped builds can be chos
 test('the adapters section explains failed and missing checks and neither build can be chosen', async () => {
   const project = await sampleProject(admin);
   const root = '/api/projects/' + project;
-  const [base] = configVersionListSchema.parse(
-    (await admin.call('GET', root + '/config-versions')).body,
-  );
-  if (!base) throw new Error('Expected a sample version');
   const paired = await makeDraft(admin, project, { main: ['Order total'], compared: [] });
-  const { plan: proposed, name: draftName } = await readExperiment(admin, paired);
-  const comparison = await admin.call('POST', root + '/configs/' + base.configId + '/versions', {
-    configVersionId: base.versionId,
-    harnessBuildId: base.harnessBuildId,
-    modelEntryId: base.modelEntryId,
-    settings: { ...base.settings, stepBudget: 19 },
-    reason: 'Check the installed build at start',
+  const pair = await savedPair(admin, root);
+  const matrix = await admin.call('POST', paired + '/matrix', {
+    modelConfigVersionIds: [pair.modelConfigVersionId],
+    harnessConfigVersionIds: [pair.harnessConfigVersionId],
+    settings: { stepBudget: [30, 19] },
   });
-  expect(comparison.status).toBe(201);
-  const { versionId } = z.object({ versionId: z.guid() }).parse(comparison.body);
-  proposed.compared = [{ configVersionId: versionId, label: 'Other step budget' }];
-  expect((await admin.call('PUT', paired, { name: draftName, plan: proposed })).status).toBe(200);
+  expect(matrix.status).toBe(201);
   expect((await readExperiment(admin, paired)).review.ready).toBe(true);
   const folder = mkdtempSync(join(tmpdir(), 'build-kit-'));
   try {
@@ -126,15 +125,6 @@ test('the adapters section explains failed and missing checks and neither build 
       kit: { passed: 0, total: 0, failures: ['No test kit result.'] },
     });
     expect(await choices()).toEqual([]);
-    const usage = sections.flatMap(({ builds }) => builds.flatMap(({ usedBy }) => usedBy))[0];
-    if (!usage) throw new Error('Expected a sample config');
-    const { projectId } = usage;
-    const address = await makeDraft(admin, projectId, { main: ['Order total'], compared: [] });
-    const { plan } = await readExperiment(admin, address);
-    const [house] = configVersionListSchema.parse(
-      (await admin.call('GET', `/api/projects/${projectId}/config-versions`)).body,
-    );
-    if (!house) throw new Error('Expected a sample version');
     expect((await readExperiment(admin, paired)).review.ready).toBe(false);
     expect(
       (await readExperiment(admin, paired)).review.readiness.map((c) => c.text).join(),
@@ -144,18 +134,10 @@ test('the adapters section explains failed and missing checks and neither build 
     expect(JSON.stringify(refused.body)).toContain('unavailable');
     expect((await readExperiment(admin, paired)).lock).toBeNull();
     for (const release of sections.flatMap(({ builds }) => builds)) {
-      const saved = await admin.call('PUT', address, {
+      const saved = await admin.call('POST', root + '/harness-configs', {
         name: 'Try a build',
-        plan,
-        configChanges: [
-          {
-            configVersionId: house.versionId,
-            modelEntryId: house.modelEntryId,
-            settings: { ...house.settings, memoryMode: 'off' },
-            harnessBuildId: release.id,
-            reason: 'Check the build',
-          },
-        ],
+        harnessBuildId: release.id,
+        reason: 'Check the build',
       });
       expect(saved.status).toBe(400);
       expect(JSON.stringify(saved.body)).toContain(release.kit.failures[0]);
@@ -182,14 +164,7 @@ test('removing a build in use names every saved harness and leaves it installed'
   expect(answer).toMatchObject({
     status: 409,
     body: {
-      configs: [
-        'Coding',
-        'File analysis',
-        'Focused business',
-        'House harness',
-        'Mixed use',
-        'House config',
-      ],
+      configs: ['Coding', 'File analysis', 'Focused business', 'House harness', 'Mixed use'],
     },
   });
   expect((await builds()).find(({ id }) => id === used.id)?.installed).toBe(true);
@@ -255,18 +230,12 @@ test('adding a release imports its map once and keeps earlier releases on their 
         entry: { label: capabilities.label },
       },
     ]);
-    const profiles = '/api/projects/' + (await sampleProject(admin)) + '/profiles';
-    const [profile] = z
-      .array(z.object({ id: z.string() }))
-      .parse((await admin.call('GET', profiles)).body);
-    if (!profile) throw new Error('Missing sample profile');
-    const { harnessSupport } = z
-      .object({
-        harnessSupport: z.array(
-          z.object({ name: z.string(), version: z.string(), maxCharacters: z.number().nullable() }),
-        ),
-      })
-      .parse((await admin.call('GET', profiles + '/' + profile.id)).body);
+    const memories = '/api/projects/' + (await sampleProject(admin)) + '/seed-memories';
+    const [memory] = seedMemoryListSchema.parse((await admin.call('GET', memories)).body);
+    if (!memory) throw new Error('Missing sample seed memory');
+    const { harnessSupport } = seedMemoryDetailSchema.parse(
+      (await admin.call('GET', memories + '/' + memory.id)).body,
+    );
     const limit = (release: string) =>
       harnessSupport.find((b) => b.name === manifest.name && b.version === release)?.maxCharacters;
     expect(limit(version)).toBe(5000);

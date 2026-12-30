@@ -18,8 +18,15 @@ import { Database } from '../src/database/database.js';
 import { snapshot, readContent } from '../src/tasks/versions.js';
 import { taskListSchema, taskVersionListSchema } from '../src/tasks/task.schema.js';
 import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
-import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { makeDraft, readExperiment, withoutVersions } from './experiment-drafts.js';
+import {
+  newPassword,
+  Platform,
+  runConfigName,
+  usePasswordLink,
+  Visitor,
+  type TestConfig,
+} from './platform.js';
 
 const testPassword = newPassword();
 
@@ -106,7 +113,7 @@ test('a repeat previews the locked plan for free and only confirmation starts a 
     repeatedFrom: { id: source.id, name: 'Original' },
     repeatChanges: [],
   });
-  expect(repeated.plan).toEqual(source.plan);
+  expect(withoutVersions(repeated.plan)).toEqual(withoutVersions(source.plan));
   expect(repeated.lock?.seed).not.toBe(7);
   expect(repeated.lock?.trials).toEqual(source.lock?.trials);
   expect((await readExperiment(engineer, address)).repeats).toEqual([
@@ -144,10 +151,14 @@ test('only the exact current reductions and removed addresses can be accepted, a
     const { id } = madeExperimentSchema.parse((await confirm(changes)).body);
     const target = `/api/projects/${project}/experiments/${id}`;
     const repeated = await readExperiment(engineer, target);
-    expect(repeated.plan).toEqual({
-      ...original.plan,
-      execution: { ...original.plan.execution, concurrentTrials: 2, addresses: [] },
-    });
+    // The matrix of the repeat holds the lower token budget.
+    expect(withoutVersions({ ...repeated.plan, matrix: undefined })).toEqual(
+      withoutVersions({
+        ...original.plan,
+        matrix: undefined,
+        execution: { ...original.plan.execution, concurrentTrials: 2, addresses: [] },
+      }),
+    );
     expect(repeated.repeatChanges).toEqual(changes);
     expect((await readExperiment(engineer, address)).repeats[0]?.repeatChanges).toEqual(changes);
     const [trial] = experimentTrialsSchema.parse(
@@ -192,7 +203,9 @@ test.each(experimentStateSchema.options.filter((state) => state !== 'completed')
       lock: null,
       copiedFrom: { id: source.id, name: 'Memory pilot' },
     });
-    expect(copied.plan).toEqual({ ...source.plan, hypothesis: '' });
+    expect(withoutVersions(copied.plan)).toEqual(
+      withoutVersions({ ...source.plan, hypothesis: '' }),
+    );
     expect(await secondEngineer.call('GET', `${duplicate}/trials`)).toEqual({
       status: 200,
       body: [],
@@ -313,7 +326,9 @@ test('every part of a plan that can be set is copied', async () => {
   expect(await preview(source)).toMatchObject({ plan: { ...tuned, hypothesis: '' } });
   const copied = await readExperiment(engineer, await copy(engineer, source));
 
-  expect(copied.plan).toEqual({ ...tuned, hypothesis: '' });
+  expect(withoutVersions(copied.plan)).toEqual(
+    withoutVersions({ ...changed.plan, hypothesis: '' }),
+  );
   // What the presets vary is that of the copy too.
   expect(copied.variable).toBe('Model');
   await setLimits({ addresses: [] });
@@ -410,13 +425,14 @@ test('a newer version of a task is taken only when it is asked for, and for that
   );
 
   const [second, third] = before.plan.tasks;
-  expect(kept.plan).toEqual({ ...before.plan, hypothesis: '' });
-  expect(taken.plan).toEqual({
-    ...before.plan,
-    taskSetVersionId: anyStringValue,
-    hypothesis: '',
-    tasks: [{ ...second, taskVersionId: newer }, third],
-  });
+  const asked = { ...before.plan, hypothesis: '' };
+  expect(withoutVersions(kept.plan)).toEqual(withoutVersions(asked));
+  expect(taken.plan.taskSetVersionId).not.toBe(before.plan.taskSetVersionId);
+  expect(taken.plan.tasks).toEqual([{ ...second, taskVersionId: newer }, third]);
+  const { taskSetVersionId, tasks: chosen } = before.plan;
+  expect(withoutVersions({ ...taken.plan, taskSetVersionId, tasks: chosen })).toEqual(
+    withoutVersions(asked),
+  );
   expect(await readExperiment(engineer, source)).toEqual(before);
 });
 
@@ -493,15 +509,17 @@ test('the readiness list of a copy names what is above a limit now, and it does 
   const before = await readExperiment(engineer, source);
 
   // Every config of setup has a budget of 200,000 tokens.
+  const copied = await copy(engineer, source);
   await setLimits({ tokensPerTrial: 150_000 });
   try {
-    const copied = await copy(engineer, source);
+    // A new copy would hold configs that are over the limit.
+    expect((await engineer.call('POST', `${source}/copies`)).status).toBe(409);
     const { plan: planned } = await readExperiment(engineer, copied);
     const body = { name: 'Again', plan: { ...planned, hypothesis: 'It still holds.' } };
     expect((await engineer.call('PUT', copied, body)).status).toBe(200);
 
-    const over = (config: string) =>
-      `${config} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
+    const over = (config: TestConfig) =>
+      `${runConfigName(config)} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
     expect(await obstaclesIn(copied)).toEqual([over('House config'), over('Second model')]);
     const message = `The plan is not ready. ${over('House config')}. ${over('Second model')}.`;
     expect(await engineer.call('POST', `${copied}/start`)).toMatchObject({
@@ -538,16 +556,21 @@ test('before a copy is made, its components are listed, with the tasks that have
 
   const shown = await preview(source);
 
-  expect(shown).not.toHaveProperty('agents');
   expect(shown.plan.taskSetVersionId).toBe(planned.taskSetVersionId);
   expect(shown).toMatchObject({
     name: 'Memory pilot',
     variable: 'Model',
     configs: [
-      { label: null, name: 'House config', number: 1, model: 'gpt-6-luna', misfits: [] },
+      {
+        label: null,
+        name: runConfigName('House config'),
+        number: 1,
+        model: 'gpt-6-luna',
+        misfits: [],
+      },
       {
         label: 'Second model',
-        name: 'Second model',
+        name: runConfigName('Second model'),
         number: 1,
         model: 'mistral-5-nano',
         misfits: [],
@@ -600,8 +623,8 @@ test('a part that is above a limit or needs an address that is not allowed is ma
 
     const overLimit = 'Tokens per trial: 200,000 asked for, at most 150,000, set by Mara';
     expect(configs.map(({ misfits }) => misfits)).toEqual([
-      [`House config v1 is over a limit. ${overLimit}`],
-      [`Second model v1 is over a limit. ${overLimit}`],
+      [`${runConfigName('House config')} v1 is over a limit. ${overLimit}`],
+      [`${runConfigName('Second model')} v1 is over a limit. ${overLimit}`],
     ]);
     const notAllowed = `${recall} needs dropped.example, which is not on the admin's list of outside addresses`;
     expect(tasks).toMatchObject([
@@ -630,7 +653,7 @@ test('every version of every task can be read at once, to choose from', async ()
   const own = versions.filter(({ name }) => name === recall);
   expect(own).toMatchObject([
     { versionId: newer, number: 2, networkPolicy: 'no_internet', allowedDomains: [] },
-    { number: 1, agent: null, tags: { measures: 'memory' } },
+    { number: 1, tags: { measures: 'memory' } },
   ]);
   expect(new Set(own.map(({ taskId }) => taskId)).size).toBe(1);
   const tasks = await engineer.call('GET', `/api/projects/${project}/tasks`);
@@ -638,25 +661,18 @@ test('every version of every task can be read at once, to choose from', async ()
     taskListSchema.parse(tasks.body).length,
   );
 });
-const anyStringValue: unknown = expect.any(String);
 
 test('a disabled model or unavailable build is marked on the copy and blocks its plan', async () => {
   const source = await makeDraft(engineer, project, plan);
   const { plan: original } = await readExperiment(engineer, source);
   expect((await engineer.call('POST', source + '/start')).status).toBe(202);
+  const copied = await copy(engineer, source);
   const ready = await makeDraft(engineer, project, plan);
   const repeat = async () =>
     repeatPreviewSchema.parse((await engineer.call('GET', source + '/repeat-preview')).body);
-  const { modelEntryId, harnessBuildId } = z
-    .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
-    .parse(
-      (
-        await engineer.call(
-          'GET',
-          '/api/projects/' + project + '/config-versions/' + (original.baselineId ?? ''),
-        )
-      ).body,
-    );
+  const baseline = original.matrix?.cells.find((c) => c.configVersionId === original.baselineId);
+  if (!baseline?.resolved) throw new Error('Missing baseline');
+  const { modelEntryId, harnessBuildId } = baseline.resolved;
   const db = new Database(platform.settings());
   const model = '/api/model-entries/' + modelEntryId;
   try {
@@ -664,9 +680,9 @@ test('a disabled model or unavailable build is marked on the copy and blocks its
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('disabled');
     const disabled = await repeat();
     expect(disabled.checks.find((c) => c.part === 'Model entry')?.matched).toBe(false);
-    expect(disabled.blockers.filter((r) => r.includes('disabled'))).toHaveLength(1);
+    expect(disabled.blockers.join()).toContain('disabled');
     expect((await engineer.call('POST', source + '/repeats')).status).toBe(409);
-    const copied = await copy(engineer, source);
+    expect((await engineer.call('POST', source + '/copies')).status).toBe(409);
     expect((await obstaclesIn(copied)).join()).toContain('disabled');
     await admin.call('POST', model + '/approve');
     expect((await readExperiment(engineer, ready)).review.ready).toBe(true);

@@ -110,7 +110,7 @@ export async function readValidity(address: string): Promise<Validity> {
 /** When a trial's last attempt started and when its trace ends. */
 export function timesOf(trial: TrialAnswer): { from: number; to: number } {
   const { startedAt, trace } = lastAttempt(trial);
-  return { from: Date.parse(startedAt ?? ''), to: Date.parse(trace.at(-1)?.time ?? '') };
+  return { from: Date.parse(startedAt), to: Date.parse(trace.at(-1)?.time ?? '') };
 }
 
 /** Waits until the trials of an experiment stand like this. */

@@ -42,8 +42,7 @@ function pricedModels(
   models: { id: string; name: string }[],
 ) {
   const rates = new Map<string, { name: string; modelEntryId: string }>();
-  for (const { modelEntryId, modelEntryVersionId, configVersionId } of estimate.configs) {
-    const id = modelEntryVersionId ?? modelEntryId;
+  for (const { modelEntryId, modelEntryVersionId: id, configVersionId } of estimate.configs) {
     if (rates.has(id)) continue;
     const version = versions.find((v) => v.versionId === configVersionId);
     const name = version?.model ?? models.find((m) => m.id === modelEntryId)?.name ?? 'Model';
@@ -167,12 +166,7 @@ function pricedModels(
                 :id
                 :key="experimentId + id"
                 v-model="draft.plan.prices"
-                :price="
-                  priceFor(draft.plan.prices, {
-                    modelEntryId,
-                    modelEntryVersionId: id === modelEntryId ? null : id,
-                  })
-                "
+                :price="priceFor(draft.plan.prices, { modelEntryId, modelEntryVersionId: id })"
                 :name
               />
               <p class="muted">Without both prices of a model, only a cap in tokens holds.</p>

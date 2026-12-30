@@ -154,7 +154,7 @@ export class TaskWork implements OnApplicationBootstrap {
       const result = await this.grader.score({ ...attempt, ending: null, reason: null }, version, {
         trialId: id,
         projectId: trial.projectId,
-        terms: trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
+        terms: trialTermsSchema.parse(trial.terms),
         filesOmitted: filesOmitted(trial.leftOut),
         previous: stored ? parseGradeResult(stored) : null,
         scoring: null,

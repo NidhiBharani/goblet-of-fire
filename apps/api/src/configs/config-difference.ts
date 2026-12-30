@@ -42,15 +42,7 @@ export function comparableParts(one: Compared, other: Compared): ConfigPart[] {
       case 'harnessVersion':
         return one.harness.name === other.harness.name;
       case 'modelEntryVersionId':
-        return (
-          one.model === other.model && !!one.modelEntryVersionId && !!other.modelEntryVersionId
-        );
-      case 'instructions':
-      case 'skillVersionIds':
-      case 'seedMemoryVersionId':
-        return !!one.harnessSettings && !!other.harnessSettings;
-      case 'profiles':
-        return !one.harnessSettings || !other.harnessSettings;
+        return one.model === other.model;
       default:
         return true;
     }
@@ -74,19 +66,13 @@ function value(config: Compared, part: ConfigPart) {
   if (part === 'harness') return config.harness.name;
   if (part === 'harnessVersion') return config.harness.version;
   if (part === 'model') return config.model;
-  if (part === 'modelEntryVersionId') return config.modelEntryVersionId ?? null;
+  if (part === 'modelEntryVersionId') return config.modelEntryVersionId;
   if (part === 'instructions' || part === 'skillVersionIds' || part === 'seedMemoryVersionId')
-    return config.harnessSettings?.[part] ?? null;
+    return config.harnessSettings[part];
   return config.settings[part];
 }
 
-export interface ForcedSetting {
-  setting: string;
-  reason: string;
-}
-
-/** A setting is forced if one side cannot use the other side's value. */
-export function compareConfigs(one: Compared, other: Compared, forced: ForcedSetting[] = []) {
+export function compareConfigs(one: Compared, other: Compared) {
   const parts = differencesBetween(one, other);
   const finding = findingFor(parts);
   const differences = parts.map((part) => ({
@@ -94,7 +80,6 @@ export function compareConfigs(one: Compared, other: Compared, forced: ForcedSet
     name: configPartNames[part],
     from: value(one, part),
     to: value(other, part),
-    forced: forced.find((item) => item.setting === part)?.reason ?? null,
   }));
   return {
     differences,

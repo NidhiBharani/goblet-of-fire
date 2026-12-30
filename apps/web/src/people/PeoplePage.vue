@@ -150,7 +150,7 @@ function change(person: Person, action: 'activate' | 'decline') {
         loadError || roleError
       }}</ErrorNote>
       <ActionNote v-if="!editing" :failure="failure" :notice="notice" />
-      <ul v-if="manage && waiting.length" class="requests" aria-label="Access requests">
+      <ul v-if="manage && waiting.length" class="stack requests" aria-label="Access requests">
         <li v-for="person in waiting" :key="person.id">
           <AppNote tone="warn">
             <b>{{ person.name }}</b>, {{ person.email }}, is waiting for a role.
@@ -314,11 +314,7 @@ td {
 }
 
 .requests {
-  display: grid;
   gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .who {

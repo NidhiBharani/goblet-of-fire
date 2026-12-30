@@ -13,11 +13,12 @@ import type { PresetOffer } from '@goblet/api/presets';
 import type { Plan } from '@goblet/api/plan';
 import type { Permission } from '@goblet/api/permissions';
 import { taskVersionListSchema } from '@goblet/api/task';
-import { computed, provide, ref, watch } from 'vue';
+import { computed, provide, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ExperimentFailure from './ExperimentFailure.vue';
 import { holds, useSession } from '../access/session';
-import { callApi, reasonOf } from '../api/call-api';
+import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { draftEstimate } from '@goblet/api/estimate';
 import { counted, harnessName, midSentence } from '../ui/words';
@@ -39,59 +40,37 @@ const router = useRouter();
 const inProject = (path: string) => `/projects/${props.projectId}/${path}`;
 const address = () => inProject(`experiments/${props.experimentId}`);
 const { data: experiment, failure, retry, readAgain } = useAnswer(address, experimentSchema);
-const {
-  data: configVersions,
-  failure: noConfigs,
-  retry: retryConfigs,
-  readAgain: readVersionsAgain,
-} = useAnswer(() => address() + '/config-versions', configVersionListSchema);
-const {
-  data: allBuilds,
-  failure: noBuilds,
-  retry: retryBuilds,
-} = useAnswer(
+const configVersions = useAnswer(() => address() + '/config-versions', configVersionListSchema);
+const allBuilds = useAnswer(
   () => (holds(session.value, 'adapter.view') ? '/harness-builds' : undefined),
   harnessBuildListSchema,
 );
-const {
-  data: allModels,
-  failure: noModels,
-  retry: retryModels,
-} = useAnswer(
+const allModels = useAnswer(
   () => (holds(session.value, 'model.view') ? '/model-entries' : undefined),
   modelSchema.array(),
 );
 // Running a saved pair need not grant access to either platform catalogue.
 const harnessBuilds = computed(() =>
   holds(session.value, 'adapter.view')
-    ? allBuilds.value
-    : configVersions.value?.map((v) => ({ id: v.harnessBuildId, ...v.harness })),
+    ? allBuilds.data.value
+    : configVersions.data.value?.map((v) => ({ id: v.harnessBuildId, ...v.harness })),
 );
 const modelEntries = computed(() =>
   holds(session.value, 'model.view')
-    ? allModels.value
-    : configVersions.value?.map((v) => ({ id: v.modelEntryId, name: v.model })),
+    ? allModels.data.value
+    : configVersions.data.value?.map((v) => ({ id: v.modelEntryId, name: v.model })),
 );
 const draft = computed(() => drafts.draftOf(props.experimentId));
 const selectedSet = computed(() => draft.value?.plan.taskSetVersionId);
-const {
-  data: taskVersions,
-  failure: noTasks,
-  retry: retryTasks,
-} = useAnswer(
+const taskVersions = useAnswer(
   () =>
     selectedSet.value
       ? inProject('task-versions?taskSetVersionId=' + selectedSet.value)
       : undefined,
   taskVersionListSchema,
 );
-const {
-  data: limits,
-  failure: noLimits,
-  retry: retryLimits,
-  readAgain: readLimitsAgain,
-} = useAnswer(() => '/experiment-limits', limitsInForceSchema);
-const tasks = computed(() => (selectedSet.value ? taskVersions.value : []));
+const limits = useAnswer(() => '/experiment-limits', limitsInForceSchema);
+const tasks = computed(() => (selectedSet.value ? taskVersions.data.value : []));
 
 watch(
   experiment,
@@ -100,12 +79,8 @@ watch(
   },
   { immediate: true },
 );
-const {
-  data: budget,
-  failure: noBudget,
-  retry: retryBudget,
-  readAgain: refreshBudget,
-} = useAnswer(() => inProject('budget'), projectBudgetSchema);
+const projectBudget = useAnswer(() => inProject('budget'), projectBudgetSchema);
+const budget = projectBudget.data;
 const aboveBudget = computed(() => {
   const cap = draft.value?.plan.execution.spendingCap;
   const left = budget.value?.leftUsd;
@@ -139,25 +114,25 @@ const mayShare = computed(() => mayUsePlan.value && holdsAll('config.edit'));
 provide(mayReset, mayChange);
 const parts = computed(() =>
   experiment.value &&
-  configVersions.value &&
+  configVersions.data.value &&
   harnessBuilds.value &&
   modelEntries.value &&
   tasks.value &&
-  limits.value
+  limits.data.value
     ? {
-        configVersions: configVersions.value,
+        configVersions: configVersions.data.value,
         harnessBuilds: harnessBuilds.value,
         modelEntries: modelEntries.value,
         taskSetChoices: experiment.value.taskSetChoices,
         tasks: tasks.value,
         defaultJudgeId: experiment.value.defaultJudgeId,
-        limits: limits.value,
+        limits: limits.data.value,
         executionDefaults: experiment.value.executionDefaults,
         projectDefaults: experiment.value.projectDefaults ?? null,
       }
     : undefined,
 );
-const changedVersions = computed(() => configVersions.value ?? []);
+const changedVersions = computed(() => configVersions.data.value ?? []);
 const estimate = computed(() => {
   const saved = experiment.value;
   if (!saved || !draft.value || !parts.value) return null;
@@ -214,12 +189,11 @@ const review = computed(() => {
   };
 });
 
-const busy = ref(false);
-const refusal = ref<string>();
+const { busy, failure: refusal, run } = useAction();
 
 async function refreshMatrix(offer?: PresetOffer) {
   const before = draft.value;
-  await readVersionsAgain();
+  await configVersions.readAgain();
   await readAgain();
   const saved = experiment.value;
   if (!saved || failure.value || !before) return;
@@ -245,7 +219,7 @@ async function save(): Promise<void> {
     const body = drafts.toSave(props.experimentId);
     const saved = await callApi('PUT', address(), { body, answer: experimentSchema });
     // The saved plan can name versions that were just made, so they are read first.
-    await readVersionsAgain();
+    await configVersions.readAgain();
     drafts.take(saved);
     await readAgain();
   });
@@ -267,30 +241,30 @@ async function start(): Promise<void> {
 }
 
 /** Does one thing at a time, and shows why when it is refused. */
-async function attempt(action: () => Promise<void>): Promise<void> {
-  busy.value = true;
-  refusal.value = undefined;
-  try {
-    await action();
-  } catch (error) {
-    refusal.value = reasonOf(error);
-    // An admin may have changed a limit since the page was opened.
-    await Promise.all([readLimitsAgain(), refreshBudget()]);
-  } finally {
-    busy.value = false;
-  }
+function attempt(action: () => Promise<void>): Promise<void> {
+  return run(async () => {
+    try {
+      await action();
+    } catch (error) {
+      // An admin may have changed a limit since the page was opened.
+      await Promise.all([limits.readAgain(), projectBudget.readAgain()]);
+      throw error;
+    }
+  });
 }
 
 /** What the plan is built from and could not be read. */
 const unread = computed(() =>
   [
-    { what: 'Configs', reason: noConfigs.value, retry: retryConfigs.value },
-    { what: 'Harness builds', reason: noBuilds.value, retry: retryBuilds.value },
-    { what: 'Models', reason: noModels.value, retry: retryModels.value },
-    { what: 'Tasks', reason: noTasks.value, retry: retryTasks.value },
-    { what: 'Limits', reason: noLimits.value, retry: retryLimits.value },
-    { what: 'Project budget', reason: noBudget.value, retry: retryBudget.value },
-  ].filter(({ reason }) => reason !== undefined),
+    { what: 'Configs', from: configVersions },
+    { what: 'Harness builds', from: allBuilds },
+    { what: 'Models', from: allModels },
+    { what: 'Tasks', from: taskVersions },
+    { what: 'Limits', from: limits },
+    { what: 'Project budget', from: projectBudget },
+  ].flatMap(({ what, from: { failure, retry } }) =>
+    failure.value === undefined ? [] : [{ what, reason: failure.value, retry: retry.value }],
+  ),
 );
 /** One note for all of them: when the API is away, none can be read. */
 const unreadNames = computed(() =>
@@ -396,12 +370,6 @@ const unreadNames = computed(() =>
 </template>
 
 <style scoped>
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 ul {
   margin: 0;
   padding-left: 18px;

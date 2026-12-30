@@ -72,7 +72,7 @@ const comparisons = computed(() =>
     <p v-if="!report.comparison" class="muted">
       Results will appear when the experiment is complete.
     </p>
-    <div v-else class="rows">
+    <div v-else class="rows flush">
       <section
         v-for="c in comparisons"
         :key="c.pair.pair"
@@ -166,14 +166,6 @@ const comparisons = computed(() =>
 </template>
 
 <style scoped>
-.rows > :first-child {
-  padding-top: 0;
-}
-
-.rows > :last-child {
-  padding-bottom: 0;
-}
-
 .rows > * {
   padding: 14px 0;
 }

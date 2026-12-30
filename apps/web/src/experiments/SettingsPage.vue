@@ -9,7 +9,7 @@ import type { ConfigVersionAnswer } from '@goblet/api/config';
 import type { Plan } from '@goblet/api/plan';
 import { ref } from 'vue';
 import DuplicateDialog from './DuplicateDialog.vue';
-import { labelPlan } from './plan-labels';
+import { configsOf } from './plan-labels';
 import { sayDuration, sayTokens } from './estimate-words';
 import { holds, useSession } from '../access/session';
 import SavedPlan from './SavedPlan.vue';
@@ -19,27 +19,9 @@ import SettingsForm from './SettingsForm.vue';
 const session = useSession();
 const copying = ref(false);
 function columns(plan: Plan, versions: ConfigVersionAnswer[], review: PlanReview) {
-  const labels = labelPlan(plan);
-  const byId = new Map(versions.map((v) => [v.versionId, v]));
-  const comparisons = new Map(
-    review.comparisons
-      .filter((c) => c.referenceId === plan.baselineId)
-      .map((c) => [c.configVersionId, c]),
+  return configsOf(plan, versions, review.comparisons).flatMap(({ version, ...one }) =>
+    version ? [{ ...one, version, name: version.name }] : [],
   );
-  return [plan.baselineId, ...plan.compared.map((c) => c.configVersionId)].flatMap((id) => {
-    const version = id && byId.get(id);
-    return id && version
-      ? [
-          {
-            version,
-            id,
-            label: labels.name(id),
-            name: version.name,
-            comparison: comparisons.get(id),
-          },
-        ]
-      : [];
-  });
 }
 
 function figuresOf(review: PlanReview, estimate: Estimate | null) {

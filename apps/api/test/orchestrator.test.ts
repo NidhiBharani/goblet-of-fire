@@ -1,4 +1,4 @@
-import { scriptHarness } from './platform.js';
+import { runConfigName, scriptHarness } from './platform.js';
 import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { Queue } from 'bullmq';
@@ -561,7 +561,7 @@ describe('with the default limits', () => {
       platform.runTrial('Order total', 'Second build'),
     ]);
 
-    expect(second.config.name).toBe('Second build');
+    expect(second.config.name).toBe(runConfigName('Second build'));
     expect(outcome(second)).toEqual(oneAttempt('graded', 'passed'));
     expect(outcome(second)).toEqual(outcome(first));
   });
@@ -621,22 +621,18 @@ test('each installed harness gives a timed trace with usage at the corresponding
   const builds = z
     .array(z.object({ id: z.string(), name: z.string() }))
     .parse(await get('/api/harness-builds'));
-  const sample = z
-    .array(z.object({ modelEntryId: z.string() }))
-    .parse(await get(path + '/config-versions'))[0];
   for (const harness of new Set(builds.map((b) => b.name))) {
     const name = 'Inspection ' + harness;
     expect(
       (
-        await platform.admin.call('POST', path + '/configs', {
+        await platform.admin.call('POST', path + '/harness-configs', {
           name,
           reason: 'Inspect the trace',
-          modelEntryId: sample?.modelEntryId,
           harnessBuildId: builds.find((b) => b.name === harness)?.id,
         })
       ).status,
     ).toBe(201);
-    const trial = await platform.runTrial('Order total', name);
+    const trial = await platform.runTrial('Order total', ['House model', name]);
     const { trace, steps } = lastAttempt(trial);
     expect(trace.every((e) => Number.isFinite(Date.parse(e.time)))).toBe(true);
     expect(trace.filter((e) => e.type === 'message').map((e) => e['sender'])).toEqual(

@@ -1,9 +1,8 @@
 import { describeChanges, stepChanges, workspaceBefore } from './step-changes.js';
-import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { platformCost } from '../experiments/priced-calls.js';
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { admitSpend } from '../experiments/project-budget.js';
-import { backfill, timeline } from './classify.js';
+import { timeline } from './classify.js';
 import { effectiveResult, resultFields } from './effective-result.js';
 import {
   type TrialScoring,
@@ -23,8 +22,8 @@ import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult, type Check, type GradeResult } from '@goblet/contracts';
 import { trialVersions, materializeConfig, resolveConfig } from '../configs/resolve-config.js';
 import { describeVersion, withSaver } from '../models/versions.js';
-import { trialProfiles } from '../configs/lock-profiles.js';
 import {
+  BadRequestException,
   ConflictException,
   HttpStatus,
   Inject,
@@ -84,26 +83,12 @@ export class Trials {
     const terms = await this.checkTask(projectId, taskVersionId, pilot);
     const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };
     const { id } = await this.database.$transaction(async (tx) => {
-      let configVersionId;
-      if ('configVersionId' in versions) {
-        const config = await tx.configVersion.findUnique({
-          where: {
-            id: versions.configVersionId,
-            modelConfigVersionId: null,
-            config: { projectId, archivedAt: null },
-          },
-          select: { id: true },
-        });
-        if (!config) throw new NotFoundException('This project has no such config version.');
-        configVersionId = config.id;
-      } else {
-        const resolved = await resolveConfig(tx, projectId, {
-          modelConfigVersionId: versions.modelConfigVersionId,
-          harnessConfigVersionId: versions.harnessConfigVersionId,
-          ...(memoryPilot ? { overrides: { memoryMode: 'off', seedMemoryVersionId: null } } : {}),
-        });
-        configVersionId = (await materializeConfig(tx, projectId, startedById, resolved)).id;
-      }
+      const resolved = await resolveConfig(tx, projectId, {
+        modelConfigVersionId: versions.modelConfigVersionId,
+        harnessConfigVersionId: versions.harnessConfigVersionId,
+        ...(memoryPilot ? { overrides: { memoryMode: 'off', seedMemoryVersionId: null } } : {}),
+      });
+      const { id: configVersionId } = await materializeConfig(tx, projectId, startedById, resolved);
       return this.planOutsideRun(
         tx,
         projectId,
@@ -160,6 +145,9 @@ export class Trials {
     // Starts of the same task version take turns, so no two get the same index.
     await transaction.$queryRaw`
         SELECT "id" FROM "TaskVersion" WHERE "id" = ${taskVersionId}::uuid FOR NO KEY UPDATE`;
+    const available = { id: taskVersionId, task: availableTask(projectId) };
+    if (!(await transaction.taskVersion.count({ where: available })))
+      throw new BadRequestException('This project has no such task version.');
     // Standalone starts get separate snapshots but share their repetition counter.
     const selection = await transaction.configVersion.findUniqueOrThrow({
       where: { id: configVersionId, config: { projectId } },
@@ -167,19 +155,13 @@ export class Trials {
     });
     const { _max: last } = await transaction.trial.aggregate({
       where: {
-        ...(selection.modelConfigVersionId ? { configVersion: selection } : { configVersionId }),
+        configVersion: selection,
         taskVersionId,
         runId: null,
       },
       _max: { index: true },
     });
     const index = (last.index ?? 0) + 1;
-    const profileFor = await trialProfiles(
-      transaction,
-      projectId,
-      [configVersionId],
-      [taskVersionId],
-    );
     return transaction.trial.create({
       data: {
         ...(await trialVersions(transaction, configVersionId)),
@@ -188,8 +170,7 @@ export class Trials {
         taskVersionId,
         index,
         crossCheckId,
-        terms: terms ?? this.settings.defaultTrialTerms,
-        profileVersionId: profileFor(configVersionId, taskVersionId),
+        terms,
         createdById,
         pilot,
       },
@@ -225,7 +206,6 @@ export class Trials {
                 harnessConfigVersion: { select: componentPin },
               },
             },
-            profileVersion: profileSelection,
             taskVersion: { include: { task: true, state: true } },
             attempts: {
               include: { trace: { orderBy: { position: 'asc' } } },
@@ -244,14 +224,6 @@ export class Trials {
         const score = await transaction.trialScore.findUnique({
           where: { trialId_number: { trialId: id, number } },
         });
-        if (
-          trial &&
-          !trial.labels.length &&
-          resultOf(trial.state, trial.attempts.at(-1))?.startsWith('failed_')
-        ) {
-          await backfill(transaction, id);
-          trial.labels = await transaction.failureLabel.findMany({ where: { trialId: id } });
-        }
         const gradedVersion =
           score && score.taskVersionId !== trial?.taskVersionId
             ? await transaction.taskVersion.findUniqueOrThrow({
@@ -274,8 +246,7 @@ export class Trials {
       },
     );
     if (!trial) throw noSuchTrial();
-    const { index, state, run, place, configVersion, taskVersion, profileVersion, attempts } =
-      trial;
+    const { index, state, run, place, configVersion, taskVersion, attempts } = trial;
     const original = readContent(taskVersion);
     const content =
       gradedVersion && gradedVersion.id !== taskVersion.id ? readContent(gradedVersion) : original;
@@ -321,11 +292,8 @@ export class Trials {
     return {
       memoryUnavailable:
         memory?.support === 'no' ? memory.reason || 'This harness has no memory.' : null,
-      effectiveResult: result,
       settings: configSettingsSchema.parse(configVersion.settings),
-      ...(harness
-        ? { harnessSettings: harnessSettingsSchema.parse(configVersion.harnessSettings) }
-        : {}),
+      harnessSettings: harnessSettingsSchema.parse(configVersion.harnessSettings),
       category: result?.startsWith('failed_')
         ? categorySchema.parse(category?.category ?? 'unknown')
         : null,
@@ -355,7 +323,6 @@ export class Trials {
             ? (trial.diagnoses[0]?.note ?? score?.reason ?? last?.reason ?? null)
             : null,
         reason: score ? score.reason : (last?.reason ?? null),
-        attempts: attempts.map(({ number, ending, reason }) => ({ number, ending, reason })),
       },
       id,
       modelEntryVersionId: trial.modelEntryVersionId,
@@ -382,29 +349,22 @@ export class Trials {
       ...(score && score.number > 1
         ? { scoreVersion: score.number, scoredTaskVersionId: score.taskVersionId }
         : {}),
-      terms: trialTermsSchema.nullable().parse(trial.terms),
+      terms: trialTermsSchema.parse(trial.terms),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
       harness: configVersion.harnessBuild,
-      profileVersionId: trial.profileVersionId,
-      // Historical configs could select a different version for every task.
-      profile: recordedProfile(profileVersion),
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,
         number: configVersion.number,
-        ...(model && harness
-          ? {
-              modelConfigVersionId: model.id,
-              harnessConfigVersionId: harness.id,
-              modelConfigId: model.configId,
-              harnessConfigId: harness.configId,
-              modelConfigName: model.config.name,
-              harnessConfigName: harness.config.name,
-              modelConfigNumber: model.number,
-              harnessConfigNumber: harness.number,
-            }
-          : {}),
+        modelConfigVersionId: model.id,
+        harnessConfigVersionId: harness.id,
+        modelConfigId: model.configId,
+        harnessConfigId: harness.configId,
+        modelConfigName: model.config.name,
+        harnessConfigName: harness.config.name,
+        modelConfigNumber: model.number,
+        harnessConfigNumber: harness.number,
       },
       task: {
         versionId: taskVersion.id,
@@ -419,7 +379,7 @@ export class Trials {
       totals: totals.ofTrial,
       attempts: attempts.map((attempt) => ({
         number: attempt.number,
-        startedAt: attempt.startedAt?.toISOString() ?? null,
+        startedAt: attempt.startedAt.toISOString(),
         state: attempt.state,
         ending: attempt.ending,
         reason: attempt.reason,

@@ -25,7 +25,6 @@ export const crossCheckEstimateSchema = estimateSchema.extend({
 export type CrossCheckEstimate = z.infer<typeof crossCheckEstimateSchema>;
 const member = z.object({
   trialId: z.string(),
-  profile: trialSchema.shape.profile,
   state: trialStateSchema,
   result: trialResultSchema.nullable(),
 });

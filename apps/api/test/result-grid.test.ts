@@ -244,7 +244,6 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
         name,
         versionId,
         number: 1,
-        configs: rows.map(({ configVersionId }) => ({ configVersionId })),
       },
     ],
   });
@@ -266,7 +265,6 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
   for (const row of rows)
     expect(file.trials.find((t) => t.configVersionId === row.configVersionId)).toMatchObject({
       taskVersionId: versionId,
-      profile: row.profile,
     });
   for (const row of rows) {
     expect(row.config).toMatchObject(pair);
@@ -277,10 +275,10 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
       tokens: 4560,
       costUsd: null,
     });
-    expect(row.countedAsFailures?.durationMs).toBeGreaterThan(0);
+    expect(row.countedAsFailures.durationMs).toBeGreaterThan(0);
     expect(row.trials).toHaveLength(5);
   }
-  const selected = rows.find((row) => row.countedAsFailures?.passed === 5);
+  const selected = rows.find((row) => row.countedAsFailures.passed === 5);
   if (!selected) throw new Error('No config passed all five refund trials');
   const save = address + '/results/save-configs';
   const input = {

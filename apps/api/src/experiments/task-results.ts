@@ -1,7 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { createHarnessConfig, createModelConfig } from '../configs/components.js';
 import { harnessSettingsSchema, modelSettingsSchema } from '../configs/config.schema.js';
-import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { readAttemptUsage, type AttemptUsage } from './comparison-request.js';
 import {
@@ -40,7 +39,6 @@ export async function readTaskResults(
           config: { select: { name: true } },
         },
       },
-      profileVersion: profileSelection,
       taskVersionId: true,
       taskVersion: { select: { task: { select: { name: true } } } },
       ...resultFields(scoring?.number ?? 1),
@@ -77,8 +75,7 @@ export async function readTaskResults(
       const configs = order.map((configVersionId) => {
         const rows = configVersionId && byConfig.get(configVersionId);
         if (!configVersionId || !rows || !rows[0]) throw new Error('Missing config trials');
-        // A historical config can have a different profile on every task.
-        const { configVersion, profileVersion } = rows[0];
+        const { config, number, ...pair } = rows[0].configVersion;
         const trials = rows.map(({ id, index, place, attempts, scores, diagnoses }) => {
           const last = attempts.at(-1);
           const result = effectiveResult(last?.ending, scores[0], diagnoses[0]);
@@ -98,15 +95,10 @@ export async function readTaskResults(
           configVersionId,
           config: {
             versionId: configVersionId,
-            name: configVersion.config.name,
-            number: configVersion.number,
-            ...(configVersion.modelConfigVersionId &&
-              configVersion.harnessConfigVersionId && {
-                modelConfigVersionId: configVersion.modelConfigVersionId,
-                harnessConfigVersionId: configVersion.harnessConfigVersionId,
-              }),
+            name: config.name,
+            number,
+            ...pair,
           },
-          profile: recordedProfile(profileVersion),
           countedAsFailures,
           leftOut: figures(trials, true),
           notScored: countedAsFailures.notScored,
@@ -165,8 +157,7 @@ export async function saveEvaluatedConfigs(
         where: { id: configVersionId, contentHash, config: { projectId } },
       })
     : null;
-  if (!snapshot?.modelEntryVersionId || !snapshot.harnessConfigVersionId)
-    throw new ConflictException('This run has no scored evidence for these settings.');
+  if (!snapshot) throw new ConflictException('This run has no scored evidence for these settings.');
   const saved: SavedConfigs = {};
   if (modelName)
     saved.model = await createModelConfig(tx, projectId, actorId, {

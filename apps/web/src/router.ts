@@ -195,12 +195,6 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'config.edit' } },
     },
     {
-      path: '/projects/:projectId/:kind(model-configs|harness-configs)/:configId/:versionId/edit',
-      component: page(() => import('./configs/ConfigVersionPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.edit' } },
-    },
-    {
       path: '/projects/:projectId/:kind(model-configs|harness-configs)/:configId/:versionId?',
       component: page(() => import('./configs/ConfigVersionPage.vue')),
       props: true,

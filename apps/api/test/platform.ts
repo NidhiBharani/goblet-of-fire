@@ -117,14 +117,9 @@ export class Platform {
     private readonly env: Record<string, string>,
   ) {}
 
-  /** `prepare` gets the empty database first, to put in it what an earlier platform left. */
-  static async start(
-    env: Record<string, string> = {},
-    prepare?: (databaseUrl: string) => void,
-  ): Promise<Platform> {
+  static async start(env: Record<string, string> = {}): Promise<Platform> {
     return measure('start', async () => {
       const [postgres, redis] = await Promise.all([startPostgres(), startRedis()]);
-      prepare?.(postgres.url);
       runPrisma(postgres.url, 'migrate', 'deploy');
       return new Platform(postgres, redis, {
         DATABASE_URL: postgres.url,
@@ -197,6 +192,31 @@ export async function sampleProject(visitor: Visitor): Promise<string> {
 
 const versionsSchema = z.array(z.object({ versionId: z.string(), name: z.string() }));
 
+/** What each config of the tests runs: a model config and a harness config that setup makes. */
+const testConfigs = {
+  'House config': ['House model', 'House harness'],
+  'Second model': ['Second model', 'House harness'],
+  'Second build': ['House model', 'Second build'],
+  'Second model and build': ['Second model', 'Second build'],
+  'Fewer steps': ['House model', 'Fewer steps'],
+  'Script tools': ['House model', 'Script tools'],
+  'Script comparison': ['Second model', 'Script tools'],
+} as const;
+type NamedPair = readonly [model: string, harness: string];
+/** One of the configs of the tests, or the pair with these names. */
+export type TestConfig = keyof typeof testConfigs | NamedPair;
+
+function pairOf(config: TestConfig): NamedPair {
+  return typeof config === 'string' ? testConfigs[config] : config;
+}
+
+/** The name that the platform gives the config of a run. */
+export function runConfigName(config: TestConfig): string {
+  return pairOf(config)
+    .map((name) => name + ' v1')
+    .join(' / ');
+}
+
 export async function savedPair(
   visitor: Visitor,
   root: string,
@@ -217,21 +237,22 @@ export async function savedPair(
   };
 }
 
-/** The config version and the task version with these names: the seeded ones, unless named. */
+export function testPair(visitor: Visitor, root: string, config: TestConfig) {
+  return savedPair(visitor, root, ...pairOf(config));
+}
+
+/** The config and the task version with these names: the seeded ones, unless named. */
 export async function versionsToRun(
   visitor: Visitor,
   projectId: string,
   taskName = 'Order total',
-  configName = 'House config',
-): Promise<{ configVersionId: string; taskVersionId: string }> {
-  const list = async (kind: string) =>
-    versionsSchema.parse((await visitor.call('GET', `/api/projects/${projectId}/${kind}`)).body);
-  const config = (await list('configs')).find(({ name }) => name === configName);
-  const task = (await list('tasks')).find(({ name }) => name === taskName);
-  if (!config || !task) {
-    throw new Error(`The project has no config "${configName}", or no task "${taskName}"`);
-  }
-  return { configVersionId: config.versionId, taskVersionId: task.versionId };
+  config: TestConfig = 'House config',
+) {
+  const root = '/api/projects/' + projectId;
+  const tasks = versionsSchema.parse((await visitor.call('GET', root + '/tasks')).body);
+  const task = tasks.find(({ name }) => name === taskName);
+  if (!task) throw new Error(`The project has no task "${taskName}"`);
+  return { ...(await testPair(visitor, root, config)), taskVersionId: task.versionId };
 }
 
 const HOUR_MS = 3_600_000;

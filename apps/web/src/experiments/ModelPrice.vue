@@ -6,16 +6,18 @@ import FormField from '../ui/FormField.vue';
 const props = defineProps<{ id: string; name: string; price: Price | undefined }>();
 const prices = defineModel<Plan['prices']>({ required: true });
 // A partial pair has no price. Keep the entered half while the second field is being edited.
-const pair = ref<Partial<Price>>({ ...props.price });
+const pair = ref<Partial<Record<keyof Price, number | null | undefined>>>({ ...props.price });
+const fields = [
+  { key: 'inputUsdPerMillion', label: 'Input, $ per million', empty: 'Unknown' },
+  { key: 'cachedInputUsdPerMillion', label: 'Cached input, $ per million', empty: 'Input rate' },
+  { key: 'outputUsdPerMillion', label: 'Output, $ per million', empty: 'Unknown' },
+] as const;
 function update(key: keyof Price, event: Event) {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
-  if (input.value && input.validity.valid) pair.value[key] = input.valueAsNumber;
-  else if (key === 'inputUsdPerMillion') delete pair.value.inputUsdPerMillion;
-  else if (key === 'cachedInputUsdPerMillion') delete pair.value.cachedInputUsdPerMillion;
-  else delete pair.value.outputUsdPerMillion;
+  pair.value[key] = input.value && input.validity.valid ? input.valueAsNumber : undefined;
   const { inputUsdPerMillion, cachedInputUsdPerMillion, outputUsdPerMillion } = pair.value;
-  if (inputUsdPerMillion === undefined || outputUsdPerMillion === undefined) {
+  if (inputUsdPerMillion == null || outputUsdPerMillion == null) {
     const { [props.id]: previous, ...others } = prices.value;
     if (previous) prices.value = others;
   } else
@@ -31,37 +33,15 @@ function update(key: keyof Price, event: Event) {
     <p>
       <b>{{ name }}</b> <span v-if="!price" class="muted">Price unknown</span>
     </p>
-    <FormField v-slot="{ field }" label="Input, $ per million">
+    <FormField v-for="{ key, label, empty } in fields" :key="key" v-slot="{ field }" :label>
       <input
         v-bind="field"
         type="number"
         min="0"
         step="any"
-        placeholder="Unknown"
-        :value="pair.inputUsdPerMillion"
-        @input="update('inputUsdPerMillion', $event)"
-      />
-    </FormField>
-    <FormField v-slot="{ field }" label="Cached input, $ per million">
-      <input
-        v-bind="field"
-        type="number"
-        min="0"
-        step="any"
-        placeholder="Input rate"
-        :value="pair.cachedInputUsdPerMillion"
-        @input="update('cachedInputUsdPerMillion', $event)"
-      />
-    </FormField>
-    <FormField v-slot="{ field }" label="Output, $ per million">
-      <input
-        v-bind="field"
-        type="number"
-        min="0"
-        step="any"
-        placeholder="Unknown"
-        :value="pair.outputUsdPerMillion"
-        @input="update('outputUsdPerMillion', $event)"
+        :placeholder="empty"
+        :value="pair[key]"
+        @input="update(key, $event)"
       />
     </FormField>
   </div>

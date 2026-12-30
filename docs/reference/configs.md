@@ -39,7 +39,6 @@ Reading and resolving require `config.view`. Creating reusable versions requires
 | `POST /{library}/{configId}/versions` | Replace `name` with the latest `baseVersionId`. Supply the pin, complete settings and reason. Use `model-configs` or `harness-configs` for `{library}`. |
 
 - **Stale edit.** HTTP 409 means the base has changed. Reload. If the edit intentionally starts from an older version of this config, also send its ID as `basedOnVersionId`.
-- **Legacy creation.** Fresh projects return HTTP 410 for otherwise valid `POST /configs` and `POST /profiles`.
 
 [Version schemas](../../apps/api/src/configs/config.schema.ts) · [Component routes](../../apps/api/src/configs/components.controller.ts)
 

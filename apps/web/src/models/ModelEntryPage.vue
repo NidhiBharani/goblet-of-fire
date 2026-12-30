@@ -27,6 +27,7 @@ import PageHead from '../ui/PageHead.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { inWords } from '../ui/words';
+import ChargedProject from './ChargedProject.vue';
 import CapabilityTests from './CapabilityTests.vue';
 import ModelEditor from './ModelEditor.vue';
 import RunCapabilityTest from './RunCapabilityTest.vue';
@@ -59,7 +60,7 @@ const dirty = ref(false);
 const results = ref<CapabilityResult[]>();
 const notice = ref('');
 const pages = ref('');
-const projectId = ref(session.value?.projects.find((p) => !p.demo)?.id);
+const projectId = ref<string>();
 const modal = ref<'disable' | 'web' | 'restore'>();
 const restoring = ref<ModelVersion>();
 const reason = ref('');
@@ -303,7 +304,6 @@ const actions = { disable, restore, web: draft };
             >
           </dd>
         </dl>
-        <AppNote v-if="model.requiresRescore" tone="warn">Rescore required</AppNote>
       </AppCard>
     </ModelEditor>
     <ModalDialog v-if="modal" v-slot="{ close: dismiss }" :title="titles[modal]" @close="close">
@@ -323,17 +323,7 @@ const actions = { disable, restore, web: draft };
         /></FormField>
         <template v-else>
           <p>The default model drafts a new version. Review its sources before approval.</p>
-          <FormField v-slot="{ field }" label="Project charged for the draft">
-            <select v-bind="field" v-model="projectId">
-              <option
-                v-for="p in session?.projects.filter((p) => !p.demo)"
-                :key="p.id"
-                :value="p.id"
-              >
-                {{ p.name }}
-              </option>
-            </select>
-          </FormField>
+          <ChargedProject v-model="projectId" label="Project charged for the draft" />
           <FormField
             v-slot="{ field }"
             label="Documentation pages"

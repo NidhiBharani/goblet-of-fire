@@ -1,6 +1,6 @@
+import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
-import { z } from 'zod';
 import {
   experimentListSchema,
   experimentTrialsSchema,
@@ -8,7 +8,15 @@ import {
 import type { Execution } from '../src/experiments/plan.js';
 import { trialSchema } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
+import {
+  newPassword,
+  Platform,
+  runConfigName,
+  sampleProject,
+  testPair,
+  usePasswordLink,
+  Visitor,
+} from './platform.js';
 
 const testPassword = newPassword();
 
@@ -271,28 +279,23 @@ test('a lowered token limit marks the drafts whose configs are above it', async 
   const draft = await makeDraft(engineer, project, small);
   await setLimits({ tokensPerTrial: 150_000 });
 
-  const reasons = ['House config', 'Second model'].map(
-    (name) => `${name} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`,
+  const reasons = (['House config', 'Second model'] as const).map(
+    (config) =>
+      `${runConfigName(config)} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`,
   );
   expect(await blockedBy(draft)).toEqual(reasons);
   expect(await marksInList(draft)).toEqual(reasons);
   expect((await engineer.call('POST', `${draft}/start`)).status).toBe(409);
 
   // A config that comes into a plan is held to the limit too.
-  const { name, plan } = await readExperiment(engineer, draft);
-  const configs = (await engineer.call('GET', `/api/projects/${project}/configs`)).body;
-  const steps = z
-    .array(z.object({ name: z.string(), versionId: z.string() }))
-    .parse(configs)
-    .find((one) => one.name === 'Second build')?.versionId;
-  const compared = [...plan.compared, { configVersionId: steps, label: 'New' }];
-  expect(await engineer.call('PUT', draft, { name, plan: { ...plan, compared } })).toMatchObject({
-    status: 400,
-    body: {
-      message:
-        'Second build v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara.',
-    },
+  const pair = await testPair(engineer, `/api/projects/${project}`, 'Second build');
+  const preview = await engineer.call('POST', `${draft}/matrix/preview`, {
+    modelConfigVersionIds: [pair.modelConfigVersionId],
+    harnessConfigVersionIds: [pair.harnessConfigVersionId],
+    settings: {},
   });
+  const [cell] = matrixAnswerSchema.parse(preview.body).matrix.cells;
+  expect(cell?.reason).toContain('at most 150,000');
 });
 
 test('a change above a lowered limit is refused even when it looks the same rounded', async () => {
@@ -349,8 +352,8 @@ test('locking copies the execution settings to every trial as its terms', async 
   };
   const trials = await trialsOf(address);
   expect(Object.fromEntries(trials.map(({ config, terms }) => [config.name, terms]))).toEqual({
-    'House config': { ...terms, stepBudget: 30, tokenBudget: 200_000 },
-    'Fewer steps': { ...terms, stepBudget: 20, tokenBudget: 200_000 },
+    [runConfigName('House config')]: { ...terms, stepBudget: 30, tokenBudget: 200_000 },
+    [runConfigName('Fewer steps')]: { ...terms, stepBudget: 20, tokenBudget: 200_000 },
   });
 });
 

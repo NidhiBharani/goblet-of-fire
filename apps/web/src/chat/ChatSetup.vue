@@ -231,10 +231,6 @@ function save() {
   </ModalDialog>
 </template>
 <style scoped>
-fieldset {
-  min-width: 0;
-  margin: 0;
-}
 details[open] > * + * {
   margin-top: 10px;
 }

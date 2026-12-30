@@ -23,7 +23,7 @@ const labelOf = ({ result, state }: TaskTrial) =>
 <template>
   <AppCard v-if="failure || configs.length" title="Task trials">
     <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
-    <ul v-else class="rows">
+    <ul v-else class="rows flush">
       <li v-for="config in configs" :key="config.id" class="stack">
         <div class="split">
           <ConfigName :name="config.name" :place="config.place" />
@@ -56,14 +56,6 @@ const labelOf = ({ result, state }: TaskTrial) =>
 <style scoped>
 .rows > li.stack {
   gap: 6px;
-}
-
-.rows > li:first-child {
-  padding-top: 0;
-}
-
-.rows > li:last-child {
-  padding-bottom: 0;
 }
 
 .trials {

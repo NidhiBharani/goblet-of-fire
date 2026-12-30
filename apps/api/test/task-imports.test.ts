@@ -1,8 +1,5 @@
 import { startGradingService } from './services.js';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, expect } from 'vitest';
 import readExcel from 'read-excel-file/node';
 import writeExcel, { type Row } from 'write-excel-file/node';
@@ -16,7 +13,6 @@ import {
 
 const manifest = `key: SUM-01
 name: Add three amounts
-agent: Retired helper
 tags: { focus: Arithmetic, measures: control }
 review_mode: none
 network: { policy: no_internet }
@@ -78,10 +74,8 @@ function zip(extra?: { name: string; text: string; link?: boolean }) {
   form.append('zip', new Blob([new Uint8Array(data)]), 'tasks.zip');
   return form;
 }
-test('folder, archive and private server imports use one atomic import and keep prior versions', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'goblet-import-'));
-  const root = join(directory, 'private');
-  const platform = await Platform.start({ TASKS_FOLDER: root });
+test('folder and archive imports use one atomic import and keep prior versions', async () => {
+  const platform = await Platform.start();
   const { app, origin } = await platform.startApi();
   try {
     const admin = new Visitor(origin);
@@ -95,17 +89,6 @@ test('folder, archive and private server imports use one atomic import and keep 
     const other = await admin.call('POST', base + '/task-sets', { name: 'Arithmetic' });
     const { id: taskSetId } = z.object({ id: z.guid() }).parse(other.body);
     const target = path + '?taskSetId=' + taskSetId;
-    const serverFolder = path + '/shipped?taskSetId=' + taskSetId;
-    expect(await admin.call('POST', serverFolder)).toMatchObject({
-      status: 422,
-      body: { problems: [{ message: 'Cannot read the configured task import folder.' }] },
-    });
-    mkdirSync(root);
-    expect(await admin.call('POST', serverFolder)).toMatchObject({
-      status: 201,
-      body: { items: [] },
-    });
-    const agents = await admin.call('GET', base + '/agents');
     const preview = await admin.upload(target, folder());
     expect(preview.body).toMatchObject({
       taskSetId,
@@ -145,9 +128,7 @@ test('folder, archive and private server imports use one atomic import and keep 
     expect((await list()).find((t) => t.taskId === draft?.taskId)).toMatchObject({
       taskSetId,
       key: 'SUM-01',
-      agent: null,
     });
-    expect(await admin.call('GET', base + '/agents')).toEqual(agents);
     const versions = base + '/tasks/' + (draft?.taskId ?? '') + '/versions';
     const saved = await admin.call('POST', versions, {
       note: 'First version',
@@ -161,17 +142,14 @@ test('folder, archive and private server imports use one atomic import and keep 
     expect(await admin.upload(target + '&confirm=' + archive.token, zip())).toMatchObject({
       body: [{ taskId: draft?.taskId, basedOnVersionId: versionId }],
     });
-    mkdirSync(join(root, 'SUM-01/solution'), { recursive: true });
-    for (const [name, text] of Object.entries(files))
-      writeFileSync(join(root, 'SUM-01', name), text);
     const before = await list();
     await platform.setUp({ samples: true });
     expect(await list()).toEqual(before);
-    const repeat = importPreviewSchema.parse((await admin.call('POST', serverFolder)).body);
+    const repeat = importPreviewSchema.parse((await admin.upload(target, folder())).body);
     expect(repeat.items).toMatchObject([
       { action: 'update', taskId: draft?.taskId, hasDraft: true },
     ]);
-    expect(await admin.call('POST', serverFolder + '&confirm=' + repeat.token)).toMatchObject({
+    expect(await admin.upload(target + '&confirm=' + repeat.token, folder())).toMatchObject({
       body: [{ source: 'imported', basedOnVersionId: versionId }],
     });
     expect((await admin.call('GET', versions)).body).toHaveLength(1);
@@ -219,16 +197,13 @@ test('folder, archive and private server imports use one atomic import and keep 
     expect((await admin.call('GET', privateDraft)).body).toMatchObject({
       content: { reasoning: 'Keep this edit' },
     });
-    symlinkSync(root, join(root, 'link'));
-    expect((await admin.call('POST', serverFolder)).status).toBe(422);
   } finally {
     await app.close();
     await platform.stop();
-    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test('one folder ignores legacy agent names and reports invalid limits, network, duplicates and patterns together', async () => {
+test('one folder reports invalid limits, network, duplicates and patterns together', async () => {
   const grading = await startGradingService();
   const platform = await Platform.start({ GRADING_URL: grading.url });
   const { app, origin } = await platform.startApi();

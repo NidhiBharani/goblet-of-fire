@@ -32,14 +32,10 @@ async function projects() {
 }
 
 /** What a list route answers: at least the id of each version it names. */
-async function list(kind: 'configs' | 'tasks') {
+async function list(kind: string) {
   const { status, body } = await admin.call('GET', `${project}/${kind}`);
   expect(status).toBe(200);
   return z.array(z.looseObject({ versionId: z.string() })).parse(body);
-}
-
-async function readAgents() {
-  return z.array(z.looseObject({ id: z.string() })).parse(await read('agents'));
 }
 
 async function read(path: string): Promise<unknown> {
@@ -64,46 +60,8 @@ function firstManifest(): unknown {
 const anyId: unknown = expect.any(String);
 const hash: unknown = expect.stringMatching(/^[0-9a-f]{64}$/);
 
-test('the first start seeds one project with one config, on the harness its manifest names', async () => {
-  const harness = z.object({ name: z.string(), version: z.string() }).parse(firstManifest());
-
+test('the first start seeds one project', async () => {
   expect((await projects()).map(({ name }) => name)).toEqual(['Sample project']);
-  const configs = await list('configs');
-  expect(configs).toEqual([
-    {
-      versionId: anyId,
-      configId: anyId,
-      ownerId: anyId,
-      name: 'House config',
-      number: 1,
-      harness,
-      model: 'gpt-6-luna',
-    },
-  ]);
-
-  // The defaults on the Settings sheet. Null is the model's own default.
-  expect(await read(`config-versions/${configs[0]?.versionId ?? ''}`)).toEqual({
-    ...configs[0],
-    note: 'Made by setup',
-    startedFromId: null,
-    warning: null,
-    savedById: null,
-    createdAt: anyId,
-    contentHash: hash,
-    harnessBuildId: anyId,
-    modelEntryId: anyId,
-    settings: {
-      temperature: null,
-      thinkingEffort: null,
-      maxOutputTokens: null,
-      stepBudget: 30,
-      tokenBudget: 200_000,
-      memoryMode: 'on',
-      tools: null,
-      skills: 'own_and_profile',
-      profiles: { mode: 'none' },
-    },
-  });
 });
 
 test('setup pins a runnable House pair and four starter harnesses with independent resources', async () => {
@@ -154,13 +112,14 @@ test('setup pins a runnable House pair and four starter harnesses with independe
       memoryMode: 'on',
       stepBudget: 30,
       tokenBudget: 200000,
+      tools: null,
+      skills: 'own_and_profile',
       skillVersionIds: [],
     },
   });
 });
 
-test('the sample project starts without agents or deployments', async () => {
-  expect(await readAgents()).toEqual([]);
+test('the sample project starts without deployments', async () => {
   expect(await read('deployments')).toEqual([]);
 });
 
@@ -172,7 +131,6 @@ test('the first start seeds one task in Project tasks, with all checks and no in
       taskId: anyId,
       name: 'Order total',
       number: 1,
-      agent: null,
       taskSetName: 'Project tasks',
       tags: { focus: 'File analysis', measures: 'control' },
       checkTypes: ['final_answer_matches'],
@@ -185,7 +143,6 @@ test('the first start seeds one task in Project tasks, with all checks and no in
     versionId: tasks[0]?.versionId,
     name: 'Order total',
     number: 1,
-    agent: null,
     taskSetName: 'Project tasks',
     tags: { focus: 'File analysis', measures: 'control' },
     note: 'Made by setup',
@@ -214,10 +171,8 @@ test('the first start seeds one task in Project tasks, with all checks and no in
 test('starting again changes nothing', async () => {
   const readAll = async () => [
     await projects(),
-    await list('configs'),
     await read('model-config-versions'),
     await read('harness-config-versions'),
-    await readAgents(),
     await list('tasks'),
   ];
   const before = await readAll();
@@ -227,7 +182,7 @@ test('starting again changes nothing', async () => {
   expect(await readAll()).toEqual(before);
 });
 
-test.each(['config-versions', 'task-versions'])(
+test.each(['model-config-versions', 'harness-config-versions', 'task-versions'])(
   'a version that is not there (%s)',
   async (kind) => {
     for (const id of ['not-an-id', '00000000-0000-7000-8000-000000000000']) {

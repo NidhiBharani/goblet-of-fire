@@ -54,6 +54,12 @@ export function inWords(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** A thinking effort as people read it. Without one the model decides. */
+export function effortName(effort: string | null): string {
+  if (effort === 'none') return 'No thinking';
+  return effort === 'xhigh' ? 'Extra high' : inWords(effort ?? 'Model default');
+}
+
 /** One or more of a thing, as in "1 task" and "1,200 tasks". */
 export function counted(count: number, noun: string, plural = noun + 's'): string {
   return `${count.toLocaleString('en')} ${count === 1 ? noun : plural}`;

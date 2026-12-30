@@ -75,13 +75,7 @@ test('publication preserves the planned comparisons, run history and first versi
     number: 1,
     state: 'published',
     publishedBy: publisher,
-    agents: [],
-    taskVersions: plan.tasks.map(({ taskVersionId }) => ({
-      versionId: taskVersionId,
-      configs: [plan.baselineId, ...plan.compared.map((v) => v.configVersionId)].map(
-        (configVersionId) => ({ configVersionId, profile: null }),
-      ),
-    })),
+    taskVersions: plan.tasks.map(({ taskVersionId }) => ({ versionId: taskVersionId })),
     comparison: countedAsFailures,
   });
   expect((await platform.engineer.call('GET', report)).body).toEqual(first);
@@ -91,12 +85,10 @@ test('publication preserves the planned comparisons, run history and first versi
   });
   const parsed = z
     .object({
-      resultsByAgent: z.array(z.unknown()),
       chosenTrials: z.array(z.unknown()),
       limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
     })
     .parse(first);
-  expect(parsed.resultsByAgent).toHaveLength(3);
   expect(parsed.chosenTrials).toHaveLength(2);
   expect(parsed.limitations.slice(0, 6)).toEqual(
     [
@@ -153,11 +145,11 @@ test('publication preserves the planned comparisons, run history and first versi
     planned: true,
     a: {
       taskSet: { id: plan.taskSetVersionId },
-      taskVersions: plan.tasks.map(() => ({ profile: null })),
+      taskVersions: plan.tasks.map(({ taskVersionId }) => ({ versionId: taskVersionId })),
     },
     b: {
       taskSet: { id: plan.taskSetVersionId },
-      taskVersions: plan.tasks.map(() => ({ profile: null })),
+      taskVersions: plan.tasks.map(({ taskVersionId }) => ({ versionId: taskVersionId })),
     },
     verdict: 'better',
     oneThingChanged: true,

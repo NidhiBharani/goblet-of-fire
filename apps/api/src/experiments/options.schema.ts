@@ -65,7 +65,7 @@ export const storedSetupSchema = z.object({
     .extend({ matrixRequest: matrixRequestSchema.optional() }),
 });
 export const setupSchema = storedSetupSchema.extend({
-  plan: storedSetupSchema.shape.plan.omit({ sourceProfiles: true }).strip(),
+  plan: storedSetupSchema.shape.plan.strip(),
 });
 export type Setup = z.infer<typeof setupSchema>;
 export const setupsSchema = z.array(setupSchema);

@@ -1,16 +1,22 @@
-import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import type {
+  ConfigVersionAnswer,
+  HarnessBuildSummary,
+  ModelEntrySummary,
+} from '../configs/config.schema.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import type { CopyPreview } from './experiment.schema.js';
 import { findMisfits } from './find-misfits.js';
 import type { Plan } from './plan.js';
-import { variableOf, unavailableConfig, type PresetParts } from './presets.js';
+import { variableOf, unavailableConfig } from './presets.js';
 import { reviewSettings, tasksToPlan, type SettingName, type SettingsBasis } from './settings.js';
 
 /** What the preview shows as components of their own, whether or not they have their defaults. */
 const shownApart: SettingName[] = ['tasksUsed', 'trialsPerMainTask', 'trialsPerOtherTask'];
 
-interface Parts extends Pick<PresetParts, 'harnessBuilds' | 'modelEntries'> {
+interface Parts {
+  harnessBuilds: HarnessBuildSummary[];
+  modelEntries: ModelEntrySummary[];
   configVersions: ConfigVersionAnswer[];
   /** Every version of the project's tasks, each task's newest first. */
   taskVersions: TaskVersionSummary[];
@@ -35,12 +41,13 @@ export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'>
     configs: planned.flatMap(({ configVersionId, label }) => {
       const version = configVersions.find(({ versionId }) => versionId === configVersionId);
       if (!version) return [];
-      const { configId, versionId, name, number, harness, model } = version;
+      const { configId, versionId, ownerId, name, number, harness, model } = version;
       const unavailable = unavailableConfig(version, parts);
       return [
         {
           configId,
           versionId,
+          ownerId,
           name,
           number,
           harness,

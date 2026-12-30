@@ -54,7 +54,7 @@ const run = z.object({
   role: z.enum(['baseline', 'reference', 'compared']),
   experiment: dashboard.experiment,
   configVersion: configSummarySchema
-    .omit({ configId: true, archivedAt: true, ownerId: true })
+    .omit({ configId: true, ownerId: true })
     .extend({ versionId: id }),
   scoreVersion: z.int().positive(),
   endedAt: z.string().nullable(),
@@ -299,7 +299,6 @@ export function registerAnalysis(server: McpServer, call: Call) {
         experimentId: id.optional(),
         config: id.optional(),
         configVersionId: id.optional(),
-        agent: id.optional(),
         model: z.string().optional(),
         harness: z.string().optional(),
       }),
@@ -307,7 +306,7 @@ export function registerAnalysis(server: McpServer, call: Call) {
     (input) =>
       tool(async () => {
         const params = query(input);
-        for (const key of ['config', 'model', 'harness', 'agent'] as const)
+        for (const key of ['config', 'model', 'harness'] as const)
           if (input[key]) params.set(key, input[key]);
         if (input.experimentId) params.set('experiment', input.experimentId);
         if (input.configVersionId) params.set('config-version', input.configVersionId);

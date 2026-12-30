@@ -7,7 +7,7 @@ import { callApi } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { deployments, channelName } from '../chat/deployments';
 import { useAction } from '../api/use-action';
-import type { PlanLabels } from '../experiments/plan-labels';
+import { inPlanOrder, type PlanLabels } from '../experiments/plan-labels';
 import { showMoment } from '../experiments/show-moment';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -37,11 +37,7 @@ const options: { value: Decision; name: string; text: string }[] = [
   { value: 'drop', name: names.drop, text: 'No change to what is live' },
   { value: 'more_evidence', name: names.more_evidence, text: 'Decide after another run' },
 ];
-const configs = computed(() =>
-  props.report.configs.toSorted(
-    (a, b) => props.labels.place(a.versionId) - props.labels.place(b.versionId),
-  ),
-);
+const configs = computed(() => inPlanOrder(props.report.configs, props.labels, (c) => c.versionId));
 const { library } = useMatrixLibrary(props.projectId);
 const playable = computed(() =>
   configs.value.flatMap((c) => {

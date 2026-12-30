@@ -37,7 +37,7 @@ const toList = computed(() => ({
 const pair = computed(() => !props.runId && !!route.query.a && !!route.query.b);
 const list = computed(() => !props.runId && !pair.value);
 const root = computed(() => '/projects/' + props.projectId);
-const filters = ['config', 'model', 'harness', 'agent', 'config-version'];
+const filters = ['config', 'model', 'harness', 'config-version'];
 const { data, failure, retry } = useAnswer(() => {
   const params = new URLSearchParams({
     scoring: scoring.value,
@@ -94,16 +94,7 @@ const fields = computed(() => {
       key: 'harness',
       options: new Map(configs.map((c) => [c.harness.name, harnessName(c.harness.name)])),
     },
-    {
-      label: 'Agent',
-      key: 'agent',
-      options: new Map(
-        choices.value.flatMap((r) =>
-          r.taskVersions.flatMap(({ agent }) => (agent ? [[agent.id, agent.name] as const] : [])),
-        ),
-      ),
-    },
-  ].filter((f) => f.key !== 'agent' || f.options.size);
+  ];
 });
 const filtered = computed(() => filters.some((key) => route.query[key]));
 const title = computed(() => {

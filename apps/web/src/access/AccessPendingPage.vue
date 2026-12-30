@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { reasonOf } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import AuthLayout from './AuthLayout.vue';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -17,15 +16,13 @@ const {
   retry: retryAdmins,
 } = useAnswer(() => '/access-contacts', contacts);
 const router = useRouter();
-const failure = ref<string>();
+const { busy, failure, run } = useAction();
 
-async function leave(): Promise<void> {
-  try {
+function leave() {
+  return run(async () => {
     await signOut();
     await router.push({ name: 'sign-in' });
-  } catch (error) {
-    failure.value = reasonOf(error);
-  }
+  });
 }
 </script>
 
@@ -52,7 +49,7 @@ async function leave(): Promise<void> {
       }}</ErrorNote>
       <div class="page-actions">
         <button class="button" type="button" @click="router.push('/')">Check access</button>
-        <button class="button" type="button" @click="leave">Sign out</button>
+        <button class="button" type="button" :disabled="busy" @click="leave">Sign out</button>
       </div>
     </div>
   </AuthLayout>

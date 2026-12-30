@@ -191,18 +191,6 @@ export async function dashboard(
       endedAt: r.endedAt,
       openAt: open(r),
     }));
-  // A historical run can retain its per-agent breakdown. New plans compare configs directly.
-  const historical =
-    latest && experiments.some((e) => e.id === latest && planSchema.parse(e.plan).agentIds?.length);
-  const byConfigAndAgent = latestRuns.map((r) => ({
-    configVersionId: r.configVersion.versionId,
-    passRate: r.passRate,
-    agents: (historical ? r.byAgent : []).map((a) => ({
-      id: a.agentId,
-      name: r.taskVersions.find((t) => t.agent?.id === a.agentId)?.agent?.name ?? a.agentId,
-      passRate: a.passRate,
-    })),
-  }));
   const monthly = demo ? null : await budget(db, projectId);
   const grants = { ...platformGrants(caller), ...projectGrants(caller, projectId) };
   const usage = await deploymentUsage(
@@ -229,6 +217,5 @@ export async function dashboard(
     ...usage,
     runs,
     latestVerdicts,
-    byConfigAndAgent,
   });
 }

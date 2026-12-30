@@ -3,17 +3,12 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { readChecks } from '../tasks/task-content.js';
 import type { Plan } from './plan.js';
 
-export const agentGroup = (group: string): TaskGroup => ({ grouping: 'agent', group });
-
-/** The same groups supply the grid headings and the grading service. A planned agent
- * comparison still needs its tasks when the plan groups the grid another way. */
+/** The same groups supply the grid headings and the grading service. */
 export async function taskGroups(database: Prisma.TransactionClient, plan: Plan) {
   const {
     analysis: { groupBy },
-    compared,
     tasks,
   } = plan;
-  const planned = new Set(compared.flatMap(({ verdictAgentIds }) => verdictAgentIds ?? []));
   const versions = await database.taskVersion.findMany({
     where: { id: { in: tasks.map(({ taskVersionId }) => taskVersionId) } },
     select: {
@@ -21,14 +16,12 @@ export async function taskGroups(database: Prisma.TransactionClient, plan: Plan)
       criteria: groupBy === 'grader',
       checks: groupBy === 'grader',
       steps: groupBy === 'grader' ? { select: { criteria: true, checks: true } } : false,
-      task: { select: { agentId: true, measures: true } },
+      task: { select: { measures: true } },
     },
   });
   const byTask = new Map<string, TaskGroup[]>();
   for (const { id, task, checks, criteria, steps } of versions) {
     const groups: TaskGroup[] = [];
-    if (task.agentId && (groupBy === 'agent' || planned.has(task.agentId)))
-      groups.push(agentGroup(task.agentId));
     if (groupBy === 'measure') groups.push({ grouping: groupBy, group: task.measures });
     if (groupBy === 'grader') {
       const rules = [...steps, { criteria, checks }];

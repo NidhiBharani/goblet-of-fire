@@ -147,7 +147,6 @@ test('saved findings are visible without accepting, assigning or calling a model
   expect((await author.call('GET', review)).body).toMatchObject({
     state: 'advisory',
     outcome: null,
-    aiCalls: 0,
     reviewerId: null,
     answers: [],
     ai: { model: 'Oracle', answers: { scoring: feedback.scoring } },
@@ -216,7 +215,6 @@ test.each(['human_only', 'none', 'ai_only', 'ai_and_human'])(
     const review = base + '/reviews/' + reviewId;
     expect((await author.call('GET', review)).body).toMatchObject({
       ai: { submittedBy: { name: 'Reviewer' } },
-      aiCalls: 0,
       answers: [],
       state: 'finished',
       review: {

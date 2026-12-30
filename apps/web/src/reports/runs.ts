@@ -79,7 +79,6 @@ const task = z.object({
   versionId: id,
   name: z.string(),
   number: z.number(),
-  agent: named.nullable(),
   main: z.boolean(),
 });
 const row = detailed.extend({
@@ -94,7 +93,6 @@ const row = detailed.extend({
   state: experimentStateSchema,
   endedAt: z.string().nullable(),
   verdict: verdict.nullable(),
-  byAgent: z.array(detailed.extend({ agentId: id })),
   byTask: z.array(detailed.extend({ taskId: id })),
   taskVersions: z.array(task),
   taskSet: named.extend({ number: z.number() }).nullable().optional(),
@@ -185,10 +183,10 @@ export function groupExperiments<T extends Pick<Run, 'experiment' | 'role' | 'en
 const isShared = (runs: Run[], taskId: string) =>
   runs.every((r) => r.taskVersions.some((t) => t.taskId === taskId));
 /**
- * The agents and tasks of these runs with their figures in each. A task that is in every run and is
+ * The tasks of these runs with their figures in each. A task that is in every run and is
  * still left out of the totals stands last, with the reason.
  */
-export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks'], overview = false) {
+export function taskFigures(runs: Run[], leftOutTasks: Detail['leftOutTasks'], overview = false) {
   const reasons = new Map(leftOutTasks.map((t) => [t.taskId, t.why]));
   const all = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
   const tasks = [...all.values()].filter((t) => overview || isShared(runs, t.taskId));
@@ -202,43 +200,22 @@ export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks'], overvi
       for (const t of run.byTask) reasons.delete(t.taskId);
     }
   }
-  const counted = tasks.filter((t) => !reasons.has(t.taskId));
-  const agents = new Map(
-    counted.flatMap(({ agent }) => (agent ? [[agent.id, agent.name] as const] : [])),
-  );
   return {
     unshared: all.size - tasks.length,
-    groups: [
-      {
-        title: 'By agent',
-        rows: [...agents]
-          .sort(([, a], [, b]) => a.localeCompare(b))
-          .map(([id, name]) => ({
-            id,
-            name,
-            reason: undefined,
-            versions: undefined,
-            values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
-          })),
-      },
-      {
-        title: 'By task',
-        rows: tasks
-          .sort(
-            (a, b) =>
-              (firstColumn.get(a.taskId) ?? 0) - (firstColumn.get(b.taskId) ?? 0) ||
-              Number(reasons.has(a.taskId)) - Number(reasons.has(b.taskId)) ||
-              Number(b.main) - Number(a.main) ||
-              a.name.localeCompare(b.name),
-          )
-          .map(({ taskId: id, name }) => ({
-            id,
-            name,
-            reason: reasons.get(id),
-            versions: runs.map((r) => r.taskVersions.find((t) => t.taskId === id)),
-            values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
-          })),
-      },
-    ].filter(({ rows }) => rows.length),
+    rows: tasks
+      .sort(
+        (a, b) =>
+          (firstColumn.get(a.taskId) ?? 0) - (firstColumn.get(b.taskId) ?? 0) ||
+          Number(reasons.has(a.taskId)) - Number(reasons.has(b.taskId)) ||
+          Number(b.main) - Number(a.main) ||
+          a.name.localeCompare(b.name),
+      )
+      .map(({ taskId: id, name }) => ({
+        id,
+        name,
+        reason: reasons.get(id),
+        versions: runs.map((r) => r.taskVersions.find((t) => t.taskId === id)),
+        values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
+      })),
   };
 }

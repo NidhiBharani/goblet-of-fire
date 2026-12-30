@@ -15,7 +15,14 @@ import { readSettingsOrExit } from '../src/settings.js';
 import { createTask, type NewTaskContent } from '../src/tasks/task-content.js';
 import { taskVersionSchema } from '../src/tasks/task.schema.js';
 import { trialSchema, type TrialAnswer } from '../src/trials/trial.schema.js';
-import { adminEmail, newPassword, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import {
+  adminEmail,
+  newPassword,
+  usePasswordLink,
+  versionsToRun,
+  Visitor,
+  type TestConfig,
+} from './platform.js';
 
 // Harness folders outside the pnpm workspace use the API project's Vitest instance.
 export { expect, test } from 'vitest';
@@ -184,11 +191,6 @@ export class WholePlatform {
     this.engineer = await this.newVisitor(this.engineer.cookie);
   }
 
-  /** Makes a trial like one from before trials had terms, which no route can make any more. */
-  async removeTerms(trialId: string): Promise<void> {
-    await this.runSql(`UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`);
-  }
-
   /**
    * Has PostgreSQL keep the events of every trace last to first on its disk, where it finds them in
    * that order. It changes no row.
@@ -337,8 +339,8 @@ export class WholePlatform {
   }
 
   /** Starts a trial of a task through the API and returns its id. */
-  async startTrial(taskName: string, configName = 'Script tools'): Promise<string> {
-    const versions = await versionsToRun(this.admin, this.project, taskName, configName);
+  async startTrial(taskName: string, config: TestConfig = 'Script tools'): Promise<string> {
+    const versions = await versionsToRun(this.admin, this.project, taskName, config);
     const address = `/api/projects/${this.project}/trials`;
     const { status, body } = await this.admin.call('POST', address, versions);
     if (status !== 202) throw new Error(`Not started: ${JSON.stringify(body)}`);
@@ -382,8 +384,8 @@ export class WholePlatform {
   }
 
   /** Runs a trial of a task until it has its result. */
-  async runTrial(taskName: string, configName?: string): Promise<TrialAnswer> {
-    return this.waitForEnd(await this.startTrial(taskName, configName));
+  async runTrial(taskName: string, config?: TestConfig): Promise<TrialAnswer> {
+    return this.waitForEnd(await this.startTrial(taskName, config));
   }
 
   async waitForEnd(id: string): Promise<TrialAnswer> {

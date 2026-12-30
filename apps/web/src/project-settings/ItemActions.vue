@@ -5,7 +5,7 @@ import { RouterLink, useRouter } from 'vue-router';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi, Refusal } from '../api/call-api';
-import { refreshProject } from '../configs/library-actions';
+import { changeArchive, refreshProject } from '../configs/library-actions';
 import FormField from '../ui/FormField.vue';
 import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -20,7 +20,6 @@ const props = defineProps<{
   name: string;
   ownerId?: string | null | undefined;
   disabled?: boolean | undefined;
-  hideArchive?: boolean;
   afterDelete?: string;
   archivedAt?: string | null | undefined;
   /** In a list the page stays open after the item is deleted. */
@@ -61,13 +60,14 @@ const canDelete = computed(
     (holds(session.value, 'item.delete', props.projectId) || (ownSetup.value && !props.archivedAt)),
 );
 const { busy, failure, run } = useAction();
-const dialog = ref<'delete' | 'rename' | 'disable'>();
+type Dialog = 'archive' | 'delete' | 'disable' | 'rename';
+const dialog = ref<Dialog>();
 const newName = ref('');
 const dependents = ref<Refusal['dependents']>();
 const root = computed(() => '/projects/' + props.projectId);
 const path = computed(() => `${root.value}/items/${props.kind}/${props.id}`);
 
-function ask(mode?: 'delete' | 'rename' | 'disable') {
+function ask(mode?: Dialog) {
   dialog.value = mode;
   newName.value = props.name;
   failure.value = undefined;
@@ -84,9 +84,9 @@ function update(action: 'name' | 'availability') {
 }
 function archive() {
   return run(async () => {
-    await callApi('POST', path.value + (props.archivedAt ? '/restore' : '/archive'), {
-      answer: itemAnswer,
-    });
+    const action = props.archivedAt ? 'restore' : 'archive';
+    await changeArchive(props.projectId, props.kind, props.id, action);
+    dialog.value = undefined;
     emit('removed');
     await refreshProject(props.projectId);
   });
@@ -112,10 +112,7 @@ function remove() {
 </script>
 
 <template>
-  <div
-    v-if="canRename || canToggle || (canArchive && !hideArchive) || canDelete"
-    class="page-actions"
-  >
+  <div v-if="canRename || canToggle || canArchive || canDelete" class="page-actions">
     <button v-if="canRename" type="button" class="link" :disabled="busy" @click="ask('rename')">
       Rename
     </button>
@@ -129,11 +126,11 @@ function remove() {
       {{ disabled ? 'Enable' : 'Disable' }}
     </button>
     <button
-      v-if="canArchive && !hideArchive"
+      v-if="canArchive"
       type="button"
       class="link"
       :disabled="busy"
-      @click="archive"
+      @click="archivedAt ? archive() : ask('archive')"
     >
       {{ archivedAt ? 'Restore' : 'Archive' }}
     </button>
@@ -176,6 +173,21 @@ function remove() {
           @click="update('availability')"
         >
           Confirm disable
+        </button>
+      </template>
+    </ModalDialog>
+    <ModalDialog v-if="dialog === 'archive'" :title="'Archive ' + plainWords(kind)" @close="ask()">
+      <p>
+        <b>{{ name }}</b> will be hidden from lists and new work until restored. Existing results
+        stay available.
+      </p>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <template #actions="{ close }">
+        <button type="button" class="button" :disabled="busy" @click="close">
+          {{ failure ? 'Close' : 'Cancel' }}
+        </button>
+        <button type="button" class="button primary" :disabled="busy" @click="archive">
+          Confirm archive
         </button>
       </template>
     </ModalDialog>

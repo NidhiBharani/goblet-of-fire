@@ -13,7 +13,6 @@
     "./account": "./src/accounts/account.schema.ts",
     "./adapters": "./src/adapters/adapter.schema.ts",
     "./email": "./src/email/email.schema.ts",
-    "./agent": "./src/agents/agent.schema.ts",
     "./allowed-options": "./src/capabilities/allowed-options.ts",
     "./models": "./src/models/models.schema.ts",
     "./judge": "./src/judge/judge.schema.ts",

@@ -52,6 +52,16 @@ const failed = computed(() => {
         : `${times(1 / ratio)} as many`;
   return { counts: `${of(baseline)} → ${of(config)}`, change };
 });
+const figures = computed(() => {
+  if (!main.value) return [];
+  const { points, interval, corrected_p_value: corrected, p_value } = main.value;
+  return [
+    { name: 'Change', value: `${showPoints(points)} points`, change: true },
+    { name: `${showPercent(interval.level)} interval`, value: showInterval(interval) },
+    ...(corrected === null ? [] : [{ name: 'Corrected p-value', value: showPValue(corrected) }]),
+    { name: 'Raw p-value', value: showPValue(p_value) },
+  ];
+});
 const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100));
 </script>
 
@@ -90,30 +100,10 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
         >.
       </p>
       <dl v-if="main && failed" class="figures">
-        <div>
-          <dt>Change</dt>
-          <dd class="change">
-            <TrialsLink :filters="{ ...evidence }">{{ showPoints(main.points) }} points</TrialsLink>
-          </dd>
-        </div>
-        <div>
-          <dt>{{ showPercent(main.interval.level) }} interval</dt>
-          <dd>
-            <TrialsLink :filters="{ ...evidence }">{{ showInterval(main.interval) }}</TrialsLink>
-          </dd>
-        </div>
-        <div v-if="main.corrected_p_value !== null">
-          <dt>Corrected p-value</dt>
-          <dd>
-            <TrialsLink :filters="{ ...evidence }">{{
-              showPValue(main.corrected_p_value)
-            }}</TrialsLink>
-          </dd>
-        </div>
-        <div>
-          <dt>Raw p-value</dt>
-          <dd>
-            <TrialsLink :filters="{ ...evidence }">{{ showPValue(main.p_value) }}</TrialsLink>
+        <div v-for="{ name, value, change } in figures" :key="name">
+          <dt>{{ name }}</dt>
+          <dd :class="{ change }">
+            <TrialsLink :filters="{ ...evidence }">{{ value }}</TrialsLink>
           </dd>
         </div>
         <div class="wide">

@@ -18,22 +18,16 @@ test('normal setup starts with an empty task set and never publishes tasks on re
     const project = await sampleProject(admin);
     const base = '/api/projects/' + project;
     const get = async (path: string) => (await admin.call('GET', base + path)).body;
-    expect(platform.settings().tasksFolder).toBeUndefined();
     for (let i = 0; i < 2; i++) {
       if (i) await platform.setUp({ samples: true });
       expect(await get('/tasks')).toEqual([]);
       expect(await get('/task-sets/' + project + '/versions')).toEqual([]);
-      expect(
-        await admin.call('POST', base + '/task-imports/shipped?taskSetId=' + project),
-      ).toMatchObject({ status: 201, body: { taskSetId: project, items: [] } });
     }
     expect(await get('/model-configs')).toMatchObject([
       { name: 'House model', model: 'gpt-6-luna', number: 1 },
       { name: 'Mistral 5 Nano', model: 'mistral-5-nano', number: 1 },
     ]);
     expect(await get('/harness-configs')).toHaveLength(5);
-    expect(await get('/profiles')).toEqual([]);
-    expect(await get('/configs')).toEqual([]);
   } finally {
     await app.close();
     await platform.stop();
@@ -45,7 +39,7 @@ test('setup preserves existing publications, edited drafts and deletion protecti
   const { app, origin } = await platform.startApi();
   try {
     const admin = new Visitor(origin);
-    // The test fixture supplies one published version, as an older installation would.
+    // The test fixture supplies one published version, as a used installation would.
     await usePasswordLink(admin, await platform.setUp(), newPassword());
     const project = await sampleProject(admin);
     const base = '/api/projects/' + project;
@@ -88,7 +82,7 @@ test('setup preserves existing publications, edited drafts and deletion protecti
   }
 });
 
-test('fresh setup and new projects can author only the two independent configs', async () => {
+test('fresh setup and new projects can author the two independent configs', async () => {
   const platform = await Platform.start();
   const { app, origin } = await platform.startApi();
   try {
@@ -119,25 +113,6 @@ test('fresh setup and new projects can author only the two independent configs',
     for (const project of [sample, empty]) {
       const root = projects + '/' + project.id;
       const post = (path: string, body: object) => admin.call('POST', root + path, body);
-      const retired = async () => {
-        expect(
-          await post('/configs', {
-            name,
-            reason,
-            harnessBuildId: build.id,
-            modelEntryId: entry.id,
-          }),
-        ).toMatchObject({ status: 410 });
-        expect(
-          await post('/profiles', { name, reason, harnessName: build.name, instructions }),
-        ).toMatchObject({ status: 410 });
-        expect(
-          await post('/profiles', { name, reason, harnessName: build.name, starter: 'Coding' }),
-        ).toMatchObject({ status: 410 });
-        for (const path of ['/configs', '/config-versions', '/profiles'])
-          expect(await admin.call('GET', root + path)).toMatchObject({ status: 200, body: [] });
-      };
-      await retired();
       const model = version.parse(
         (
           await post('/model-configs', {
@@ -172,23 +147,11 @@ test('fresh setup and new projects can author only the two independent configs',
       if (!snapshot) throw new Error('Missing private snapshot');
       expect(snapshots).toHaveLength(2);
       expect(
-        await post('/configs/' + snapshot.configId + '/versions', {
-          configVersionId: snapshot.versionId,
-          harnessBuildId: snapshot.harnessBuildId,
-          modelEntryId: snapshot.modelEntryId,
-          settings: { ...snapshot.settings, stepBudget: 999 },
-          reason,
-        }),
-      ).toMatchObject({ status: 404 });
-      for (const kind of ['config', 'profile']) {
-        expect(await post('/drafts', { kind, fromVersionId: snapshot.versionId })).toMatchObject({
-          status: 400,
-        });
-      }
+        await post('/drafts', { kind: 'config', fromVersionId: snapshot.versionId }),
+      ).toMatchObject({ status: 400 });
       expect((await admin.call('GET', root + experiment + '/config-versions')).body).toEqual(
         snapshots,
       );
-      await retired();
     }
   } finally {
     await app.close();

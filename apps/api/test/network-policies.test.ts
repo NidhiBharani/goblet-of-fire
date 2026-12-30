@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { NetworkPolicy } from '../src/tasks/task.schema.js';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
-import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import {
   fourAttempts,
   lastAttempt,
@@ -355,7 +355,7 @@ test("in an experiment a Limited task reaches its domains that the experiment's 
   });
   const { admin, project } = platform;
 
-  const pair = { baseline: 'Script tools', compared: ['Script comparison'] };
+  const pair: Partial<NamedPlan> = { baseline: 'Script tools', compared: ['Script comparison'] };
   const closed = await makeDraft(admin, project, { ...pair, main: [task] });
   expect(await admin.call('POST', `${closed}/start`)).toMatchObject({
     status: 409,

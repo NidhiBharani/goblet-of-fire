@@ -21,9 +21,7 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { experimentInAddress } from '../experiments/experiments.controller.js';
 import { Experiments } from '../experiments/experiments.js';
-import { SETTINGS, type Settings } from '../settings.js';
 import { runQuery } from '../trail/trail.schema.js';
-import { reportVersions } from './versions.js';
 import { makeReport, present, publishable, validateChosen } from './report.js';
 import { reportText, snapshotSchema, type ReportText } from './report.schema.js';
 type Address = { projectId: string; experimentId: string };
@@ -35,7 +33,6 @@ export class ReportController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Experiments) private readonly experiments: Experiments,
-    @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
   private async draft(p: Address) {
     const e = await this.experiments.read(p.projectId, p.experimentId);
@@ -45,14 +42,7 @@ export class ReportController {
     );
     return {
       e,
-      r: await makeReport(
-        this.db,
-        this.experiments,
-        this.settings.gradingUrl,
-        p.projectId,
-        e,
-        text,
-      ),
+      r: await makeReport(this.db, this.experiments, p.projectId, e, text),
     };
   }
   private async publication(row: { publishedAt: Date; publishedById: string }) {
@@ -68,15 +58,8 @@ export class ReportController {
       orderBy: { number: 'desc' },
     });
     if (!row) throw new NotFoundException();
-    const snapshot = snapshotSchema.parse(row.snapshot);
-    snapshot.taskVersions ??= await reportVersions(
-      this.db,
-      p.projectId,
-      p.experimentId,
-      snapshot.setup,
-    );
     return present(
-      snapshot,
+      snapshotSchema.parse(row.snapshot),
       row.number,
       await this.publication(row),
       left(q),
@@ -159,7 +142,7 @@ export class ReportController {
       update: data,
     });
     return present(
-      await makeReport(this.db, this.experiments, this.settings.gradingUrl, p.projectId, e, text),
+      await makeReport(this.db, this.experiments, p.projectId, e, text),
       null,
       null,
       left(q),

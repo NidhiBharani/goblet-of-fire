@@ -5,14 +5,14 @@
 ## Add a screen
 
 1. Register a lazy `page()` in [the router](src/router.ts). Add permitted links in [navigation](src/shell/navigation.ts). Use `covers` for routes outside their parent path.
-2. Read with [useAnswer](src/api/use-answer.ts), write with [useAction](src/api/use-action.ts) and keep server data in TanStack Query. Pinia holds session state and unsaved changes.
+2. Read with [useAnswer](src/api/use-answer.ts), write with [useAction](src/api/use-action.ts) and keep server data in TanStack Query. Keep a list's filters in the address with [useQueryFilters](src/ui/use-query-filters.ts). Pinia holds session state and unsaved changes.
 3. Compose `PageHead`, optional `PageTabs` and `AppCard`. Keep one primary action visible. Use [theme tokens](src/ui/tokens.css) for light and dark modes and [shared classes](src/style.css) for spacing and controls.
 
 ## Choose a component
 
 | Need | Start with |
 | --- | --- |
-| Label, error or disabled reason | [FormField](src/ui/FormField.vue), `LockedOption`, `LockedChoices` |
+| Label, error or disabled reason | [FormField](src/ui/FormField.vue) |
 | Compact choices or filters | `ChoiceButtons`, `OptionCards`, `FilterPills` |
 | Large results | [DataTable](src/ui/DataTable.vue) with `max-rows` and `class="number"` on numeric headings and cells |
 | Pending, failed or empty reads | `LoadingState`, `PageFailure` with retry, `EmptyState` |

@@ -7,7 +7,7 @@ import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import { configColour } from '../ui/config-colour';
-import { harnessName, inWords, counted, configVersionName } from '../ui/words';
+import { effortName, harnessName, counted, configVersionName } from '../ui/words';
 import RateRange from '../ui/charts/RateRange.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
 import {
@@ -15,7 +15,7 @@ import {
   isOver,
   measuresInOrder,
   missingFigure,
-  splits,
+  taskFigures,
   traceFigure,
   type Detail,
   type Run,
@@ -55,9 +55,7 @@ const sources = computed(() => {
           short:
             'model' in pin
               ? pin.name.split(' | ')[0]
-              : harnessName(v.harness.name) +
-                ' · ' +
-                inWords(v.settings.thinkingEffort ?? 'default'),
+              : harnessName(v.harness.name) + ' · ' + effortName(v.settings.thinkingEffort),
           path:
             '/projects/' + props.projectId + '/' + kind + '/' + pin.configId + '/' + pin.versionId,
         },
@@ -103,53 +101,46 @@ const experiments = computed(() => {
 });
 const split = ref<(typeof measuresInOrder)[number]['key']>('passRate');
 const measure = computed(() => measuresInOrder.find(({ key }) => key === split.value));
-const parts = computed(() => splits(props.runs, props.leftOutTasks, props.selectable));
-const groups = computed(() =>
-  parts.value.groups.map((group) => {
-    const rows = group.rows.map((row) => ({
-      ...row,
-      cells: row.values.map((value, i) => {
-        const run = props.runs[i];
-        const figure = value?.[split.value];
-        const trace = value && traceFigure(value, split.value);
-        const missing = row.versions && !row.versions[i];
-        const excluded =
-          run &&
-          props.leftOutTasks.some(
-            (t) => t.taskId === row.id && t.experimentId === run.experiment.id,
-          );
+const byTask = computed(() => taskFigures(props.runs, props.leftOutTasks, props.selectable));
+const tasks = computed(() => {
+  const rows = byTask.value.rows.map((row) => ({
+    ...row,
+    cells: row.values.map((value, i) => {
+      const run = props.runs[i];
+      const figure = value?.[split.value];
+      const trace = value && traceFigure(value, split.value);
+      const version = row.versions[i];
+      const excluded =
+        run &&
+        props.leftOutTasks.some((t) => t.taskId === row.id && t.experimentId === run.experiment.id);
 
-        return {
-          version: row.versions?.[i],
-          value: figure?.value ?? trace?.value,
-          partial: trace?.partial,
-          words: figure
-            ? (measure.value?.format(figure.value) ?? '')
-            : trace
-              ? trace.text
-              : missing
-                ? '—'
-                : row.reason || excluded
-                  ? 'Left out'
-                  : missingFigure(run?.state ?? '', split.value),
-        };
-      }),
-    }));
-    // A rate is shaded by itself, anything else by where it stands among the others.
-    const values = rows.flatMap(({ cells }) => cells.flatMap(({ value }) => value ?? []));
-    const [low, high] =
-      split.value === 'passRate' ? [0, 1] : [0.7 * Math.min(...values), Math.max(...values)];
-    const share = (value: number | undefined) =>
-      value === undefined ? undefined : high > low ? (value - low) / (high - low) : 0;
-    return {
-      title: group.title,
-      rows: rows.map((row) => ({
-        ...row,
-        cells: row.cells.map((cell) => ({ ...cell, share: share(cell.value) })),
-      })),
-    };
-  }),
-);
+      return {
+        version,
+        value: figure?.value ?? trace?.value,
+        partial: trace?.partial,
+        words: figure
+          ? (measure.value?.format(figure.value) ?? '')
+          : trace
+            ? trace.text
+            : !version
+              ? '—'
+              : row.reason || excluded
+                ? 'Left out'
+                : missingFigure(run?.state ?? '', split.value),
+      };
+    }),
+  }));
+  // A rate is shaded by itself, anything else by where it stands among the others.
+  const values = rows.flatMap(({ cells }) => cells.flatMap(({ value }) => value ?? []));
+  const [low, high] =
+    split.value === 'passRate' ? [0, 1] : [0.7 * Math.min(...values), Math.max(...values)];
+  const share = (value: number | undefined) =>
+    value === undefined ? undefined : high > low ? (value - low) / (high - low) : 0;
+  return rows.map((row) => ({
+    ...row,
+    cells: row.cells.map((cell) => ({ ...cell, share: share(cell.value) })),
+  }));
+});
 // More runs than fit scroll, in columns that are as wide as a whole number of them needs.
 const box = useTemplateRef<HTMLElement>('box');
 const column = ref<number>();
@@ -357,10 +348,10 @@ onBeforeUnmount(() => {
             </tr>
           </template>
         </tbody>
-        <tbody v-for="g in groups" :key="g.title" class="grid">
+        <tbody v-if="tasks.length" class="grid">
           <tr>
             <th scope="rowgroup" class="side">
-              <b>{{ g.title }}</b>
+              <b>By task</b>
             </th>
             <td
               v-for="r in runs"
@@ -369,7 +360,7 @@ onBeforeUnmount(() => {
               class="muted"
             ></td>
           </tr>
-          <tr v-for="row in g.rows" :key="row.id">
+          <tr v-for="row in tasks" :key="row.id">
             <th scope="row" class="side">
               {{ row.name }}
               <p v-if="row.reason" class="muted">Left out of totals. {{ row.reason }}</p>
@@ -413,10 +404,10 @@ onBeforeUnmount(() => {
       ≈ uses recorded usage and available rates, including reported cache discounts. Partial figures
       include only calls with recorded usage.
     </p>
-    <p v-if="parts.unshared" class="muted">
-      {{ counted(parts.unshared, 'task') }}
-      {{ parts.unshared === 1 ? 'is' : 'are' }} not in every run and not in these figures. Scoring,
-      below, names {{ parts.unshared === 1 ? 'it' : 'them' }}.
+    <p v-if="byTask.unshared" class="muted">
+      {{ counted(byTask.unshared, 'task') }}
+      {{ byTask.unshared === 1 ? 'is' : 'are' }} not in every run and not in these figures. Scoring,
+      below, names {{ byTask.unshared === 1 ? 'it' : 'them' }}.
     </p>
   </AppCard>
 </template>
@@ -435,9 +426,7 @@ onBeforeUnmount(() => {
 }
 
 .many {
-  --preview-lines: 2;
   --side: 156px;
-  --least: 144px;
 }
 
 .measure {
@@ -497,13 +486,6 @@ thead tr:first-child > * {
 
 .task-set {
   border-bottom: 1px solid var(--border);
-}
-
-.task-set + .interval {
-  text-wrap: balance;
-}
-
-.task-set {
   border-left: 1px solid var(--border);
 }
 
@@ -563,7 +545,6 @@ thead tr:last-child > * {
 @media (max-width: 860px) {
   .runs {
     --side: 104px;
-    --least: 144px;
   }
 
   td:not(.side) {

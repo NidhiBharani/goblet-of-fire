@@ -279,7 +279,6 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
       terms: true,
       configVersionId: true,
       taskVersionId: true,
-      profileVersionId: true,
       modelEntryVersion: { select: { realModel: true } },
     },
   });
@@ -296,36 +295,30 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
     where: { trials: { some: { run: { experimentId } } } },
     select: { id: true, limits: true },
   });
-  const profiles = await db.behaviourProfileVersion.findMany({
-    where: { trials: { some: { run: { experimentId } } } },
-    select: { id: true, seedMemoryVersion: { select: { text: true } } },
-  });
   const configOf = new Map(
     configs.map(({ id, settings, harnessSettings, modelEntry }) => [
       id,
       {
         settings: configSettingsSchema.parse(settings),
         model: modelEntry.name,
-        inlineSeed: !!harnessSettingsSchema.nullable().parse(harnessSettings)?.seedMemoryVersionId,
+        seeded: !!harnessSettingsSchema.parse(harnessSettings).seedMemoryVersionId,
       },
     ]),
   );
   const taskSteps = new Map(tasks.map((task) => [task.id, limitsSchema.parse(task.limits).steps]));
-  const seeds = new Map(profiles.map((one) => [one.id, one.seedMemoryVersion?.text]));
   return new Map(
     trials.flatMap((trial) => {
       const config = configOf.get(trial.configVersionId);
       if (!config) return [];
-      const terms = trialTermsSchema.nullable().parse(trial.terms);
+      const terms = trialTermsSchema.parse(trial.terms);
       return [
         [
           trial.id,
           {
             ...config,
             realModel: trial.modelEntryVersion?.realModel ?? null,
-            seeded: config.inlineSeed || !!seeds.get(trial.profileVersionId ?? '')?.trim(),
             steps: Math.min(
-              terms?.stepBudget ?? config.settings.stepBudget,
+              terms.stepBudget ?? config.settings.stepBudget,
               taskSteps.get(trial.taskVersionId) ?? Infinity,
             ),
           },

@@ -376,7 +376,7 @@ test('two catalog pins and an explicit version price charge only unreported call
     const [task] = taskResultsSchema.parse(
       (await admin.call('GET', address + '/results/tasks')).body,
     );
-    expect(task?.configs.map((c) => c.countedAsFailures?.costUsd)).toEqual([
+    expect(task?.configs.map((c) => c.countedAsFailures.costUsd)).toEqual([
       0.10115, 0.10335, 0.10225,
     ]);
     expect((await readExperiment(admin, address)).budget?.costUsd).toBe(0.30675);

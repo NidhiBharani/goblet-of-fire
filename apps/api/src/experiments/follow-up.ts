@@ -8,7 +8,6 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { LONGEST_NAME, type ExperimentAnswer } from './experiment.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import type { FollowUp, FollowUpAnswer } from './options.schema.js';
-import { reusedPlan } from './draft-profile.js';
 import { comparisonLabel, effectivePlan, plannedComparisons, planSchema } from './plan.js';
 import type { SampleSizePlanner } from './sample-size-planner.js';
 
@@ -67,7 +66,7 @@ export async function followUp(
     throw new ConflictException(
       'Choose a completed comparison that needs more evidence for a follow-up.',
     );
-  const plan = await reusedPlan(db, projectId, effectivePlan(first));
+  const plan = effectivePlan(first);
   const baselinePassRate = comparison.main_tasks.baseline_pass_rate;
   const gap = gapPoints / 100;
   // The gap is looked for on the side where it was observed, when the pass rate has room for it.

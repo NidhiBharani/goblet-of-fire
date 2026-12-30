@@ -12,8 +12,8 @@ import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import EmailChoices from './EmailChoices.vue';
-import { account, roles, signup } from './answers';
-import { readSession, useSession } from './session';
+import { account, signup } from './answers';
+import { readSession, roleNames, useSession } from './session';
 
 const theme = ref(document.documentElement.dataset['theme'] ?? 'system');
 const temporary = ref(false);
@@ -29,11 +29,7 @@ watch(theme, (value) => {
 });
 
 const session = useSession();
-const role = computed(() =>
-  session.value?.roles
-    .map((name) => roles[name] ?? session.value?.customRoleNames?.[name] ?? 'Custom role')
-    .join(', '),
-);
+const role = computed(() => roleNames(session.value));
 const {
   data: profile,
   failure: loadError,

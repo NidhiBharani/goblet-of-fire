@@ -60,7 +60,6 @@ export type TrialScoring = z.infer<typeof trialScoringSchema>;
 export const filtersSchema = trialScoringSchema.extend({
   config: z.guid().optional(),
   task: z.guid().optional(),
-  agent: z.guid().optional(),
   main: z.stringbool().optional(),
   'counts-as': z.enum(['passed', 'failed', 'not-scored', 'scored']).optional(),
   category: categorySchema.optional(),

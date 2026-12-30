@@ -48,7 +48,7 @@ watch(
       <span>{{ api.name }}</span>
       <StateBadge v-if="api.enabled" tone="good" sign="live">Enabled</StateBadge>
       <StateBadge v-else tone="neutral">Disabled</StateBadge>
-      <span class="muted">{{ version?.name ?? 'No versions selected' }}</span>
+      <span class="muted">{{ version?.name }}</span>
     </template>
     <template #actions>
       <button v-if="api" class="button primary" @click="create = true">Create key</button>

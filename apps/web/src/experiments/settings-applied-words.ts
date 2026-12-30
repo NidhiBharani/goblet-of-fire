@@ -1,6 +1,6 @@
 import type { CheckedSetting, MemoryFound, Validity } from '@goblet/api/validity';
 import { memoryModes } from '../configs/library';
-import { counted } from '../ui/words';
+import { counted, effortName } from '../ui/words';
 
 type CheckedConfig = NonNullable<Validity['settings']>['configs'][number];
 type Evidence = CheckedConfig['settings'][number];
@@ -72,6 +72,7 @@ export function matchWords(settings: NonNullable<Validity['settings']>): string 
 function requestedWords({ setting, requested }: Evidence, config: CheckedConfig): string {
   if (requested === null) return 'Model default';
   if (setting === 'memory') return memoryWords[requested] ?? numbered(requested);
+  if (setting === 'thinking_effort') return effortName(String(requested));
   if (setting === 'step_budget' && config.fewerStepsInTasks)
     return `${numbered(requested)}, or the lower limit of the task`;
   return numbered(requested);
@@ -80,6 +81,7 @@ function requestedWords({ setting, requested }: Evidence, config: CheckedConfig)
 function foundWords(setting: CheckedSetting, value: Value): string {
   if (value === null) return 'Not sent';
   if (setting === 'memory') return memoryWords[value] ?? numbered(value);
+  if (setting === 'thinking_effort') return effortName(String(value));
   return setting === 'step_budget' ? `Stopped at ${numbered(value)}` : numbered(value);
 }
 

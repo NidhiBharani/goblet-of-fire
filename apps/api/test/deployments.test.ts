@@ -3,6 +3,7 @@ import type { ConfigPair } from '../src/configs/config.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
+import { Database } from '../src/database/database.js';
 import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
 
@@ -342,8 +343,6 @@ test('Chat choices include paused deployments and omit API access and management
   const api = await create('Hidden', 'api');
   await admin.call('PUT', path + '/' + deploymentId, { enabled: false, confirmed: true });
   const answer = await admin.call('GET', project + '/chat-options');
-  expect(answer.body).not.toHaveProperty('agents');
-  expect(answer.body).not.toHaveProperty('liveConfigVersionId');
   const options = z
     .object({ deployments: z.array(z.looseObject({ id: z.guid() })) })
     .parse(answer.body);
@@ -353,8 +352,6 @@ test('Chat choices include paused deployments and omit API access and management
     configVersionId: (await read(deploymentId)).configVersionId,
     ...pair,
     configName: 'Desk v1 / Desk v1',
-    profileVersionId: null,
-    unresolved: false,
     enabled: false,
   });
   expect(options.deployments.some((d) => d.id === api)).toBe(false);
@@ -409,6 +406,52 @@ test('parallel messages use the last place once and dashboard usage follows the 
   await change({ enabled: true });
   expect((await send(replies[0].status === 429 ? first : second)).status).toBe(429);
   for (const path of [first, second, privateChat]) await admin.call('POST', path + '/end');
+});
+
+test('a model call of today counts towards today’s spend when its reply was admitted yesterday', async () => {
+  const deploymentId = await create('Around midnight', 'chat');
+  const chat = id.parse((await admin.call('POST', project + '/chats', { deploymentId })).body).id;
+  await admin.call('POST', project + '/chats/' + chat + '/messages', { text: 'Currency?' });
+  // Nothing answers here, so the calls go past the API: see Test seams in docs/agents/workflow.md.
+  const database = new Database(platform.settings());
+  try {
+    const { id: replyId } = await database.chatReply.findFirstOrThrow({
+      where: { session: { chatId: chat } },
+    });
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    await database.chatReply.update({
+      where: { id: replyId },
+      data: { createdAt: yesterday },
+    });
+    await database.chatTraceEvent.createMany({
+      data: [
+        { replyId, position: 1, event: { time: yesterday.toISOString() } },
+        { replyId, position: 2, event: { time: today.toISOString() } },
+      ],
+    });
+    const call = {
+      replyId,
+      purpose: 'chat',
+      modelAskedFor: 'gpt-6-luna',
+      durationMs: 1,
+      rateLimitWaitMs: 0,
+      retries: 0,
+      ending: 'answered',
+    };
+    await database.chatModelCall.createMany({
+      data: [
+        { ...call, position: 1, costUsd: 0.5 },
+        { ...call, position: 2, costUsd: 0.25 },
+      ],
+    });
+  } finally {
+    await database.$disconnect();
+  }
+  const { deployments } = dashboardSchema.parse(
+    (await admin.call('GET', project + '/dashboard')).body,
+  );
+  expect(deployments.find((d) => d.id === deploymentId)).toMatchObject({ spentTodayUsd: 0.25 });
 });
 
 test('a decision maker deploys without editing, while a reviewer chats privately without reading instructions', async () => {

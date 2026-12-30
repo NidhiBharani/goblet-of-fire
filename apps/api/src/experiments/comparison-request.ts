@@ -6,7 +6,7 @@ import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@go
 import { ExperimentState, type Prisma } from '../generated/prisma/client.js';
 import { planSchema, plannedPairs } from './plan.js';
 import { attemptFigures } from './spend.js';
-import { agentGroup, taskGroups } from './task-groups.js';
+import { taskGroups } from './task-groups.js';
 import type { ExploratoryPair } from './results.schema.js';
 
 const cancelled = (state: string) => state === 'cancelled';
@@ -72,16 +72,10 @@ export async function readComparisonRequest(
   return {
     baseline: baselineId,
     exploratory: pair !== undefined,
-    comparisons: comparisons.map(({ referenceId, configVersionId, verdictAgentIds = [] }) => ({
+    comparisons: comparisons.map(({ referenceId, configVersionId }) => ({
       reference: referenceId,
       config: configVersionId,
-      planned_groups: verdictAgentIds
-        .filter((id) =>
-          tasks.some((t) =>
-            groupFor(t.taskVersionId).some((g) => g.grouping === 'agent' && g.group === id),
-          ),
-        )
-        .map(agentGroup),
+      planned_groups: [],
     })),
     tasks: tasks.map(({ taskVersionId, main }) => ({
       task: taskVersionId,

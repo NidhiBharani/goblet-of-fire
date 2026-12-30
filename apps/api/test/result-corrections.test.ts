@@ -1,10 +1,10 @@
-import { configVersionSchema } from '../src/configs/config.schema.js';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { replayExport } from './replay-export.js';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { platform, readResults, start, waitFor, waitForResults, nth } from './result-fixture.js';
+import { platform, readResults, start, waitFor, waitForResults } from './result-fixture.js';
 
 async function acceptCheck(root: string, id: string) {
   const version = root + 'task-versions/' + id;
@@ -38,8 +38,6 @@ test('review counts saved replies and saving leaves trial scores, results and re
   expect(csv).toContain('configVersionId');
   expect(csv).toContain('taskSetVersionId');
   expect(csv).toContain('taskVersionNumber');
-  expect(csv).toContain('profileVersionNumber');
-  expect(csv).toContain('"No profile"');
   expect(csv).toContain('judgeCostUsd');
   expect(csv).toContain('scores');
   const evidence = () => Promise.all(trials.map(({ id }) => platform.readTrial(id)));
@@ -48,31 +46,6 @@ test('review counts saved replies and saving leaves trial scores, results and re
   const fromVersionId = plan.tasks[0]?.taskVersionId;
   const compared = plan.compared[0]?.configVersionId;
   if (!compared || !fromVersionId) throw new Error('Missing versions');
-  const config = z
-    .object({ configId: z.string() })
-    .parse(await read(root + 'config-versions/' + compared));
-  for (const [choice, form] of [
-    ['left-out', results.leftOut],
-    ['counted-as-failures', results.countedAsFailures],
-  ] as const) {
-    const versions = z
-      .array(
-        z.object({
-          versionId: z.string(),
-          runs: z.array(
-            z.object({ experiment: z.object({ id: z.string() }), verdict: z.string().nullable() }),
-          ),
-        }),
-      )
-      .parse(
-        await read(root + 'configs/' + config.configId + '/versions?awaiting-diagnosis=' + choice),
-      );
-    expect(
-      versions
-        .find((v) => v.versionId === compared)
-        ?.runs.find((r) => address.endsWith(r.experiment.id))?.verdict,
-    ).toBe(nth(form.comparisons, 0).verdict);
-  }
   for (const kind of ['model_entry', 'harness_build']) {
     const trail = z
       .object({
@@ -94,14 +67,20 @@ test('review counts saved replies and saving leaves trial scores, results and re
   if (!run) throw new Error('No run');
   const detail = root + 'runs/' + run.id;
   const original = await read(detail);
-  const version = configVersionSchema.parse(await read(root + 'config-versions/' + compared));
+  const version = configVersionListSchema
+    .parse(await read(address + '/config-versions'))
+    .find((v) => v.versionId === compared);
+  if (!version) throw new Error('Missing config');
+  const { harnessConfigVersionId, harnessBuildId, harnessSettings } = version;
+  const { configId } = z
+    .object({ configId: z.guid() })
+    .parse(await read(root + 'harness-config-versions/' + harnessConfigVersionId));
   expect(
     (
-      await platform.admin.call('POST', root + 'configs/' + config.configId + '/versions', {
-        configVersionId: compared,
-        harnessBuildId: version.harnessBuildId,
-        modelEntryId: version.modelEntryId,
-        settings: { ...version.settings, stepBudget: version.settings.stepBudget + 1 },
+      await platform.admin.call('POST', root + 'harness-configs/' + configId + '/versions', {
+        baseVersionId: harnessConfigVersionId,
+        harnessBuildId,
+        settings: { ...harnessSettings, stepBudget: harnessSettings.stepBudget + 1 },
         reason: 'More steps',
       })
     ).status,

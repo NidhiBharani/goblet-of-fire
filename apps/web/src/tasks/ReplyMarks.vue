@@ -2,6 +2,7 @@
 import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import type { Mark } from './judges';
 
 /** A person's mark and note for each criterion of a reply. Those of a labelled reply are final. */
 defineProps<{
@@ -9,7 +10,7 @@ defineProps<{
   labelled: boolean;
   busy: boolean;
 }>();
-const marks = defineModel<{ id: string; met: boolean | null; note: string }[]>({ required: true });
+const marks = defineModel<Mark[]>({ required: true });
 </script>
 
 <template>

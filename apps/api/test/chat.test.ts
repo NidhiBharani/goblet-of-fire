@@ -414,6 +414,9 @@ test('a details key gets steps, usage and private files while API limits leave C
   await close(chat);
   expect((await platform.waitForEnd(trial)).result).toBe('passed');
   await updateApi({ callsPerMinute: 20, dailySpendUsd: 20 }, '/limits');
+  await updateApi({ enabled: false });
+  expect((await readFile(app.key)).status).toBe(200);
+  await updateApi({ enabled: true });
   await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
   expect((await readFile(app.key)).status).toBe(401);
 });

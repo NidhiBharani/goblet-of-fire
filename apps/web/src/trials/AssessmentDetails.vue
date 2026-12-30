@@ -30,7 +30,7 @@ const figure = (value: number) => value.toLocaleString('en', { maximumSignifican
 
 <template>
   <div v-if="grading?.checks.length" role="region" aria-label="Check results">
-    <ul class="rows">
+    <ul class="rows flush">
       <li v-for="(check, index) in grading.checks" :key="index" class="stack">
         <div class="split">
           <b>{{ check.name }}</b>
@@ -62,7 +62,7 @@ const figure = (value: number) => value.toLocaleString('en', { maximumSignifican
   />
   <template v-else-if="grading?.criteria.length">
     <h3>Rubric, {{ model ? `judged by ${model}` : 'judge not recorded' }}</h3>
-    <ul class="rows">
+    <ul class="rows flush">
       <li v-for="criterion in grading.criteria" :key="criterion.id" class="stack">
         <div class="split">
           <StateBadge
@@ -142,14 +142,6 @@ const figure = (value: number) => value.toLocaleString('en', { maximumSignifican
 
 .rows > li.stack {
   gap: 6px;
-}
-
-.rows > li:first-child {
-  padding-top: 0;
-}
-
-.rows > li:last-child {
-  padding-bottom: 0;
 }
 
 .split > b {

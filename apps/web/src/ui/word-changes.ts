@@ -3,11 +3,14 @@ export interface Piece {
   changed: boolean;
 }
 
-/** More pairs of words than this are not worth comparing: the whole middle is marked instead. */
-const maxPairs = 4_000_000;
+/** More pairs than this are not worth comparing. */
+export const maxPairs = 4_000_000;
 
-/** For each word of `a` and of `b`, whether the longest run of words both have in order leaves it out. */
-function leftOut(a: string[], b: string[]): [boolean[], boolean[]] {
+/**
+ * For each part of `a` and of `b`, whether the longest run of parts both have in order leaves it out.
+ * Of texts that are too long to compare, everything is left out.
+ */
+export function leftOut(a: string[], b: string[]): [boolean[], boolean[]] {
   const outA = a.map(() => true);
   const outB = b.map(() => true);
   if (a.length * b.length > maxPairs) return [outA, outB];

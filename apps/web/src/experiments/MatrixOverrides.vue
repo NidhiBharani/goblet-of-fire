@@ -6,7 +6,7 @@ import CheckOption from '../ui/CheckOption.vue';
 import FormField from '../ui/FormField.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { memoryModes } from '../configs/library';
-import { configVersionName, inWords } from '../ui/words';
+import { configVersionName, effortName, inWords } from '../ui/words';
 import { type Alternatives, dimensionNames, skillModes, useMatrixResources } from './matrix';
 
 type Settings = NonNullable<MatrixRequest['settings']>;
@@ -92,13 +92,7 @@ const otherSeeds = computed(() =>
             v-for="effort in [null, ...thinkingEfforts]"
             :key="effort ?? 'default'"
             v-model="settings.thinkingEffort"
-            :name="
-              effort === 'none'
-                ? 'No thinking'
-                : effort === 'xhigh'
-                  ? 'Extra high'
-                  : inWords(effort ?? 'Model default')
-            "
+            :name="effortName(effort)"
             :value="effort"
           />
         </div>

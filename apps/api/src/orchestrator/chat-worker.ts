@@ -192,7 +192,7 @@ export class ChatWorker implements OnApplicationBootstrap {
     await this.cleanup(id);
   }
   private async prepare(config: Config) {
-    const { profileVersionId, settings } = config;
+    const { settings } = config;
     const family = await this.db.modelEntryVersion.findUniqueOrThrow({
       where: { id: config.familyId },
     });
@@ -213,7 +213,7 @@ export class ChatWorker implements OnApplicationBootstrap {
       },
       step_budget: settings.stepBudget,
       token_budget: settings.tokenBudget,
-      ...(await harnessInput(this.db, settings, config.harnessSettings, profileVersionId)),
+      ...(await harnessInput(this.db, settings, config.harnessSettings)),
     };
   }
   private async reply(chat: Chat, config: Config, network: string, reply: ChatReply, skip: number) {
@@ -314,7 +314,7 @@ export class ChatWorker implements OnApplicationBootstrap {
         );
     const answer = output?.final_answer;
     const replyId = reply.id;
-    const purpose = chat.keyId ? 'api' : chat.deploymentId || chat.agentId ? 'chat' : 'playground';
+    const purpose = chat.keyId ? 'api' : chat.deploymentId ? 'chat' : 'playground';
     return this.db.$transaction(async (tx) => {
       // Serialize completion with End and key revocation. A late answer still has spend.
       const open = await tx.chat.updateMany({

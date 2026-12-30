@@ -9,7 +9,7 @@ import type { Prisma, TaskReview, TaskVersion } from '../generated/prisma/client
 import { isId } from '../is-id.js';
 import { z } from 'zod';
 import { taskParts } from '../trail/trail.schema.js';
-import { lockTask, readContent, snapshot } from '../tasks/versions.js';
+import { lockTask, readContent } from '../tasks/versions.js';
 import { changes, outcomeOf, undecided } from './checks.js';
 import { aiFailed } from './label.schema.js';
 import { inUseStates, versionLabel } from './labels.js';
@@ -44,10 +44,7 @@ export async function authors(db: Db, v: TaskVersion) {
   const people = new Set([v.authorId, v.savedById ?? v.authorId]);
   const pending = new Set(taskParts);
   const hashes = z.record(z.string(), z.string());
-  const stored = hashes.parse(v.partHashes);
-  const current = taskParts.every((part) => stored[part])
-    ? stored
-    : snapshot(readContent(v)).partHashes;
+  const current = hashes.parse(v.partHashes);
   const byNumber = new Map(rows.map((row) => [row.number, row]));
   let row = byId.get(v.id);
   while (row && pending.size) {
@@ -55,12 +52,7 @@ export async function authors(db: Db, v: TaskVersion) {
       ? byId.get(row.startedFromId)
       : byNumber.get(row.number - 1);
     if (base && base.number >= row.number) throw new Error('Invalid task version ancestry.');
-    let previous = hashes.parse(base?.partHashes ?? {});
-    // Versions saved before part hashes were introduced have an empty object.
-    if (base && taskParts.some((part) => !previous[part])) {
-      const legacy = await db.taskVersion.findUniqueOrThrow({ where: { id: base.id } });
-      previous = snapshot(readContent(legacy)).partHashes;
-    }
+    const previous = hashes.parse(base?.partHashes ?? {});
     for (const part of pending) {
       if (previous[part] === current[part]) continue;
       people.add(row.authorId);
@@ -206,7 +198,6 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     previousId: r.previousId,
     previousNumber: prior?.number ?? null,
     changes: prior ? changes(prior, v) : [],
-    aiCalls: await db.platformModelCall.count({ where: { workId: r.id, purpose: 'ai_review' } }),
     answersHidden: hidden,
     ...(hidden ? {} : { task: readContent(v) }),
     undecided: hidden || r.mode === 'ai_only' || r.state === 'advisory' ? [] : undecided(record),

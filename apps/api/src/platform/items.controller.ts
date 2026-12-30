@@ -17,7 +17,6 @@ import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { IN_ANY_PROJECT, Needs, type FindTarget } from '../access/needs.js';
 import type { Tx } from '../accounts/people.js';
-import { servingProfile } from '../chat/deployments.js';
 import { Database } from '../database/database.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -61,11 +60,7 @@ const libraries: Partial<Record<ItemAnswer['kind'], string>> = {
   seed_memory: 'seed-memories',
 } as const;
 
-async function setArchived(
-  tx: Tx,
-  { kind, id, projectId }: ItemAnswer,
-  archivedById: string | null,
-) {
+async function setArchived(tx: Tx, { kind, id }: ItemAnswer, archivedById: string | null) {
   const data = { archivedById, archivedAt: archivedById ? new Date() : null };
   const update = { where: { id }, data };
   switch (kind) {
@@ -75,18 +70,6 @@ async function setArchived(
       break;
     case 'saved_setup':
       await tx.savedSetup.update(update);
-      break;
-    case 'config':
-      if (archivedById) {
-        const active = await tx.deployment.findFirst({
-          where: { projectId, enabled: true, configVersion: { configId: id } },
-        });
-        if (active)
-          throw new ConflictException(
-            'Disable or switch ' + active.name + ' before archiving this config.',
-          );
-      }
-      await tx.config.update(update);
       break;
     case 'task_set':
       if (archivedById && (await tx.task.findFirst({ where: { taskSetId: id, archivedAt: null } })))
@@ -102,16 +85,6 @@ async function setArchived(
       )
         throw new ConflictException('Restore the owning task set first.');
       await tx.task.update(update);
-      break;
-    case 'profile':
-      if (archivedById) {
-        const active = await servingProfile(tx, projectId, id);
-        if (active)
-          throw new ConflictException(
-            'Disable or switch ' + active.name + ' before archiving this profile.',
-          );
-      }
-      await tx.behaviourProfile.update(update);
       break;
     case 'experiment':
       if (

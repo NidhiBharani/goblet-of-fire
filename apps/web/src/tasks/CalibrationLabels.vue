@@ -11,7 +11,7 @@ import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { useCalibrationReplies } from './judges';
+import { marksFor, useCalibrationReplies, type Mark } from './judges';
 import ReplyMarks from './ReplyMarks.vue';
 
 /** The replies a judge is compared with, and labelling them. The slot is for the replies people added. */
@@ -26,16 +26,11 @@ const current = computed(
     data.value?.find((r) => !r.labels) ??
     data.value?.[0],
 );
-const marks = ref<{ id: string; met: boolean | null; note: string }[]>([]);
+const marks = ref<Mark[]>([]);
 watch(
   current,
   (r) => {
-    marks.value =
-      r?.criteria.map((c) => ({
-        id: c.id,
-        met: r.labels?.find((m) => m.id === c.id)?.met ?? null,
-        note: r.labels?.find((m) => m.id === c.id)?.note ?? '',
-      })) ?? [];
+    marks.value = marksFor(r?.criteria, r?.labels);
   },
   { immediate: true },
 );

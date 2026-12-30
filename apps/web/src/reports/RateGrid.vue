@@ -6,44 +6,34 @@ import DataTable from '../ui/DataTable.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
 import { configColour } from '../ui/config-colour';
 
-/** The pass rate of each config with each agent, and its change from the baseline. The slot links a rate. */
+/** The pass rate of each config, and its change from the baseline. The slot links a rate. */
 const props = defineProps<{
-  /** The first of `rates` is for all agents, the rest are in the order of `columns`. */
   rows: {
     id: string;
     name: string;
     madeOf: string;
     place: number;
-    rates: (number | undefined)[];
+    rate: number | undefined;
   }[];
-  columns: { id: string; name: string }[];
 }>();
-const baseline = computed(() => props.rows.find(({ place }) => place === 0));
+const baseline = computed(() => props.rows.find(({ place }) => place === 0)?.rate);
 const cells = computed(() =>
   props.rows.map((row) => ({
     ...row,
-    cells: row.rates.map((rate, i) => {
-      const from = baseline.value?.rates[i];
-      return {
-        rate,
-        column: props.columns[i - 1]?.id,
-        change:
-          row.place === 0 || from === undefined || rate === undefined
-            ? undefined
-            : showPoints(100 * (rate - from)),
-      };
-    }),
+    change:
+      row.place === 0 || baseline.value === undefined || row.rate === undefined
+        ? undefined
+        : showPoints(100 * (row.rate - baseline.value)),
   })),
 );
 </script>
 
 <template>
-  <DataTable :min-width="170 + 82 * (columns.length + 1)">
+  <DataTable :min-width="252">
     <thead>
       <tr>
         <th scope="col">Config</th>
-        <th scope="col" class="cell">{{ columns.length ? 'All agents' : 'All tasks' }}</th>
-        <th v-for="{ id, name } in columns" :key="id" scope="col" class="cell">{{ name }}</th>
+        <th scope="col" class="cell">All tasks</th>
       </tr>
     </thead>
     <tbody>
@@ -52,15 +42,15 @@ const cells = computed(() =>
           <ConfigName :name="row.name" :place="row.place" />
           <p class="muted">{{ row.madeOf }}</p>
         </th>
-        <td v-for="{ rate, column, change } in row.cells" :key="column ?? ''">
-          <ShadeCell :share="rate" :colour="configColour(row.place)">
-            <b v-if="rate !== undefined"
-              ><slot :row="row.id" :column :text="showPercent(rate)">{{
-                showPercent(rate)
+        <td>
+          <ShadeCell :share="row.rate" :colour="configColour(row.place)">
+            <b v-if="row.rate !== undefined"
+              ><slot :row="row.id" :text="showPercent(row.rate)">{{
+                showPercent(row.rate)
               }}</slot></b
             >
             <span v-else class="muted">No pass rate</span>
-            <p v-if="change">{{ change }}</p>
+            <p v-if="row.change">{{ row.change }}</p>
           </ShadeCell>
         </td>
       </tr>

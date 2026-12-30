@@ -18,10 +18,10 @@ const props = defineProps<{
 const rows = computed(() => {
   const { trial, attempt, trace } = props;
   const last = attempt?.number === trial.attempts.at(-1)?.number;
-  return (trial.grading.assessments ?? []).flatMap((assessment) => {
+  return trial.grading.assessments.flatMap((assessment) => {
     const { step } = assessment;
     if (!last && step === null) return [];
-    const instruction = step === null ? undefined : trial.task.steps?.[step - 1];
+    const instruction = step === null ? undefined : trial.task.steps[step - 1];
     const output = attempt?.output?.steps?.find((item) => item.position === step);
     const skipped = trace.find(
       (event) => event.type === 'task_step_skipped' && event.position === step,

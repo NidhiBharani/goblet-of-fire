@@ -1,6 +1,6 @@
-import { newPassword, versionsToRun } from './platform.js';
+import { newPassword, runConfigName, versionsToRun } from './platform.js';
 import { modelSchema } from '../src/models/models.schema.js';
-import { configVersionSchema } from '../src/configs/config.schema.js';
+import { modelConfigVersionSchema } from '../src/configs/config.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { validitySchema } from '../src/experiments/validity.schema.js';
@@ -23,6 +23,27 @@ afterAll(async () => {
     await platform.stop();
   }
 });
+
+async function savedModel(name: string) {
+  const address = '/api/projects/' + platform.project + '/model-configs';
+  const model = modelConfigVersionSchema
+    .array()
+    .parse((await platform.admin.call('GET', address)).body)
+    .find((config) => config.name === name);
+  if (!model) throw new Error('Missing ' + name);
+  return model;
+}
+
+/** Saves a model config on a version of a model entry that was just made. */
+async function pinModel(name: string, version: unknown) {
+  const address = '/api/projects/' + platform.project + '/model-configs';
+  const { status } = await platform.admin.call('POST', address, {
+    name,
+    modelEntryVersionId: z.object({ id: z.guid() }).parse(version).id,
+    reason: 'Pin this version',
+  });
+  expect(status).toBe(201);
+}
 
 /** The row each model call in a trial's traces should have. */
 function callsInTraces({ attempts }: TrialAnswer) {
@@ -150,10 +171,8 @@ test('known pilot spend counts, missing prices stay visible, one alert is mailed
     expect(alerts.filter((e) => e.kind === 'budget_alert')).toHaveLength(1);
     const trial = await versionsToRun(admin, project);
     expect((await admin.call('POST', root + '/trials', trial)).status).toBe(409);
-    const config = configVersionSchema.parse(
-      (await admin.call('GET', root + '/config-versions/' + trial.configVersionId)).body,
-    );
-    const model = '/api/model-entries/' + config.modelEntryId;
+    const { modelEntryId } = await savedModel('House model');
+    const model = '/api/model-entries/' + modelEntryId;
     expect(
       (await admin.call('POST', model + '/capability-tests', { projectId: project })).status,
     ).toBe(409);
@@ -195,10 +214,7 @@ test('redeploying the baseline preserves model calls and their trace evidence', 
 test('trial calls after a gateway restart use the saved link and versioned effort parameter, and flag a changed real model', async () => {
   const { admin, project } = platform;
   const address = '/api/projects/' + project;
-  const { configVersionId } = await versionsToRun(admin, project, 'Order total', 'Fewer steps');
-  const config = configVersionSchema.parse(
-    (await admin.call('GET', address + '/config-versions/' + configVersionId)).body,
-  );
+  const config = await savedModel('House model');
   const path = '/api/model-entries/' + config.modelEntryId;
   const read = async () => modelSchema.parse((await admin.call('GET', path)).body);
   const current = (await read()).currentVersion;
@@ -216,25 +232,17 @@ test('trial calls after a gateway restart use the saved link and versioned effor
       })
     ).status,
   ).toBe(201);
-  const draft = await makeDraft(admin, project, { baseline: 'Fewer steps', main: ['Order total'] });
-  const { plan, name } = await readExperiment(admin, draft);
+  const { currentVersion } = await read();
   expect(
     (
-      await admin.call('PUT', draft, {
-        plan,
-        name,
-        configChanges: [
-          {
-            configVersionId,
-            harnessBuildId: config.harnessBuildId,
-            modelEntryId: config.modelEntryId,
-            settings: { ...config.settings, thinkingEffort: 'high' },
-            reason: 'Use high effort',
-          },
-        ],
+      await admin.call('POST', address + '/model-configs', {
+        name: 'High effort',
+        modelEntryVersionId: currentVersion.id,
+        settings: { thinkingEffort: 'high' },
+        reason: 'Use high effort',
       })
     ).status,
-  ).toBe(200);
+  ).toBe(201);
 
   // An ordinary proxy that only accepts the new spelling and passes the request to the canned model.
   await platform.compose(
@@ -272,7 +280,7 @@ test('trial calls after a gateway restart use the saved link and versioned effor
   await platform.waitUntilClean();
   await platform.compose('restart', 'gateway');
   await platform.compose('up', '--no-deps', '--wait', 'gateway');
-  const trial = await platform.runTrial('Priced calls', 'Fewer steps');
+  const trial = await platform.runTrial('Priced calls', ['High effort', 'Fewer steps']);
   expect(trial.result).toBe('passed');
   expect(trial.modelEntryVersion?.realModel).toBe('gpt-6-luna');
   const updated = await read();
@@ -321,7 +329,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
     (await platform.admin.call('GET', draft + '/trials')).body,
   );
   const trials = await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
-  const trial = trials.find((row) => row.config.name === 'House config');
+  const trial = trials.find((row) => row.config.name === runConfigName('House config'));
   expect(trial?.attempts).toHaveLength(1);
   expect(trial?.attempts[0]?.trace.find((event) => event.type === 'model_call')).toMatchObject({
     settings_sent: { max_output_tokens: 333 },
@@ -351,17 +359,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
 
 test('a served model that nothing can be compared with is counted, never taken for a match', async () => {
   const { admin, project } = platform;
-  const draft = await makeDraft(admin, project, {
-    baseline: 'Second model',
-    compared: ['House config'],
-    main: ['Priced calls'],
-  });
-  const { plan } = await readExperiment(admin, draft);
-  const baseline = configVersionSchema.parse(
-    (await admin.call('GET', `/api/projects/${project}/config-versions/${plan.baselineId ?? ''}`))
-      .body,
-  );
-  const path = '/api/model-entries/' + baseline.modelEntryId;
+  const path = '/api/model-entries/' + (await savedModel('Second model')).modelEntryId;
   const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
   const forgotten = await admin.call('POST', path + '/versions', {
     reason: 'The real model is not known',
@@ -369,6 +367,13 @@ test('a served model that nothing can be compared with is counted, never taken f
     baseVersionId: currentVersion.id,
   });
   expect(forgotten.status).toBe(201);
+  const name = 'Unknown real model';
+  await pinModel(name, forgotten.body);
+  const draft = await makeDraft(admin, project, {
+    baseline: [name, 'House harness'],
+    compared: ['House config'],
+    main: ['Priced calls'],
+  });
   expect((await admin.call('POST', draft + '/start')).status).toBe(202);
   const ids = experimentTrialsSchema.parse((await admin.call('GET', draft + '/trials')).body);
   await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
@@ -387,11 +392,7 @@ test('a served model that nothing can be compared with is counted, never taken f
 test('a standalone trial without proxy prices uses the price pinned to its model entry', async () => {
   const { admin, project } = platform;
   const root = '/api/projects/' + project;
-  const { configVersionId } = await versionsToRun(admin, project, 'Order total', 'Script tools');
-  const config = configVersionSchema.parse(
-    (await admin.call('GET', root + '/config-versions/' + configVersionId)).body,
-  );
-  const path = '/api/model-entries/' + config.modelEntryId;
+  const path = '/api/model-entries/' + (await savedModel('House model')).modelEntryId;
   const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
   const edit = await admin.call('POST', path + '/versions', {
     baseVersionId: currentVersion.id,
@@ -404,10 +405,11 @@ test('a standalone trial without proxy prices uses the price pinned to its model
     },
   });
   expect(edit.status).toBe(201);
+  await pinModel('Known prices', edit.body);
   const budget = async () =>
     projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
   const before = await budget();
-  const trial = await platform.runTrial('Missing price');
+  const trial = await platform.runTrial('Missing price', ['Known prices', 'Script tools']);
   const after = await budget();
   expect(after.unknownPriceCalls).toBe(before.unknownPriceCalls);
   expect(after.spentUsd - before.spentUsd).toBeCloseTo(0.10115, 7);

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
 import { activityPage } from '../src/platform/platform.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
+import { trialSchema } from '../src/trials/trial.schema.js';
 import {
   adminEmail,
   newPassword,
@@ -70,11 +71,7 @@ type Access =
 interface Project {
   channel: Awaited<ReturnType<typeof channelPair>>['pair'];
   taskId: string;
-  configId: string;
-  harnessBuildId: string;
   modelEntryId: string;
-  settings: Record<string, unknown>;
-  profileId: string;
   seedMemoryId: string;
   skillId: string;
   id: string;
@@ -365,14 +362,8 @@ const routes: Record<string, Access> = {
       (p) => 'versions/compare?kind=task&a=' + p.taskVersionId + '&b=' + p.taskVersionId,
     ),
   },
-  'GET /api/projects/:projectId/configs/:configId/versions': {
-    permission: 'config.view',
-    at: inProject((p) => 'configs/' + p.configId + '/versions'),
-  },
   'POST /api/v1/deployments/:deploymentId/chat': 'key',
   'GET /api/v1/deployments/:deploymentId/sessions/:session/files/*path': 'key',
-  'POST /api/v1/agents/:agentSlug/chat': 'key',
-  'GET /api/v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
     permission: 'chat.use',
     at: inProject(() => `chat-options`),
@@ -596,50 +587,6 @@ const routes: Record<string, Access> = {
   },
   ...componentRoutes('model'),
   ...componentRoutes('harness'),
-  'GET /api/projects/:projectId/configs/:configId': {
-    permission: 'config.view',
-    at: inProject(({ configId }) => 'configs/' + configId),
-  },
-  'POST /api/projects/:projectId/configs': {
-    permission: 'config.edit',
-    at: inProject(() => 'configs'),
-    body: ({ harnessBuildId, modelEntryId }) => ({
-      name: 'Another',
-      harnessBuildId,
-      modelEntryId,
-      reason,
-    }),
-  },
-  'POST /api/projects/:projectId/configs/:configId/versions': {
-    permission: 'config.edit',
-    at: inProject(({ configId }) => 'configs/' + configId + '/versions'),
-    body: ({ configVersionId, harnessBuildId, modelEntryId, settings }) => ({
-      configVersionId,
-      harnessBuildId,
-      modelEntryId,
-      settings: { ...settings, stepBudget: 16 },
-      reason,
-    }),
-  },
-  'GET /api/projects/:projectId/config-differences': {
-    permission: 'config.view',
-    at: inProject(
-      ({ configVersionId }) =>
-        'config-differences?from=' + configVersionId + '&to=' + configVersionId,
-    ),
-  },
-  'GET /api/projects/:projectId/configs': {
-    permission: 'config.view',
-    at: inProject(() => 'configs'),
-  },
-  'GET /api/projects/:projectId/config-versions': {
-    permission: 'config.view',
-    at: inProject(() => 'config-versions'),
-  },
-  'GET /api/projects/:projectId/config-versions/:versionId': {
-    permission: 'config.view',
-    at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
-  },
   'GET /api/harness-builds': { permission: 'adapter.view' },
   'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
   'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
@@ -766,10 +713,6 @@ const routes: Record<string, Access> = {
     refusedWith: 400,
     body: () => ({}),
   },
-  'GET /api/projects/:projectId/config-coverage': {
-    permission: 'config.view',
-    at: inProject(() => 'config-coverage'),
-  },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/model-assignments/families-under-test': { permission: 'model.view' },
   'GET /api/projects/:projectId/skill-versions': {
@@ -816,37 +759,10 @@ const routes: Record<string, Access> = {
     at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/versions'),
     body: () => ({ text: 'Times', reason }),
   },
-  'GET /api/projects/:projectId/profiles': {
-    permission: 'config.view',
-    at: inProject(() => 'profiles'),
-  },
-  'GET /api/projects/:projectId/profiles/:id': {
-    permission: 'config.view',
-    at: inProject(({ profileId }) => 'profiles/' + profileId),
-  },
-  'POST /api/projects/:projectId/profiles': {
-    permission: 'profile.edit',
-    at: inProject(() => 'profiles'),
-    body: () => ({ name: 'Test', harnessName: 'hermes', instructions: 'Help', reason }),
-  },
-  'POST /api/projects/:projectId/profiles/:id/versions': {
-    permission: 'profile.edit',
-    at: inProject(({ profileId }) => 'profiles/' + profileId + '/versions'),
-    body: () => ({ instructions: 'Explain', reason }),
-  },
-  'GET /api/projects/:projectId/agents/:id': {
-    permission: 'deployment.view',
-    at: inProject(() => 'agents/' + randomUUID()),
-    refusedWith: 404,
-  },
   'GET /api/projects/:projectId/task-imports/workbook': {
     permission: 'task.edit',
     also: 'answer.view',
     at: inProject((p) => `task-imports/workbook?taskSetId=${p.id}`),
-  },
-  'POST /api/projects/:projectId/task-imports/shipped': {
-    permission: 'task.edit',
-    at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
   },
   'POST /api/projects/:projectId/skills/:id/copy': {
     also: 'profile.edit',
@@ -859,10 +775,6 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
-  },
-  'GET /api/projects/:projectId/agents': {
-    permission: 'deployment.view',
-    at: inProject(() => 'agents'),
   },
   'POST /api/projects/:projectId/tasks': {
     permission: 'task.edit',
@@ -1518,41 +1430,26 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
     expect(answer.status, kind).toBeLessThan(300);
     return z.object({ id: z.string() }).parse(answer.body).id;
   };
+  const trialId = await make('trials', versions);
+  const { config } = trialSchema.parse(
+    (await admin.call('GET', `/api/projects/${id}/trials/${trialId}`)).body,
+  );
+  const { model, pair } = await channelPair(admin, '/api/projects/' + id, 'Channel permission');
   return {
     id,
-    channel: (await channelPair(admin, '/api/projects/' + id, 'Channel permission')).pair,
+    channel: pair,
+    modelEntryId: model.modelEntryId,
+    configVersionId: config.versionId,
     skillId: await first('skills'),
     seedMemoryId: await first('seed-memories'),
-    profileId: await make('profiles', {
-      name: 'Permission test',
-      harnessName: 'hermes',
-      instructions: 'Hello',
-      reason,
-    }),
-    ...z
-      .object({
-        configId: z.string(),
-        harnessBuildId: z.string(),
-        modelEntryId: z.string(),
-        settings: z.record(z.string(), z.unknown()),
-      })
-      .parse(
-        (
-          await admin.call(
-            'GET',
-            '/api/projects/' + id + '/config-versions/' + versions.configVersionId,
-          )
-        ).body,
-      ),
-
-    ...versions,
+    taskVersionId: versions.taskVersionId,
     ...z
       .object({ taskId: z.string() })
       .parse(
         (await admin.call('GET', `/api/projects/${id}/task-versions/${versions.taskVersionId}`))
           .body,
       ),
-    trialId: await make('trials', versions),
+    trialId,
     experimentId: await make('experiments', { name: 'To call' }),
   };
 }
@@ -1786,16 +1683,17 @@ test('an engineer sees the expected value of every check, as an admin does', asy
 
 test("nothing of one project is reached through another project's address", async () => {
   const { id } = engineersProject;
-  const { configVersionId, taskVersionId, trialId } = otherProject;
+  const { channel, taskVersionId, trialId } = otherProject;
   for (const path of [
-    `config-versions/${configVersionId}`,
+    `model-config-versions/${channel.modelConfigVersionId}`,
+    `harness-config-versions/${channel.harnessConfigVersionId}`,
     `task-versions/${taskVersionId}`,
     `trials/${trialId}`,
     `trials/${trialId}/progress`,
   ]) {
     expect((await engineer.call('GET', `/api/projects/${id}/${path}`)).status, path).toBe(404);
   }
-  const versions = { configVersionId, taskVersionId };
+  const versions = { ...channel, taskVersionId };
   const start = await engineer.call('POST', `/api/projects/${id}/trials`, versions);
   expect(start.status).toBe(404);
 });
@@ -2185,8 +2083,6 @@ test('archive is reversible for each item and a dependent trial protects its ver
   for (const [kind, key, path, id] of [
     ['experiment', 'id', 'experiments', draft.id],
     ['task', 'taskId', 'tasks', p.taskId],
-    ['config', 'configId', 'configs', p.configId],
-    ['profile', 'id', 'profiles', p.profileId],
   ] as const) {
     const url = items + kind + '/' + id;
     if (kind !== 'experiment') {
@@ -2236,29 +2132,6 @@ test('archive is reversible for each item and a dependent trial protects its ver
   );
   expect((await admin.call('DELETE', items + 'experiment/' + draft.id)).status).toBe(204);
   expect((await admin.call('GET', base + 'experiments/' + draft.id)).status).toBe(404);
-});
-
-test('deleting an unused profile removes every version and an author cannot delete it', async () => {
-  const root = '/api/projects/' + engineersProject.id;
-  const input = { instructions: 'Explain', reason: 'Cleanup coverage' };
-  const { id } = z.object({ id: z.guid() }).parse(
-    (
-      await engineer.call('POST', root + '/profiles', {
-        ...input,
-        name: 'Temporary profile',
-        harnessName: 'hermes',
-      })
-    ).body,
-  );
-  const path = root + '/profiles/' + id;
-  expect(
-    (await engineer.call('POST', path + '/versions', { ...input, instructions: 'Summarise' }))
-      .status,
-  ).toBe(201);
-  const remove = root + '/items/profile/' + id;
-  expect((await member('author').call('DELETE', remove)).status).toBe(403);
-  expect((await admin.call('DELETE', remove)).status).toBe(204);
-  expect((await admin.call('GET', path)).status).toBe(404);
 });
 
 test('model and adapter usage only names configs in projects with config.view', async () => {

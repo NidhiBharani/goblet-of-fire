@@ -60,32 +60,17 @@ test('record a real comparison for first start', async () => {
     expect((await admin.call('POST', report + '/publish')).status).toBe(201);
     await capture('experiments');
     await capture('dashboard');
-    await capture('agents');
-    const configs = new Set(trials.map((t) => t.configVersionId));
     const tasks = new Set(trials.map((t) => t.taskVersionId));
-    for (const id of configs) await capture('config-versions/' + id);
     for (const id of tasks) {
       const task = 'task-versions/' + id;
       await capture(task);
       // Nest sends an empty body for a task with no validation.
       pages[task + '/validation'] = (await capture(task + '/validation')) ?? null;
     }
-    for (const [key, ids] of [
-      ['config-versions', configs],
-      ['task-versions', tasks],
-    ] as const) {
-      pages[key] = z
-        .array(z.looseObject({ versionId: z.guid() }))
-        .parse(await capture(key))
-        .filter((v) => ids.has(v.versionId));
-    }
-    const coverage = z
-      .looseObject({ versions: z.array(z.looseObject({ versionId: z.guid() })) })
-      .parse(await capture('config-coverage'));
-    pages['config-coverage'] = {
-      ...coverage,
-      versions: coverage.versions.filter((v) => configs.has(v.versionId)),
-    };
+    pages['task-versions'] = z
+      .array(z.looseObject({ versionId: z.guid() }))
+      .parse(await capture('task-versions'))
+      .filter((v) => tasks.has(v.versionId));
     const calibration = path + '/statistical-calibration';
     await measure('wait', async () => {
       while (z.object({ state: z.string() }).parse(await capture(calibration)).state === 'waiting')
@@ -94,6 +79,7 @@ test('record a real comparison for first start', async () => {
     expect(pages[calibration]).toMatchObject({ state: 'worked_out' });
     for (const suffix of [
       '',
+      '/config-versions',
       '/validity',
       '/score-versions',
       '/results',

@@ -194,7 +194,7 @@ test('hand-over moves Own, deactivation ends sessions and keeps the creator', as
   expect((await owner.signIn(email, password)).status).toBe(204);
 });
 
-test('hand-over lists both saved libraries, excluding profiles and combined configs', async () => {
+test('hand-over lists both saved libraries, without the private configs of experiments', async () => {
   const owned = await admin.call(
     'GET',
     '/api/accounts/' + (await accountId(adminEmail)) + '/owned',
@@ -203,18 +203,14 @@ test('hand-over lists both saved libraries, excluding profiles and combined conf
     .object({ items: z.array(z.object({ kind: z.string() })) })
     .parse(owned.body)
     .items.map((item) => item.kind);
-  expect(kinds).not.toContain('agent');
-  expect(kinds).not.toContain('profile');
   expect(kinds).not.toContain('config');
   expect(kinds).toEqual(expect.arrayContaining(['model_config', 'harness_config', 'task']));
   const account = '/api/accounts/' + (await accountId(adminEmail));
-  for (const kind of ['config', 'profile']) {
-    const refused = await admin.call('POST', account + '/hand-over', {
-      toAccountId: await accountId('engineer@test.example'),
-      items: [{ kind, id: projectId }],
-    });
-    expect(refused.status).toBe(400);
-  }
+  const refused = await admin.call('POST', account + '/hand-over', {
+    toAccountId: await accountId('engineer@test.example'),
+    items: [{ kind: 'config', id: projectId }],
+  });
+  expect(refused.status).toBe(400);
 });
 
 test('sharing checks both parties and sends only a message and a sign-in protected page link', async () => {

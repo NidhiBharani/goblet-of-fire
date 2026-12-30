@@ -6,7 +6,7 @@ import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { matrixRequestSchema } from '@goblet/api/matrix';
 import type { MatrixRequest } from '@goblet/api/matrix';
-import { configVersionName, harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild, inWords } from '../ui/words';
 import type { Library, Alternatives } from './matrix';
 import CheckOption from '../ui/CheckOption.vue';
 import StateLine from '../ui/StateLine.vue';
@@ -17,16 +17,37 @@ const props = defineProps<{
   projectId: string;
 }>();
 const emit = defineEmits<{ preview: [request: MatrixRequest] }>();
-const models = ref(
-  props.current?.modelConfigVersionIds.slice() ??
+const chosen = ref({
+  models:
+    props.current?.modelConfigVersionIds.slice() ??
     props.library.models.slice(0, 1).map((m) => m.versionId),
-);
-const harnesses = ref(
-  props.current?.harnessConfigVersionIds.slice() ??
+  harnesses:
+    props.current?.harnessConfigVersionIds.slice() ??
     props.library.harnesses.slice(0, 1).map((h) => h.versionId),
-);
-const unavailable = (ids: string[], versions: { versionId: string }[]) =>
-  ids.filter((id) => !versions.some((v) => v.versionId === id));
+});
+const lists = computed(() => {
+  const { models, harnesses } = props.library;
+  return [
+    {
+      kind: 'models' as const,
+      one: 'model',
+      versions: models.map((version) => ({
+        version,
+        madeOf: version.model + ' v' + String(version.modelEntryNumber),
+      })),
+    },
+    {
+      kind: 'harnesses' as const,
+      one: 'harness',
+      versions: harnesses.map((version) => ({ version, madeOf: harnessBuild(version.harness) })),
+    },
+  ].map((list) => ({
+    ...list,
+    unavailable: chosen.value[list.kind].filter(
+      (id) => !list.versions.some(({ version }) => version.versionId === id),
+    ),
+  }));
+});
 const {
   data: defaults,
   failure,
@@ -62,8 +83,10 @@ function resetSettings() {
 }
 function resetBaseline() {
   if (!project.value) return;
-  models.value = [project.value.model.versionId];
-  harnesses.value = [project.value.harness.versionId];
+  chosen.value = {
+    models: [project.value.model.versionId],
+    harnesses: [project.value.harness.versionId],
+  };
   resetSettings();
 }
 const raw = computed(() =>
@@ -72,13 +95,13 @@ const raw = computed(() =>
 const count = computed(() =>
   Object.values(raw.value).reduce(
     (n, list) => n * list.length,
-    models.value.length * harnesses.value.length,
+    chosen.value.models.length * chosen.value.harnesses.length,
   ),
 );
 const request = computed(() =>
   matrixRequestSchema.safeParse({
-    modelConfigVersionIds: models.value,
-    harnessConfigVersionIds: harnesses.value,
+    modelConfigVersionIds: chosen.value.models,
+    harnessConfigVersionIds: chosen.value.harnesses,
     settings: raw.value,
   }),
 );
@@ -89,8 +112,8 @@ function preview() {
   const unchanged =
     !reset.value &&
     saved &&
-    saved.modelConfigVersionIds.join() === models.value.join() &&
-    saved.harnessConfigVersionIds.join() === harnesses.value.join() &&
+    saved.modelConfigVersionIds.join() === chosen.value.models.join() &&
+    saved.harnessConfigVersionIds.join() === chosen.value.harnesses.join() &&
     JSON.stringify(base.settings) === JSON.stringify(saved.settings ?? {});
   emit('preview', unchanged ? saved : base);
 }
@@ -113,51 +136,33 @@ function preview() {
       >
     </div>
     <div class="columns even">
-      <div role="group" aria-label="Model configs" class="stack">
-        <h3>Model configs</h3>
-        <p v-if="!library.models.length">Save a model config first.</p>
+      <div
+        v-for="{ kind, one, versions, unavailable } in lists"
+        :key="kind"
+        role="group"
+        :aria-label="inWords(one) + ' configs'"
+        class="stack"
+      >
+        <h3>{{ inWords(one) }} configs</h3>
+        <p v-if="!versions.length">Save a {{ one }} config first.</p>
         <div class="choices">
-          <template v-for="model in library.models" :key="model.versionId">
+          <template v-for="{ version, madeOf } in versions" :key="version.versionId">
             <CheckOption
-              v-model="models"
-              :name="configVersionName(model)"
-              :aria-label="configVersionName(model)"
-              :note="model.model + ' v' + String(model.modelEntryNumber)"
-              :value="model.versionId"
+              v-model="chosen[kind]"
+              :name="configVersionName(version)"
+              :aria-label="configVersionName(version)"
+              :note="madeOf"
+              :value="version.versionId"
               stacked
             />
-            <StateLine v-if="model.warning" tone="warn">{{ model.warning }}</StateLine>
+            <StateLine v-if="version.warning" tone="warn">{{ version.warning }}</StateLine>
           </template>
           <CheckOption
-            v-for="id in unavailable(models, library.models)"
+            v-for="id in unavailable"
             :key="id"
-            v-model="models"
+            v-model="chosen[kind]"
             :value="id"
-            :name="'Unavailable model ' + id.slice(0, 8)"
-          />
-        </div>
-      </div>
-      <div role="group" aria-label="Harness configs" class="stack">
-        <h3>Harness configs</h3>
-        <p v-if="!library.harnesses.length">Save a harness config first.</p>
-        <div class="choices">
-          <template v-for="harness in library.harnesses" :key="harness.versionId">
-            <CheckOption
-              v-model="harnesses"
-              :name="configVersionName(harness)"
-              :aria-label="configVersionName(harness)"
-              :note="harnessBuild(harness.harness)"
-              :value="harness.versionId"
-              stacked
-            />
-            <StateLine v-if="harness.warning" tone="warn">{{ harness.warning }}</StateLine>
-          </template>
-          <CheckOption
-            v-for="id in unavailable(harnesses, library.harnesses)"
-            :key="id"
-            v-model="harnesses"
-            :value="id"
-            :name="'Unavailable harness ' + id.slice(0, 8)"
+            :name="'Unavailable ' + one + ' ' + id.slice(0, 8)"
           />
         </div>
       </div>

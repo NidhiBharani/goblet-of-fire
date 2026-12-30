@@ -55,8 +55,6 @@ test('only visible sources appear, including usage and empty filters', async () 
   for (const kind of [
     'model_config',
     'harness_config',
-    'config',
-    'profile',
     'skill',
     'seed_memory',
     'model_entry',
@@ -67,11 +65,9 @@ test('only visible sources appear, including usage and empty filters', async () 
   for (const kind of [
     'model_config',
     'harness_config',
-    'config',
     'model_entry',
     'harness_build',
     'adapter_map',
-    'profile',
     'seed_memory',
     'skill',
     'task',
@@ -117,17 +113,16 @@ test('only visible sources appear, including usage and empty filters', async () 
       true,
     );
   }
-  const [a, b] = await entries('config');
+  const [a, b] = await entries('harness_config');
   if (!a || !b) throw new Error('Missing configs');
   expect(
     (
       await admin.call(
         'GET',
-        root + 'versions/compare?kind=config&a=' + a.versionId + '&b=' + b.versionId,
+        root + 'versions/compare?kind=harness_config&a=' + a.versionId + '&b=' + b.versionId,
       )
     ).status,
   ).toBe(400);
-  expect(await get('configs/' + a.itemId + '/versions')).toMatchObject([{ runs: [] }]);
   for (const method of ['PUT', 'DELETE'])
     expect((await admin.call(method, root + 'trail/' + a.versionId, {})).status).toBe(404);
 });
@@ -146,8 +141,6 @@ test('an engineer reads the whole trail, with the versions of model entries in i
   expect(seen).toContain('model_entry');
   expect(seen).toContain('model_config');
   expect(seen).toContain('harness_config');
-  expect(seen).not.toContain('config');
-  expect(seen).not.toContain('profile');
 });
 test('the five parts track their last change and redact only protected values', async () => {
   const [v] = await entries('task');
@@ -324,17 +317,6 @@ test('the same task draft previews the widest effect and shows both check rules'
   }
   expect((await admin.call('DELETE', root + path)).status).toBe(200);
   expect((await admin.call('GET', root + 'tasks/' + first.itemId + '/draft')).status).toBe(404);
-});
-test('historical configs and profiles remain readable without offering a draft', async () => {
-  for (const kind of ['config', 'profile']) {
-    const [version] = await entries(kind);
-    if (!version) throw new Error('Missing legacy ' + kind);
-    const fromVersionId = version.versionId;
-    expect((await admin.call('POST', root + 'drafts', { kind, fromVersionId })).status).toBe(400);
-    expect(
-      await get('versions/compare?kind=' + kind + '&a=' + fromVersionId + '&b=' + fromVersionId),
-    ).toMatchObject({ a: { versionId: fromVersionId }, b: { versionId: fromVersionId } });
-  }
 });
 test('a harness config needs new runs and compares one or several settings', async () => {
   const configs = harnessConfigVersionSchema.array().parse(await get('harness-configs'));

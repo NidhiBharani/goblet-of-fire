@@ -369,14 +369,11 @@ export class AttemptRunner {
         previous && !local.input.reset_workspace
           ? workspaceAfter(previous, spec.starting_files)
           : spec.starting_files;
-      // A new runner reports the installed paths in input order. Older traces
-      // omitted collisions entirely, so a shorter list can only match by name.
-      const requested = local.input.files ?? [];
-      const installed = trace.introducedFiles;
-      const incoming =
-        installed.length === requested.length
-          ? requested.map((file, i) => ({ ...file, path: installed[i] ?? file.path }))
-          : requested.filter(({ path }) => installed.includes(path));
+      // The runner reports the installed paths in input order.
+      const incoming = (local.input.files ?? []).flatMap((file, i) => {
+        const path = trace.introducedFiles[i];
+        return path ? [{ ...file, path }] : [];
+      });
       left.steps = [
         {
           final_answer: left.final_answer,

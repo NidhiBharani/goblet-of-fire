@@ -8,7 +8,7 @@ import type { Settings } from '../settings.js';
 import { registerBuilds } from './harness-folder.js';
 import { prepareSampleProject } from './sample-project.js';
 import { prepareTestAccounts } from './test-accounts.js';
-import { prepareTestConfigs, prepareTestProfiles } from './test-configs.js';
+import { prepareTestConfigs } from './test-configs.js';
 import { prepareTestExperiments } from './test-experiments.js';
 import { prepareTestTasks } from './test-tasks.js';
 
@@ -38,7 +38,6 @@ export async function setUp(
       await importCapabilities(transaction, harnessesFolder);
       const fixture = singleTaskFixture || settings.testTasks;
       const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder, fixture);
-      if (singleTaskFixture) await prepareTestProfiles(transaction, sample.id);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
         await prepareTestConfigs(transaction, sample.id, admin.id);

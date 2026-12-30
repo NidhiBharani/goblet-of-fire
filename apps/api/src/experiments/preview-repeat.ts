@@ -89,7 +89,7 @@ export async function previewRepeat(
   const prices = await registryPrices(
     database,
     {},
-    selected.flatMap((v) => v.modelEntryVersionId ?? []),
+    selected.map((v) => v.modelEntryVersionId),
   );
   const plan = { ...original, execution, prices: { ...prices, ...original.prices } };
   const warnings = new Set<string>();

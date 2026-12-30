@@ -175,7 +175,6 @@ test('human review excludes the saver, requires answers, carries only unaffected
   expect((await reviewer.call('GET', path)).body).toMatchObject({
     state: 'open',
     ai: null,
-    aiCalls: 0,
     links: [{ words: 'Give 42' }],
     findings: [],
     task: {
@@ -997,7 +996,6 @@ test('Oracle makes a final, attributed decision on validated tasks and assigned 
     if (assigned) expect(review).toBe(assigned);
     expect((await reviewer.call('GET', review)).body).toMatchObject({
       ai: { model: 'Oracle', submittedBy: { name: 'Reviewer' } },
-      aiCalls: 0,
       state: 'finished',
       mode,
       outcome: 'accepted',
@@ -1048,7 +1046,6 @@ test('Oracle resolves assigned findings and keeps the previous AI evidence', asy
   expect((await admin.call('GET', review)).body).toMatchObject({
     ai: { model: 'Oracle' },
     priorAi: { model: 'mistral-5-nano' },
-    aiCalls: 1,
     answers: [],
   });
 });

@@ -1,23 +1,18 @@
 import { readFirstHarness } from '../src/setup/harness-folder.js';
-import { harnessesFolder } from './platform.js';
+import {
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+} from '../src/configs/config.schema.js';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { harnessesFolder, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
-const configSchema = z.object({
-  versionId: z.string(),
-  name: z.string(),
-  number: z.number(),
-  harness: z.object({ name: z.string(), version: z.string() }),
-  model: z.string(),
-});
 const taskSchema = z.object({
   versionId: z.string(),
   name: z.string(),
-  agent: z.null(),
   taskSetName: z.literal('Project tasks'),
   tags: z.object({ focus: z.string(), measures: z.string() }),
 });
@@ -50,72 +45,28 @@ async function read(path: string): Promise<unknown> {
   return (await admin.call('GET', `${project}/${path}`)).body;
 }
 
-test('there is a config for each pair of two models and two builds of one harness', async () => {
-  const configs = z
-    .array(configSchema)
-    .parse(await read('configs'))
-    // The one that differs in a setting is in test-tasks.test.ts.
-    .filter(({ name }) => name !== 'Fewer steps' && !name.startsWith('Script '));
-  const [house] = configs;
-  if (!house) throw new Error('The project has no config');
-  const { name: harness, version: build } = house.harness;
-  const secondBuild = readFirstHarness(harnessesFolder).manifest.other_versions?.[0];
-  expect(secondBuild).toBeTruthy();
-
-  // The seeded one stays the first, so it stays the one a trial starts on.
-  expect(house.name).toBe('House config');
-  const what = configs.map(({ name, number, harness, model }) => ({
-    name,
-    number,
-    harness,
-    model,
-  }));
-  expect(what).toHaveLength(4);
-  expect(what).toEqual(
-    expect.arrayContaining([
-      {
-        name: 'House config',
-        number: 1,
-        harness: { name: harness, version: build },
-        model: 'gpt-6-luna',
-      },
-      {
-        name: 'Second model',
-        number: 1,
-        harness: { name: harness, version: build },
-        model: 'mistral-5-nano',
-      },
-      {
-        name: 'Second build',
-        number: 1,
-        harness: { name: harness, version: secondBuild },
-        model: 'gpt-6-luna',
-      },
-      {
-        name: 'Second model and build',
-        number: 1,
-        harness: { name: harness, version: secondBuild },
-        model: 'mistral-5-nano',
-      },
-    ]),
-  );
-
-  // Nothing else differs, so a comparison is about the model or the build alone.
-  const settingsSchema = z.object({ settings: z.record(z.string(), z.unknown()) });
-  for (const { versionId, name } of configs) {
-    const version = settingsSchema.parse(await read(`config-versions/${versionId}`));
-    expect(version.settings, name).toEqual({
-      temperature: null,
-      thinkingEffort: null,
-      maxOutputTokens: null,
-      stepBudget: 30,
-      tokenBudget: 200_000,
-      memoryMode: 'on',
-      tools: null,
-      skills: 'own_and_profile',
-      profiles: { mode: 'none' },
+test('the tests have two model configs and two builds of one harness, alike in everything else', async () => {
+  const named = <T extends { name: string }>(configs: T[], ...names: string[]) =>
+    names.map((name) => {
+      const [config, ...others] = configs.filter((one) => one.name === name);
+      if (!config || others.length) throw new Error('Expected one ' + name);
+      return config;
     });
-  }
+  const models = modelConfigVersionSchema.array().parse(await read('model-configs'));
+  const [house, second] = named(models, 'House model', 'Second model');
+  expect(house).toMatchObject({ number: 1, model: 'gpt-6-luna' });
+  expect(second).toMatchObject({ number: 1, model: 'mistral-5-nano', settings: house?.settings });
+
+  const harnesses = harnessConfigVersionSchema.array().parse(await read('harness-configs'));
+  const [first, other] = named(harnesses, 'House harness', 'Second build');
+  const { name, version, other_versions } = readFirstHarness(harnessesFolder).manifest;
+  expect(other_versions?.[0]).toBeTruthy();
+  expect(first).toMatchObject({ number: 1, harness: { name, version } });
+  expect(other).toMatchObject({
+    number: 1,
+    harness: { name, version: other_versions?.[0] },
+    settings: first?.settings,
+  });
 });
 
 test('each focus has 12 tasks and the customer tasks all measure memory', async () => {

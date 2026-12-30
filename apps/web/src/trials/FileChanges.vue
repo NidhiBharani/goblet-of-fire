@@ -22,7 +22,7 @@ const files = computed(() =>
 
 <template>
   <p v-if="!files.length" class="muted">No changes</p>
-  <ul v-else class="rows">
+  <ul v-else class="rows flush">
     <li v-for="file in files" :key="file.path">
       <template v-if="file.omitted">
         <span class="mono">{{ file.path }}</span>
@@ -53,14 +53,6 @@ const files = computed(() =>
 <style scoped>
 li {
   overflow-wrap: anywhere;
-}
-
-li:first-child {
-  padding-top: 0;
-}
-
-li:last-child {
-  padding-bottom: 0;
 }
 
 .stack {

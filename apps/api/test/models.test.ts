@@ -1,5 +1,9 @@
 import { containsRow } from './contains-row.js';
-import { configVersionListSchema, harnessBuildListSchema } from '../src/configs/config.schema.js';
+import {
+  harnessBuildListSchema,
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+} from '../src/configs/config.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { versionsToRun, scriptHarness } from './platform.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
@@ -149,11 +153,14 @@ async function parts() {
   const { projects } = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(await read('session'));
-  const [house] = configVersionListSchema.parse(
-    await read('projects/' + (projects[0]?.id ?? '') + '/config-versions'),
-  );
-  if (!house) throw new Error('Setup did not prepare a config.');
-  const build = { id: house.harnessBuildId, name: house.harness.name };
+  const root = 'projects/' + (projects[0]?.id ?? '');
+  const [house] = modelConfigVersionSchema.array().parse(await read(root + '/model-configs'));
+  const harness = harnessConfigVersionSchema
+    .array()
+    .parse(await read(root + '/harness-configs'))
+    .find((v) => v.name === 'House harness');
+  if (!house || !harness) throw new Error('Setup did not prepare a config.');
+  const build = { id: harness.harnessBuildId, name: harness.harness.name };
   const model = { id: house.modelEntryId, name: house.model };
   return {
     build,
@@ -279,7 +286,7 @@ test('trials keep their prices and map versions, and disabling the model names a
   const disabledReason: unknown = expect.stringContaining('disabled');
   const disabled = await admin.call('POST', '/api/' + path + '/disable', {});
   expect(disabled.body).toMatchObject({
-    configs: [{ name: 'House model' }, { name: 'House config' }],
+    configs: [{ name: 'House model' }],
   });
   expect((await startTrial()).started).toMatchObject({
     status: 400,
@@ -314,9 +321,8 @@ test('an admin adds a named model as a draft and can see which configs and runs 
   expect((await add()).status).toBe(409);
   const { model } = await parts();
   expect(await read('model-entries/' + model.id)).toMatchObject({
-    configs: [{ name: 'House model' }, { name: 'House config' }],
+    configs: [{ name: 'House model' }],
     runs: [],
-    requiresRescore: false,
   });
 });
 

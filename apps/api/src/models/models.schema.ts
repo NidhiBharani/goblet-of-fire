@@ -134,7 +134,6 @@ export const modelDetailSchema = modelSchema.extend({
       experimentId: z.string(),
     }),
   ),
-  requiresRescore: z.boolean(),
 });
 export type ModelDetail = z.infer<typeof modelDetailSchema>;
 

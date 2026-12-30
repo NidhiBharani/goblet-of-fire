@@ -27,4 +27,4 @@ Chat and API deployments are two uses of the same deployment model. Each deploym
 
 ## Earlier design
 
-This replaces the standalone Agent in AGT-01, the caller's config override in CHT-03 and the simultaneous Chat and API switch in CHT-04. The plan in [ADR-0013](0013-the-plan-is-one-document.md) still locks the same tasks for every config. New plans no longer need an agent list. Preserve the original meaning of trial evidence and publication history within each installation. [ADR-0016](0016-compose-configs.md) records the fresh start for the config split.
+This replaces the standalone Agent in AGT-01, the caller's config override in CHT-03 and the simultaneous Chat and API switch in CHT-04. The plan in [ADR-0013](0013-the-plan-is-one-document.md) still locks the same tasks for every config. New plans no longer need an agent list. [ADR-0016](0016-compose-configs.md) records the fresh start for the config split and [ADR-0021](0021-current-records-only.md) the removal of older records.

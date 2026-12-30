@@ -1,4 +1,4 @@
-import { savedPair } from './platform.js';
+import { runConfigName, savedPair } from './platform.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
@@ -153,7 +153,7 @@ test('drill-down, labels and corrections use the same failures, preserving recor
     ).toBe(201);
     const read = await platform.readTrial(trial.id);
     expect(read.attempts[0]?.ending).toBe('failed_awaiting_diagnosis');
-    expect(read.effectiveResult).toBe(
+    expect(read.result).toBe(
       cause === 'task' || cause === 'platform'
         ? 'not_scored_' + cause + '_fault'
         : 'failed_diagnosed',
@@ -250,13 +250,6 @@ test('only a person can cross-check a failure after its estimate, with no effect
   expect(
     (await admin.call('POST', path(failed.id) + '/estimate', { pairs: [pair, pair] })).status,
   ).toBe(409);
-  expect(
-    (
-      await admin.call('POST', path(failed.id) + '/estimate', {
-        configVersionIds: [failed.configVersionId],
-      })
-    ).status,
-  ).toBe(400);
   const input = { ...choice, hypothesis: 'Another model may pass' };
   expect((await admin.call('POST', path(passed.id) + '/estimate', choice)).status).toBe(409);
   expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
@@ -283,13 +276,11 @@ test('only a person can cross-check a failure after its estimate, with no effect
     terms: trial.terms,
     task: trial.task,
     config: pair,
-    profileVersionId: passed.profileVersionId,
     result: 'passed',
   });
   expect(await grid()).toMatchObject({
     task: trial.task,
-    original: { profile: trial.profile },
-    rows: [{ config: pair, trials: [{ profile: other.profile }] }],
+    rows: [{ config: pair, trials: [{ trialId: other.id }] }],
   });
   expect((await grid()).rows[0]?.differsIn).toContain('model');
   expect((await grid()).hint).toContain('passed');
@@ -330,7 +321,7 @@ test.each([false, true])(
       const read = await platform.readTrial(row.id);
       expect(read.category).toBe('unknown');
       expect(row.taskName).toBe(read.task.name);
-      expect(row.configName).toBe('Script tools');
+      expect(row.configName).toBe(runConfigName('Script tools'));
       expect(row.suggestion).toEqual(read.suggestion);
       if (on && read.task.name === 'Suggestion evidence') {
         expect(read.suggestion).toMatchObject({

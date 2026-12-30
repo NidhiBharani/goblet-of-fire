@@ -1,4 +1,3 @@
-import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { taskSets } from './versions.js';
 import { decisions } from './decisions.js';
 import {
@@ -133,8 +132,6 @@ export async function download(
       taskVersionId: true,
       configVersionId: true,
       modelEntryVersionId: true,
-      profileVersionId: true,
-      profileVersion: profileSelection,
       scores: {
         ...(original ? { where: { number: 1 } } : {}),
         orderBy: { number: 'asc' },
@@ -155,7 +152,7 @@ export async function download(
       id: { in: rows.flatMap((r) => [r.taskVersionId, ...r.scores.map((s) => s.taskVersionId)]) },
       task: { projectId },
     },
-    include: { task: { select: { agentId: true, name: true } } },
+    include: { task: { select: { name: true } } },
   });
   const tasks = versions.map((v) => {
     const content = readContent(v);
@@ -164,7 +161,6 @@ export async function download(
       taskId: v.taskId,
       number: v.number,
       name: v.task.name,
-      agentId: v.task.agentId,
       question: v.question,
       contentHash: v.contentHash,
       ...rules(content),
@@ -193,13 +189,12 @@ export async function download(
   const compared = new Map<string, ComparedTrial>();
   const effective = new Map<string, TrialResult>();
   await readTrials(db, id, scoreVersion, cutoff, undefined, { byId: compared, effective });
-  const trials = rows.map(({ scores, attempts, profileVersion, ...t }) => {
+  const trials = rows.map(({ scores, attempts, ...t }) => {
     const figures = compared.get(t.id);
     const excluded = !included.has(t.taskVersionId);
     const ending = attempts[0]?.ending ?? null;
     return {
       ...t,
-      profile: recordedProfile(profileVersion),
       ending,
       excluded,
       result: excluded ? null : (effective.get(t.id) ?? null),
@@ -271,9 +266,6 @@ export function csv(data: ExperimentExport) {
       config: config?.name,
       configVersion: config,
       modelEntryVersionId: t.modelEntryVersionId,
-      profileVersionId: t.profileVersionId,
-      profile: t.profile?.name ?? 'No profile',
-      profileVersionNumber: t.profile?.number,
       taskSetVersionId: data.plan.taskSetVersionId,
       taskSet: data.taskSet?.name,
       taskSetVersionNumber: data.taskSet?.number,

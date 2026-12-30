@@ -1,25 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { percent, scaleBetween } from './scale';
 
 /**
  * A change with its interval on a line around no change. It only draws, so print the change and the
  * interval beside it. `axis` adds the scale and what its two sides mean.
  */
-const props = withDefaults(
+withDefaults(
   defineProps<{
     low: number;
     high: number;
     value: number;
-    /** The scale goes from minus this to plus this. */
-    reach?: number;
     tone?: 'good' | 'bad' | 'warn' | 'neutral' | undefined;
     axis?: { below: string; above: string } | undefined;
   }>(),
-  { reach: 100, tone: 'neutral' },
+  { tone: 'neutral' },
 );
-const x = computed(() => scaleBetween(-props.reach, props.reach));
-const ticks = computed(() => [-1, -0.5, 0, 0.5, 1].map((part) => part * props.reach));
+/** In points. */
+const ticks = [-100, -50, 0, 50, 100];
+const x = scaleBetween(-100, 100);
 const say = (tick: number) =>
   (tick < 0 ? '−' : tick > 0 ? '+' : '') + Math.abs(tick).toLocaleString('en');
 </script>

@@ -5,7 +5,7 @@ import type { Plan } from './plan.js';
 
 /**
  * Each execution has a private ID. Match earlier trials by effective settings, but return only
- * this plan's own IDs (cell keys in previews). Historical plans still match by version ID.
+ * this plan's own IDs (cell keys in previews).
  * Count attempt time once and omit trials with unreported usage or no timing evidence.
  */
 export async function readTrialAverages(
@@ -14,18 +14,10 @@ export async function readTrialAverages(
   plan: Plan,
 ): Promise<Record<string, TrialAverages>> {
   const selected = new Map<string, string>();
-  if (plan.matrix) {
-    for (const cell of plan.matrix.cells)
-      if (cell.configVersionId && cell.resolved && !cell.equivalentTo)
-        selected.set(cell.resolved.contentHash, cell.configVersionId);
-  } else {
-    if (plan.baselineId) selected.set(plan.baselineId, plan.baselineId);
-    for (const { configVersionId } of plan.compared) selected.set(configVersionId, configVersionId);
-  }
+  for (const cell of plan.matrix?.cells ?? [])
+    if (cell.configVersionId && cell.resolved && !cell.equivalentTo)
+      selected.set(cell.resolved.contentHash, cell.configVersionId);
   if (!selected.size) return {};
-  const match = plan.matrix
-    ? Prisma.sql`c."modelConfigVersionId" IS NOT NULL AND c."contentHash" = chosen.setup`
-    : Prisma.sql`c."modelConfigVersionId" IS NULL AND c.id = chosen.setup::uuid`;
   const rows = await database.$queryRaw`
     WITH attempts AS (
       SELECT t.id AS trial, chosen.version, a.id,
@@ -37,7 +29,7 @@ export async function readTrialAverages(
       FROM "Trial" t JOIN "Attempt" a ON a."trialId" = t.id
       JOIN "ConfigVersion" c ON c.id=t."configVersionId"
       JOIN unnest(${[...selected.keys()]}::text[], ${[...selected.values()]}::text[])
-        AS chosen(setup, version) ON ${match}
+        AS chosen(setup, version) ON c."contentHash" = chosen.setup
       LEFT JOIN "ModelCall" m ON m."attemptId" = a.id AND m.ending <> 'refused_over_budget'
       WHERE NOT t.pilot AND t."projectId" = ${projectId}::uuid AND t.state IN ('graded', 'fault')
       GROUP BY t.id, chosen.version, a.id

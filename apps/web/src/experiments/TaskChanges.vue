@@ -12,13 +12,13 @@ import { callApi } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { useAction } from '../api/use-action';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
+import ResultBadge from '../trials/ResultBadge.vue';
 import { trialResults } from '../trials/trial-results';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import StateBadge from '../ui/StateBadge.vue';
 import PairPlot from '../ui/charts/PairPlot.vue';
 import PassPips from '../ui/charts/PassPips.vue';
 import { configColour } from '../ui/config-colour';
@@ -311,9 +311,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                       </td>
                       <td class="number">{{ trial.place }}</td>
                       <td>
-                        <StateBadge :tone="trialResults[trial.result].tone">{{
-                          trialResults[trial.result].label
-                        }}</StateBadge>
+                        <ResultBadge :result="trial.result" />
                         <span v-if="leavesOut && trial.result === 'failed_awaiting_diagnosis'">
                           (left out)</span
                         >

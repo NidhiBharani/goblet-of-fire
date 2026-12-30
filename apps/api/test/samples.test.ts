@@ -71,7 +71,7 @@ async function example(key: string, kind: 'control' | 'memory' | 'rubric') {
   const tasks = taskListSchema.parse((await admin.call('GET', base + '/tasks')).body);
   const task = tasks.find((t) => t.versionId === versionId);
   if (!task) throw Error('Missing ' + key);
-  expect(task).toMatchObject({ key, taskSetId: platform.project, agent: null });
+  expect(task).toMatchObject({ key, taskSetId: platform.project });
   return task;
 }
 

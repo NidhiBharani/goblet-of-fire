@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ConfigPair } from '@goblet/api/config';
 import { computed, ref } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
@@ -7,10 +8,7 @@ import CopyButton from '../ui/CopyButton.vue';
 
 const props = defineProps<{
   address: string;
-  version:
-    | { name: string; modelConfigVersionId: string | null; harnessConfigVersionId: string | null }
-    | null
-    | undefined;
+  version: ({ name: string } & ConfigPair) | undefined;
 }>();
 const languages = ['curl', 'JavaScript', 'Python'] as const;
 const language = ref<(typeof languages)[number]>('curl');
@@ -93,7 +91,7 @@ const response = computed(() => {
     <p class="muted">
       Set GOBLET_KEY to a key for this deployment.
       {{ language === 'JavaScript' ? 'Run with Node.js.' : '' }}
-      Remove “config” from older requests. Only the deployment selects both versions.
+      Only the deployment selects both versions.
     </p>
     <p class="muted">
       Use the same “session” string on each call to continue a conversation. If either version

@@ -9,7 +9,6 @@ export const filters = runQuery.extend({
   'config-version': id.optional(),
   model: z.string().optional(),
   harness: z.string().optional(),
-  agent: id.optional(),
   scoring: z.enum(['current', 'original']).default('current'),
 });
 export const pair = filters

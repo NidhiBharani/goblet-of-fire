@@ -1,9 +1,17 @@
-import { z } from 'zod';
+import { itemAnswer, type ItemAnswer } from '@goblet/api/platform';
 import { callApi } from '../api/call-api';
 import { queryClient } from '../api/query-client';
 import type { Library } from './library';
 
 export type LibraryKind = Library | 'skills' | 'seed-memories';
+
+/** The kind an item of a library has among all the items of a project. */
+export const itemKinds = {
+  'model-configs': 'model_config',
+  'harness-configs': 'harness_config',
+  skills: 'skill',
+  'seed-memories': 'seed_memory',
+} as const satisfies Record<LibraryKind, ItemAnswer['kind']>;
 
 export function isConfig(kind: LibraryKind): kind is Library {
   return kind === 'model-configs' || kind === 'harness-configs';
@@ -18,13 +26,13 @@ export function refreshProject(projectId: string) {
   });
 }
 
-export async function changeArchive(
+export function changeArchive(
   projectId: string,
-  kind: LibraryKind,
+  kind: ItemAnswer['kind'],
   id: string,
   action: 'archive' | 'restore',
 ) {
-  await callApi('POST', '/projects/' + projectId + '/' + kind + '/' + id + '/' + action, {
-    answer: z.object({ id: z.guid(), archivedAt: z.iso.datetime().nullable() }),
+  return callApi('POST', `/projects/${projectId}/items/${kind}/${id}/${action}`, {
+    answer: itemAnswer,
   });
 }

@@ -13,6 +13,7 @@ import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { counted } from '../ui/words';
+import { marksFor, type Mark } from './judges';
 import ReplyMarks from './ReplyMarks.vue';
 import RubricMarks from './RubricMarks.vue';
 
@@ -45,17 +46,12 @@ const current = computed(
 );
 const shown = computed(() => (open.value === 'choose' ? candidate.value : current.value));
 
-const marks = ref<{ id: string; met: boolean | null; note: string }[]>([]);
+const marks = ref<Mark[]>([]);
 // Not at every new answer: a mark without its note is not saved, and stays here.
 watch(
   () => current.value?.id,
   () => {
-    const r = current.value;
-    marks.value =
-      r?.criteria.map(({ id }) => {
-        const saved = r.marks.find((m) => m.id === id);
-        return { id, met: saved?.met ?? null, note: saved?.note ?? '' };
-      }) ?? [];
+    marks.value = marksFor(current.value?.criteria, current.value?.marks);
   },
   { immediate: true },
 );

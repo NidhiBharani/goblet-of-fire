@@ -52,22 +52,6 @@ export class AdaptersController {
           },
           orderBy: [{ configId: 'asc' }, { number: 'desc' }],
         },
-        configVersions: {
-          where: { modelConfigVersionId: null, config: usageScope(caller, 'config.view') },
-          select: {
-            config: {
-              select: {
-                id: true,
-                name: true,
-                projectId: true,
-                project: { select: { name: true } },
-              },
-            },
-            number: true,
-            runs: { where: runScope, select: { id: true, number: true, experimentId: true } },
-          },
-          orderBy: [{ configId: 'asc' }, { number: 'desc' }],
-        },
       },
     });
     return readHarnesses(this.settings.harnessesFolder).map(({ manifest, capabilities }) => ({
@@ -85,20 +69,13 @@ export class AdaptersController {
             version: build.version,
             installed: build.status?.installed ?? false,
             kit: kitResult(build.status),
-            usedBy: [
-              ...build.configVersions,
-              ...build.harnessConfigVersions.map(({ config, number, snapshots }) => ({
-                config,
-                number,
-                runs: snapshots.flatMap((s) => s.runs),
-              })),
-            ].map(({ config, number, runs }) => ({
+            usedBy: build.harnessConfigVersions.map(({ config, number, snapshots }) => ({
               configId: config.id,
               projectId: config.projectId,
               projectName: config.project.name,
               name: config.name,
               number,
-              runs,
+              runs: snapshots.flatMap((s) => s.runs),
             })),
           },
         ];
@@ -146,15 +123,10 @@ export class AdaptersController {
         select: { name: true },
         orderBy: { name: 'asc' },
       });
-      const configs = await transaction.config.findMany({
-        where: { versions: { some: { harnessBuildId: id, modelConfigVersionId: null } } },
-        select: { name: true },
-        orderBy: { name: 'asc' },
-      });
-      if (configs.length || saved.length) {
+      if (saved.length) {
         throw new ConflictException({
           message: 'The build is still used by config versions.',
-          configs: [...saved, ...configs].map(({ name }) => name),
+          configs: saved.map(({ name }) => name),
         });
       }
       return transaction.harnessBuildStatus.update({

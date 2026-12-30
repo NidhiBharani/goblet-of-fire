@@ -9,7 +9,13 @@ import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import { changeArchive, isConfig, refreshProject, type LibraryKind } from './library-actions';
+import {
+  changeArchive,
+  isConfig,
+  itemKinds,
+  refreshProject,
+  type LibraryKind,
+} from './library-actions';
 
 const props = defineProps<{ projectId: string; kind: LibraryKind }>();
 const session = useSession();
@@ -27,7 +33,7 @@ const {
 );
 function restore(id: string, name: string) {
   return run(async () => {
-    await changeArchive(props.projectId, props.kind, id, 'restore');
+    await changeArchive(props.projectId, itemKinds[props.kind], id, 'restore');
     await refreshProject(props.projectId);
     return name + ' restored.';
   });

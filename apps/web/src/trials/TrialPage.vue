@@ -20,7 +20,7 @@ import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
-import { configVersionName, harnessBuild, plainWords } from '../ui/words';
+import { harnessBuild, plainWords } from '../ui/words';
 import ResultBadge from './ResultBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
@@ -71,7 +71,7 @@ const shown = computed(() => {
   const attempts = trial.value?.attempts ?? [];
   return attempts.find(({ number }) => number === chosen.value) ?? attempts.at(-1);
 });
-const combined = computed(() => (trial.value?.grading.assessments?.length ?? 0) > 1);
+const combined = computed(() => (trial.value?.grading.assessments.length ?? 0) > 1);
 const changedFiles = computed(() => {
   const output = shown.value?.output;
   if (!output || trial.value?.leftOut.some(({ what }) => what === 'changed_files'))
@@ -282,23 +282,15 @@ const context = computed(() => {
             <dt>Config</dt>
             <dd>
               <EvaluatedSettings
-                v-if="
-                  trial.config.modelConfigVersionId &&
-                  trial.config.harnessConfigVersionId &&
-                  trial.harnessSettings
-                "
                 :project-id
                 :model-id="trial.config.modelConfigVersionId"
                 :harness-id="trial.config.harnessConfigVersionId"
                 :model="trial.settings"
                 :harness="trial.harnessSettings"
               />
-              <template v-else>{{ configVersionName(trial.config) }}</template>
             </dd>
-            <template v-if="trial.harness">
-              <dt>Harness build</dt>
-              <dd>{{ harnessBuild(trial.harness) }}</dd>
-            </template>
+            <dt>Harness build</dt>
+            <dd>{{ harnessBuild(trial.harness) }}</dd>
             <dt>Task</dt>
             <dd>
               <RouterLink
@@ -333,7 +325,7 @@ const context = computed(() => {
             </template>
           </dl>
         </AppCard>
-        <TrialTermsCard v-if="trial.terms" :terms="trial.terms" />
+        <TrialTermsCard :terms="trial.terms" />
         <NetworkPolicyCard
           v-if="trial.networkPolicy"
           :policy="trial.networkPolicy"

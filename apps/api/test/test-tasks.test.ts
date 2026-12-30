@@ -1,3 +1,4 @@
+import { harnessConfigVersionSchema } from '../src/configs/config.schema.js';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -46,7 +47,6 @@ async function readTasks() {
     .array(
       z.object({
         versionId: z.string(),
-        agent: z.null(),
         taskSetName: z.literal('Project tasks'),
         tags: z.object({ focus: z.string() }),
       }),
@@ -156,16 +156,16 @@ test('the probes carry the list they read', () => {
   }
 });
 
-test('a config that differs from the seeded one only in its step budget is made once', async () => {
-  const { body } = await admin.call('GET', `${project}/config-versions`);
-  const list = z.array(z.looseObject({ name: z.string() })).parse(body);
+test('a harness config that differs from the seeded one only in its step budget is made once', async () => {
+  const { body } = await admin.call('GET', `${project}/harness-config-versions`);
+  const list = harnessConfigVersionSchema.array().parse(body);
   // Those that experiments run are in test-experiments.test.ts.
-  const both = list.filter(({ name }) => ['House config', 'Fewer steps'].includes(name));
-  const settings = { stepBudget: 30, tokenBudget: 200_000 };
+  const named = (name: string) => list.filter((config) => config.name === name);
+  const [house] = named('House harness');
+  if (!house) throw new Error('Missing House harness');
 
-  expect(both).toHaveLength(2);
-  expect(both).toMatchObject([
-    { name: 'House config', settings },
-    { name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
+  expect(house.settings).toMatchObject({ stepBudget: 30, tokenBudget: 200_000 });
+  expect(named('Fewer steps')).toMatchObject([
+    { harnessBuildId: house.harnessBuildId, settings: { ...house.settings, stepBudget: 20 } },
   ]);
 });

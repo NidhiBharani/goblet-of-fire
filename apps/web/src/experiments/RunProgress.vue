@@ -82,7 +82,7 @@ const rows = computed(() => {
         {{ step.count }}
       </span>
     </template>
-    <ul>
+    <ul class="stack">
       <li v-for="row in rows" :key="row.id">
         <b
           ><span v-if="trials[0]?.demo">Demo · </span
@@ -102,11 +102,7 @@ const rows = computed(() => {
 
 <style scoped>
 ul {
-  display: grid;
   gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 li {

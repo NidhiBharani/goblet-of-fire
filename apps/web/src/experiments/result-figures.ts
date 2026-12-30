@@ -13,6 +13,15 @@ export const measureLabels: Record<Measure, string> = {
   median_duration_ms: 'Median time',
   tokens_per_trial: 'Tokens per trial',
 };
+/** What a summary of configs side by side shows. */
+export const summaryMeasures: Measure[] = [
+  'pass_rate',
+  'cost_per_trial_usd',
+  'cost_per_passed_task_usd',
+  'median_duration_ms',
+  'tokens_per_trial',
+];
+
 /** A sum that may not be known, written as every other cost. */
 export function dollars(value: number | null) {
   return value === null ? 'Unknown' : showCost(value);

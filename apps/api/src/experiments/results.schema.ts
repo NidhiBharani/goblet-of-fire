@@ -112,11 +112,15 @@ export const taskResultsSchema = z.array(
     configs: z.array(
       z.object({
         configVersionId: z.string(),
-        // Earlier demo recordings have only the trial list.
-        config: trialSchema.shape.config.optional(),
-        profile: trialSchema.shape.profile,
-        countedAsFailures: taskFiguresSchema.optional(),
-        leftOut: taskFiguresSchema.optional(),
+        config: trialSchema.shape.config.pick({
+          versionId: true,
+          name: true,
+          number: true,
+          modelConfigVersionId: true,
+          harnessConfigVersionId: true,
+        }),
+        countedAsFailures: taskFiguresSchema,
+        leftOut: taskFiguresSchema,
         notScored: z.number(),
         awaitingDiagnosis: z.number(),
         trials: z.array(

@@ -17,16 +17,13 @@ function charge(price = Prisma.sql`NULL::jsonb`) {
 
 export const totalCost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN COALESCE(SUM(usd), 0)::float8 END`;
 
-// A replay reserves replies together. Charge each call when it runs, falling
-// back to the reservation only for historical events with no timestamp.
+// A replay reserves replies together. Charge each call when it runs, not at the reservation.
 export const chatCalls = Prisma.sql`
   SELECT c."projectId", c."deploymentId", m."replyId", m.position, m.purpose,
-         COALESCE((
-           SELECT (trace.event->>'time')::timestamptz FROM "ChatTraceEvent" trace
-           WHERE trace."replyId"=m."replyId" AND trace.position=m.position
-         ),r."createdAt") AS "createdAt",
+         (trace.event->>'time')::timestamptz AS "createdAt",
          m."inputTokens" AS i, m."outputTokens" AS o, ${charge()} AS usd
   FROM "ChatModelCall" m JOIN "ChatReply" r ON r.id=m."replyId"
+  JOIN "ChatTraceEvent" trace ON trace."replyId"=m."replyId" AND trace.position=m.position
   JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
   LEFT JOIN "ModelEntryVersion" price ON price.id=(c.config->>'familyId')::uuid
   WHERE m.ending<>'refused_over_budget'`;
@@ -36,7 +33,7 @@ const pinned = Prisma.sql`e.plan->'prices'->(v."modelEntryVersionId"::text)`;
 const shared = Prisma.sql`e.plan->'prices'->(v."modelEntryId"::text)`;
 const trialPrice = Prisma.sql`COALESCE(
   CASE WHEN ${pinned}->>'catalog' IS NULL THEN ${pinned} END,
-  CASE WHEN v."modelEntryVersionId" IS NULL OR ${shared}->>'catalog' IS NULL THEN ${shared} END,
+  CASE WHEN ${shared}->>'catalog' IS NULL THEN ${shared} END,
   ${pinned}
 )`;
 

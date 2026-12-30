@@ -114,22 +114,15 @@ async function saved(id: string) {
               ><StateBadge v-else tone="neutral">Disabled</StateBadge>
             </td>
             <td>
-              <template v-if="d.current?.version">
+              <template v-if="d.current">
                 <span>{{ d.current.version.name }}</span>
                 <p v-if="d.current.version.archived" class="muted">
                   Archived. Switch to available versions.
                 </p>
                 <p v-else-if="!d.evaluated"><StateBadge tone="warn">Not evaluated</StateBadge></p>
               </template>
-              <span v-else class="muted">No version selected</span>
             </td>
-            <td>
-              {{ d.callsPerMinute }}/min · {{ showCost(d.dailySpendUsd) }}/day
-              <p v-if="d.sharedAllowance" class="muted">
-                Shared Chat and API cap of
-                {{ showCost(d.sharedAllowance.dailySpendUsd) }}/day also applies.
-              </p>
-            </td>
+            <td>{{ d.callsPerMinute }}/min · {{ showCost(d.dailySpendUsd) }}/day</td>
             <td>
               <div class="page-actions">
                 <button
@@ -147,12 +140,7 @@ async function saved(id: string) {
                   Disable
                 </button>
                 <button
-                  v-else-if="
-                    publish &&
-                    d.configVersionId &&
-                    !d.current?.unresolved &&
-                    !d.current?.version?.archived
-                  "
+                  v-else-if="publish && !d.current?.version.archived"
                   class="link"
                   @click="edit = { kind: 'Enable deployment', row: d }"
                 >
@@ -176,8 +164,7 @@ async function saved(id: string) {
     </AppCard>
     <AppCard v-if="selected" title="Deployment history">
       <template #aside>{{ selected.name }} · {{ channelName(selected.channel) }}</template>
-      <p v-if="!selected.changes.length" class="muted">No changes recorded.</p>
-      <DataTable v-else :min-width="720">
+      <DataTable :min-width="720">
         <thead>
           <tr>
             <th scope="col">Change</th>
@@ -191,13 +178,11 @@ async function saved(id: string) {
           <tr v-for="c in selected.changes" :key="c.id">
             <th scope="row">
               {{ c.action === 'limits' ? 'Limits changed' : inWords(c.action) }}
-              <p v-if="c.callsPerMinute && c.dailySpendUsd !== null" class="muted">
-                {{ c.callsPerMinute }}/min · {{ showCost(c.dailySpendUsd) }}/day
-              </p>
+              <p class="muted">{{ c.callsPerMinute }}/min · {{ showCost(c.dailySpendUsd) }}/day</p>
             </th>
             <td>
-              {{ c.version?.name ?? 'No versions' }}
-              <p v-if="c.version?.archived" class="muted">Archived</p>
+              {{ c.version.name }}
+              <p v-if="c.version.archived" class="muted">Archived</p>
             </td>
             <td>{{ c.changedBy }}</td>
             <td>{{ showMoment(c.createdAt) }}</td>
@@ -205,11 +190,9 @@ async function saved(id: string) {
               <button
                 v-if="
                   publish &&
-                  c.version &&
                   !c.version.archived &&
-                  !c.unresolved &&
                   c.configVersionId !== selected.configVersionId &&
-                  ['published', 'created', 'switched', 'restored'].includes(c.action)
+                  ['created', 'switched', 'restored'].includes(c.action)
                 "
                 class="link"
                 @click="edit = { kind: 'Restore versions', row: selected, change: c }"

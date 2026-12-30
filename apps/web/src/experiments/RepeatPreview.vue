@@ -3,7 +3,8 @@ import { madeExperimentSchema, repeatPreviewSchema } from '@goblet/api/experimen
 import { ChevronRight } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { callApi, reasonOf } from '../api/call-api';
+import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -21,8 +22,7 @@ const {
   retry,
 } = useAnswer(() => address() + '/repeat-preview', repeatPreviewSchema);
 const accepted = ref(false);
-const busy = ref(false);
-const refusal = ref<string>();
+const { busy, failure: refusal, run } = useAction();
 watch(
   () => preview.value?.changes,
   () => {
@@ -45,27 +45,24 @@ const parts = computed(() => {
 });
 const blockers = computed(() => [...new Set(preview.value?.blockers)]);
 
-async function repeat() {
-  if (!preview.value || busy.value) return;
-  busy.value = true;
-  refusal.value = undefined;
-  try {
-    const { id } = await callApi('POST', address() + '/repeats', {
-      body: { acceptedChanges: accepted.value ? preview.value.changes : [] },
-      answer: madeExperimentSchema,
-      limitMs: 60000,
-    });
-    await router.push({
-      name: 'experiment-run',
-      params: { projectId: props.projectId, experimentId: id },
-    });
-  } catch (error) {
-    refusal.value = reasonOf(error);
-    accepted.value = false;
-    await readAgain();
-  } finally {
-    busy.value = false;
-  }
+function repeat() {
+  return run(async () => {
+    try {
+      const { id } = await callApi('POST', address() + '/repeats', {
+        body: { acceptedChanges: accepted.value ? (preview.value?.changes ?? []) : [] },
+        answer: madeExperimentSchema,
+        limitMs: 60000,
+      });
+      await router.push({
+        name: 'experiment-run',
+        params: { projectId: props.projectId, experimentId: id },
+      });
+    } catch (error) {
+      accepted.value = false;
+      await readAgain();
+      throw error;
+    }
+  });
 }
 </script>
 

@@ -2,35 +2,29 @@ import { z } from 'zod';
 
 const limits = z.object({ callsPerMinute: z.number(), dailySpendUsd: z.number() });
 const pins = {
-  modelConfigVersionId: z.guid().nullable(),
-  harnessConfigVersionId: z.guid().nullable(),
-  contentHash: z.string().nullable(),
+  modelConfigVersionId: z.guid(),
+  harnessConfigVersionId: z.guid(),
+  contentHash: z.string(),
   evaluated: z.boolean(),
 };
-const change = z.object({
+const change = limits.extend({
   id: z.int(),
   action: z.string(),
   changedBy: z.string(),
   createdAt: z.iso.datetime(),
-  configVersionId: z.guid().nullable(),
-  version: z
-    .object({ ...pins, name: z.string(), number: z.number(), archived: z.boolean() })
-    .nullable(),
-  unresolved: z.boolean(),
-  enabled: z.boolean().nullable(),
-  callsPerMinute: z.number().nullable(),
-  dailySpendUsd: z.number().nullable(),
+  configVersionId: z.guid(),
+  version: z.object({ ...pins, name: z.string(), archived: z.boolean() }),
+  enabled: z.boolean(),
 });
 export const deployments = limits
   .extend({
     id: z.guid(),
     name: z.string(),
     ...pins,
-    ownerId: z.guid().nullable().optional(),
+    ownerId: z.guid().nullable(),
     channel: z.enum(['chat', 'api']),
-    configVersionId: z.guid().nullable(),
+    configVersionId: z.guid(),
     enabled: z.boolean(),
-    sharedAllowance: limits.pick({ dailySpendUsd: true }).nullable(),
     changes: change.array(),
   })
   .array();

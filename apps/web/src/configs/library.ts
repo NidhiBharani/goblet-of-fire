@@ -10,7 +10,7 @@ import {
   type ModelSettings,
 } from '@goblet/api/config';
 import { z } from 'zod';
-import { harnessBuild, inWords } from '../ui/words';
+import { effortName, harnessBuild, inWords } from '../ui/words';
 
 export type Library = 'model-configs' | 'harness-configs';
 export const titles = { 'model-configs': 'Model Configs', 'harness-configs': 'Harness Configs' };
@@ -41,12 +41,7 @@ export function problems(
 export function modelValues(settings: ModelSettings) {
   return {
     Temperature: settings.temperature?.toString() ?? 'Model default',
-    'Thinking effort':
-      settings.thinkingEffort === 'none'
-        ? 'No thinking'
-        : settings.thinkingEffort
-          ? inWords(settings.thinkingEffort)
-          : 'Model default',
+    'Thinking effort': effortName(settings.thinkingEffort),
     'Proxy timeout (seconds)': settings.timeoutSeconds?.toLocaleString('en') ?? 'Proxy default',
     'Max output tokens': settings.maxOutputTokens?.toLocaleString('en') ?? 'Model default',
   };

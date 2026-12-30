@@ -7,7 +7,8 @@ import { copyPreviewSchema, madeExperimentSchema } from '@goblet/api/experiment'
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
-import { callApi, reasonOf } from '../api/call-api';
+import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
@@ -50,24 +51,17 @@ function choose(newestId: string, event: Event): void {
   taken.value = takes ? [...others, newestId] : others;
 }
 
-const busy = ref(false);
-const refusal = ref<string>();
+const { busy, failure: refusal, run } = useAction();
 
-async function duplicate(): Promise<void> {
-  busy.value = true;
-  refusal.value = undefined;
-  try {
+function duplicate() {
+  return run(async () => {
     const { id } = await callApi('POST', `${address()}/copies`, {
       body: { newerTaskVersionIds: taken.value },
       answer: madeExperimentSchema,
     });
     const { projectId } = props;
     await router.push({ name: 'experiment-plan', params: { projectId, experimentId: id } });
-  } catch (error) {
-    refusal.value = reasonOf(error);
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 

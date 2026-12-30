@@ -78,7 +78,6 @@ test('Playground offers saved components and explains incompatible private overr
   expect(choices.modelConfigs).toContainEqual({ versionId: model.versionId, name: 'Help' });
   expect(choices.harnessConfigs).toContainEqual({ versionId: harness.versionId, name: 'Help' });
   expect(options).not.toHaveProperty('configs');
-  expect(options).not.toHaveProperty('profiles');
   const input = { ...pair, overrides: { memoryMode: 'on_from_seed' } };
   for (const suffix of ['/chat-options', '/chats']) {
     expect(await admin.call('POST', sample + suffix, input)).toMatchObject({

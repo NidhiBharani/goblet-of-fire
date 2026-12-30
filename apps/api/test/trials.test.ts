@@ -4,12 +4,13 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
-import { configVersionSchema } from '../src/configs/config.schema.js';
-import { profileSchema } from '../src/profiles/profile.schema.js';
+import { harnessConfigVersionSchema } from '../src/configs/config.schema.js';
+import { trialSchema } from '../src/trials/trial.schema.js';
 import { Database } from '../src/database/database.js';
 import {
   newPassword,
   Platform,
+  runConfigName,
   savedPair,
   usePasswordLink,
   versionsToRun,
@@ -71,7 +72,7 @@ async function read(id: string, visitor = admin) {
 }
 
 test('a started trial is queued, and names the exact versions it runs with', async () => {
-  const versions = await versionsToRun(admin, project);
+  const { taskVersionId, ...pair } = await versionsToRun(admin, project);
 
   const id = await startedId();
 
@@ -98,11 +99,9 @@ test('a started trial is queued, and names the exact versions it runs with', asy
         diskGb: 10,
         platformFaultRetries: 3,
       },
-      profileVersionId: null,
-      profile: null,
       harness: { name: 'hermes', version: anyText },
-      config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
-      task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
+      config: { ...pair, name: runConfigName('House config'), number: 1 },
+      task: { versionId: taskVersionId, name: 'Order total', number: 1 },
       totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
       attempts: [],
       checkResults: [],
@@ -187,9 +186,9 @@ test('only versions of the project can be started', async () => {
   const post = async (body: object) =>
     (await admin.call('POST', `/api/projects/${project}/trials`, body)).status;
 
-  expect(await post({ ...versions, configVersionId: nothing })).toBe(404);
+  expect(await post({ ...versions, modelConfigVersionId: nothing })).toBe(404);
   expect(await post({ ...versions, taskVersionId: nothing })).toBe(404);
-  expect(await post({ configVersionId: versions.configVersionId })).toBe(400);
+  expect(await post({ taskVersionId: versions.taskVersionId })).toBe(400);
   expect((await read(nothing)).status).toBe(404);
   expect((await read('not-an-id')).status).toBe(404);
 });
@@ -212,25 +211,25 @@ test('without Redis the start is refused with the reason, and leaves no trial be
 
 test('a saved version is never changed or removed, not even in the database', async () => {
   // No route changes a version, so this goes past the API: see Test seams in docs/agents/workflow.md.
-  const versions = await versionsToRun(admin, project);
+  const { config, task } = trialSchema.parse((await read(await startedId())).body);
   const database = new Database(platform.settings());
-  const config = { where: { id: versions.configVersionId } };
-  const task = { where: { id: versions.taskVersionId } };
 
   const refusal = /never changed or deleted/;
-  await expect(database.configVersion.update({ ...config, data: { note: 'x' } })).rejects.toThrow(
-    refusal,
-  );
-  await expect(database.taskVersion.update({ ...task, data: { note: 'x' } })).rejects.toThrow(
-    refusal,
-  );
+  await expect(
+    database.configVersion.update({ where: { id: config.versionId }, data: { note: 'x' } }),
+  ).rejects.toThrow(refusal);
+  await expect(
+    database.taskVersion.update({ where: { id: task.versionId }, data: { note: 'x' } }),
+  ).rejects.toThrow(refusal);
   await expect(
     database.experimentLimitsVersion.updateMany({ data: { tokensPerTrial: 1 } }),
   ).rejects.toThrow(refusal);
   await expect(database.experimentLimitsVersion.deleteMany()).rejects.toThrow(refusal);
   const change = { data: { note: 'Changed' } };
-  await expect(database.behaviourProfileVersion.updateMany(change)).rejects.toThrow(refusal);
-  await expect(database.behaviourProfileVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.modelConfigVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.modelConfigVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.harnessConfigVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.harnessConfigVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.skillVersion.updateMany(change)).rejects.toThrow(refusal);
   await expect(database.skillVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.seedMemoryVersion.updateMany(change)).rejects.toThrow(refusal);
@@ -262,51 +261,36 @@ test('a proxy change while a trial runs requires confirmation, and only an admin
   expect((await admin.call('GET', path)).body).toMatchObject({ source: 'saved', keySet: true });
 });
 
-test('only the selected config supplies a profile, and a capability change blocks new trials', async () => {
+test('a trial keeps the harness version it started with, and a capability change blocks new trials', async () => {
   const root = '/api/projects/' + project;
-  const { configVersionId, taskVersionId } = await versionsToRun(engineer, project);
-  const { harness, harnessBuildId, modelEntryId } = configVersionSchema.parse(
-    (await engineer.call('GET', root + '/config-versions/' + configVersionId)).body,
+  const { taskVersionId, ...pair } = await versionsToRun(engineer, project, 'Order total', [
+    'House model',
+    'Focused business',
+  ]);
+  const saved = harnessConfigVersionSchema.parse(
+    (await engineer.call('GET', root + '/harness-config-versions/' + pair.harnessConfigVersionId))
+      .body,
   );
+  const { harness, harnessBuildId, settings, configId, versionId, number: first } = saved;
   const reason = 'Check version selection';
-  const profile = profileSchema.parse(
-    (
-      await engineer.call('POST', root + '/profiles', {
-        name: 'Shop assistant',
-        harnessName: harness.name,
-        starter: 'Focused business',
-        reason,
-      })
-    ).body,
-  );
-  const selected = configVersionSchema.parse(
-    (
-      await engineer.call('POST', root + '/configs', {
-        name: 'Refunds',
-        harnessBuildId,
-        modelEntryId,
-        reason,
-        settings: { profiles: { mode: 'named', profileVersionId: profile.versionId } },
-      })
-    ).body,
-  );
-  const revised = await engineer.call('POST', root + '/profiles/' + profile.id + '/versions', {
-    instructions: 'Revised policy.',
+  const revised = await engineer.call('POST', root + '/harness-configs/' + configId + '/versions', {
+    harnessBuildId,
+    baseVersionId: versionId,
+    settings: { ...settings, instructions: 'Revised policy.' },
     reason,
   });
   expect(revised.status).toBe(201);
-  const choice = { taskVersionId, configVersionId: selected.versionId };
+  const choice = { taskVersionId, ...pair };
   const started = await engineer.call('POST', root + '/trials', choice);
   expect(started.status).toBe(202);
   const { id } = z.object({ id: z.string() }).parse(started.body);
   const evidence = await read(id, engineer);
   expect(evidence.body).toMatchObject({
-    profileVersionId: profile.versionId,
-    profile: { name: 'Shop assistant', versionId: profile.versionId, number: 1 },
+    config: { ...pair, harnessConfigName: 'Focused business', harnessConfigNumber: first },
+    harnessSettings: { instructions: settings.instructions },
     harness,
   });
   expect(evidence.body).not.toHaveProperty('grading.answer');
-  expect(evidence.body).not.toHaveProperty('profile.instructions');
   const reviewer = new Visitor(await app.getUrl());
   await reviewer.signIn('reviewer@test.example', testPassword);
   expect((await read(id, reviewer)).status).toBe(403);
@@ -329,24 +313,13 @@ test('only the selected config supplies a profile, and a capability change block
     const refused = await engineer.call('POST', root + '/trials', choice);
     expect(refused.status).toBe(400);
     expect(z.object({ message: z.string() }).parse(refused.body).message).toMatch(
-      /cannot load skills.*No profile/,
+      /cannot load skills/,
     );
     expect(await queue.count()).toBe(queued);
     expect((await read(id, engineer)).body).toEqual(evidence.body);
   } finally {
     await admin.call('POST', path, { baseNumber: number + 1, entry, reason });
   }
-});
-
-test('a caller cannot override the profile on a standalone trial', async () => {
-  const versions = await versionsToRun(engineer, project);
-  const queued = await queue.count();
-  const override = await engineer.call('POST', '/api/projects/' + project + '/trials', {
-    ...versions,
-    profileVersionId: null,
-  });
-  expect(override.status).toBe(400);
-  expect(await queue.count()).toBe(queued);
 });
 
 test('a standalone trial pins both chosen versions and rejects private snapshot ids', async () => {
@@ -385,7 +358,6 @@ test('a standalone trial pins both chosen versions and rejects private snapshot 
       skillVersionIds: [anyText],
       seedMemoryVersionId: anyText,
     },
-    profileVersionId: null,
     index: 1,
   });
   const {

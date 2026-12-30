@@ -56,7 +56,7 @@ function save() {
     <p class="muted">
       From past diagnoses of like failures. Nothing changes until one is accepted.
     </p>
-    <div class="rows">
+    <div class="rows flush">
       <article v-for="s in data" :key="s.id" class="stack">
         <div class="split">
           <b>{{ inWords(s.cause) }}</b>
@@ -129,22 +129,12 @@ function save() {
   overflow-wrap: anywhere;
 }
 
-.rows > :first-child {
-  padding-top: 0;
-}
-
-.rows > :last-child {
-  padding-bottom: 0;
-}
-
 .fix {
   white-space: pre-line;
 }
 
 ul {
   gap: 6px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
+  margin-top: 6px;
 }
 </style>

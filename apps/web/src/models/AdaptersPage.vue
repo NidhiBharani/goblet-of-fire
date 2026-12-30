@@ -44,7 +44,7 @@ const {
   retry: retryMap,
   readAgain: refreshMap,
 } = useAnswer(() => '/capability-entries', capabilityVersionSchema.array());
-const { busy: pending, failure: error, run } = useAction();
+const { busy: pending, failure: error, notice, run } = useAction();
 const columns = computed(
   () =>
     adapters.value?.map((adapter) => {
@@ -66,7 +66,6 @@ const builds = computed(() =>
 const installed = computed(() => builds.value.filter((b) => b.installed));
 const available = computed(() => builds.value.filter((b) => !b.installed));
 const removing = ref<{ id: string; label: string; version: string }>();
-const notice = ref('');
 const install = ref(false);
 const buildId = ref('');
 const history = ref<{ label: string; versions: CapabilityVersion[] }>();
@@ -132,14 +131,11 @@ function change(id: string, action: 'install' | 'remove') {
       await callApi('POST', '/harness-builds/' + id + '/' + action, {
         answer: z.object({ installed: z.boolean() }),
       });
-      notice.value =
-        action === 'remove' && removing.value
-          ? removing.value.label +
-            ' ' +
-            removing.value.version +
-            ' removed. Use Install version to bring it back.'
-          : 'Version installed.';
+      const gone = removing.value;
       close();
+      return action === 'remove' && gone
+        ? `${gone.label} ${gone.version} removed. Use Install version to bring it back.`
+        : 'Version installed.';
     } finally {
       await readAgain();
     }

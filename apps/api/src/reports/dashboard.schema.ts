@@ -30,12 +30,11 @@ const rate = z
   })
   .nullable();
 export const runEvidence = z.object({
-  // Older demo recordings predate the per-run breakdown.
-  tokensPerTrial: rate.default(null),
-  medianTime: rate.default(null),
-  reliability: z.custom<RunReliability>(isRunReliability).nullable().default(null),
-  totalTrials: z.int().nonnegative().optional(),
-  scoredTrials: z.int().nonnegative().optional(),
+  tokensPerTrial: rate,
+  medianTime: rate,
+  reliability: z.custom<RunReliability>(isRunReliability).nullable(),
+  totalTrials: z.int().nonnegative(),
+  scoredTrials: z.int().nonnegative(),
 });
 const run = z.object({
   id: z.guid(),
@@ -51,12 +50,6 @@ const run = z.object({
   ...runEvidence.shape,
   openAt: z.string(),
   whatWasTried: z.string(),
-});
-const agent = z.object({ id: z.guid(), name: z.string() });
-const allowance = z.object({
-  dailySpendUsd: z.number(),
-  spentTodayUsd: z.number(),
-  unknownReplies: z.number(),
 });
 export const dashboardSchema = z.object({
   decisionRequired: decision.nullable(),
@@ -96,15 +89,11 @@ export const dashboardSchema = z.object({
       openAt: z.string(),
     }),
   ),
-  byConfigAndAgent: z.array(
-    z.object({
-      configVersionId: z.guid(),
-      passRate: rate,
-      agents: z.array(agent.extend({ passRate: rate })),
-    }),
-  ),
   deployments: z.array(
-    allowance.extend({
+    z.object({
+      dailySpendUsd: z.number(),
+      spentTodayUsd: z.number(),
+      unknownReplies: z.number(),
       callsPerMinute: z.number(),
       callsLastMinute: z.number(),
       id: z.guid(),
@@ -113,9 +102,8 @@ export const dashboardSchema = z.object({
       enabled: z.boolean(),
       chats: z.number(),
       calls: z.number(),
-      configVersionId: z.guid().nullable(),
-      version: z.object({ name: z.string(), number: z.number() }).nullable(),
-      sharedAllowance: allowance.nullable(),
+      configVersionId: z.guid(),
+      configName: z.string(),
     }),
   ),
 });

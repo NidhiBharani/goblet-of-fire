@@ -22,7 +22,6 @@ import { readContent, snapshot } from '../tasks/versions.js';
 import { configChanges } from '../trail/differences.js';
 import { compareConfigs } from '../configs/config-difference.js';
 import type { Db } from '../trail/sources.js';
-import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { taskSets } from './versions.js';
 import type { CheckReply } from './check-reply.js';
 import type { Filters, Pair, RunHistory } from './runs.schema.js';
@@ -82,7 +81,6 @@ export async function listRuns(
       ...(!ids ? { experiment: { archivedAt: null } } : {}),
       configVersionId: { in: configs.map((c) => c.versionId) },
       ...selectedRuns,
-      ...(q.agent ? { trials: { some: { taskVersion: { task: { agentId: q.agent } } } } } : {}),
     },
     include: {
       experiment: {
@@ -99,7 +97,6 @@ export async function listRuns(
         select: {
           id: true,
           taskVersionId: true,
-          profileVersion: profileSelection,
           modelEntryVersionId: true,
           state: true,
           scores: {
@@ -159,7 +156,7 @@ export async function listRuns(
   }
   const versions = await db.taskVersion.findMany({
     where: {
-      task: { projectId, ...(q.agent ? { agentId: q.agent } : {}) },
+      task: { projectId },
       OR: [
         { id: { in: [...originalIds, ...markedIds] } },
         ...(current
@@ -172,7 +169,7 @@ export async function listRuns(
           : []),
       ],
     },
-    include: { state: true, task: { include: { agent: { select: { id: true, name: true } } } } },
+    include: { state: true, task: true },
     orderBy: { number: 'desc' },
   });
   const byId = new Map(
@@ -275,7 +272,7 @@ export async function listRuns(
   for (const [experimentId, prepared] of scopes) {
     const scope = experimentId ? { experimentId } : {};
     const members = new Set(prepared.flatMap(({ tasks }) => [...tasks.keys()]));
-    for (const [taskId, { name, agent }] of tasksById) {
+    for (const [taskId, { name }] of tasksById) {
       if (!members.has(taskId)) continue;
       const newest = inUse.get(taskId);
       const first = prepared[0]?.tasks.get(taskId);
@@ -400,7 +397,7 @@ export async function listRuns(
         });
         continue;
       }
-      sharedTasks.push({ ...scope, taskId, name, agent, rescored: pending.length > 0 });
+      sharedTasks.push({ ...scope, taskId, name, rescored: pending.length > 0 });
     }
   }
   const sets = await taskSets(
@@ -428,7 +425,7 @@ export async function listRuns(
     outcome,
   } of candidates) {
     const included = sharedTasks.filter((t) => !grouped || t.experimentId === e.id);
-    const scored = included.flatMap(({ taskId, agent }) =>
+    const scored = included.flatMap(({ taskId }) =>
       r.trials.flatMap((t) => {
         if (t.taskVersionId !== tasks.get(taskId)?.id) return [];
         const result = trials.get(t.id)?.result;
@@ -438,7 +435,7 @@ export async function listRuns(
           (result === 'awaiting_diagnosis' && q['awaiting-diagnosis'] === 'left-out')
         )
           return [];
-        return [{ taskId, agentId: agent?.id, usage: usage.get(t.id) }];
+        return [{ taskId, usage: usage.get(t.id) }];
       }),
     );
     const metrics = (m: RunMeasures | undefined, subset: typeof scored) => {
@@ -464,19 +461,16 @@ export async function listRuns(
             seed: e.seed ?? 0,
             awaiting_diagnosis:
               q['awaiting-diagnosis'] === 'left-out' ? 'leave_out' : 'count_as_failures',
-            tasks: included.map(({ taskId, agent }) => ({
+            tasks: included.map(({ taskId }) => ({
               task: taskId,
-              // Older grading servers still require a group on every row.
-              agent: agent?.id ?? 'unknown',
+              // The contract needs a group on every row. The platform has none.
+              agent: 'none',
               trials: r.trials.flatMap((t) =>
                 t.taskVersionId === tasks.get(taskId)?.id ? (trials.get(t.id) ?? []) : [],
               ),
             })),
           })
         : null;
-    const profiles = new Map(
-      r.trials.map((t) => [t.taskVersionId, recordedProfile(t.profileVersion)]),
-    );
     runs.push({
       id: r.id,
       number: r.number,
@@ -491,17 +485,6 @@ export async function listRuns(
       reliability: result?.reliability ?? null,
       totalTrials: r.trials.length,
       scoredTrials: result?.overall.figures.trials ?? 0,
-      byAgent: !plan.agentIds
-        ? []
-        : (result?.by_agent
-            .filter((m) => m.id !== 'unknown')
-            .map((m) => ({
-              agentId: m.id,
-              ...metrics(
-                m,
-                scored.filter((t) => t.agentId === m.id),
-              ),
-            })) ?? []),
       byTask:
         result?.by_task.map((m) => ({
           taskId: m.id,
@@ -529,8 +512,6 @@ export async function listRuns(
         versionId: v.id,
         number: v.number,
         name: v.task.name,
-        agent: plan.agentIds ? v.task.agent : null,
-        profile: profiles.get(v.id) ?? null,
         main: plan.tasks.some((t) => t.taskVersionId === v.id && t.main),
       })),
     });
@@ -584,16 +565,7 @@ export function compareRuns({ runs, leftOutTasks, sharedTasks }: RunHistory, q: 
   const planned = first.experiment.id === second.experiment.id && first.role !== second.role;
   // The recorded direction also determines which settings, task rates and verdict are shown first.
   const [a, b] = planned && first.role === 'compared' ? [second, first] : [first, second];
-  const compared = compareConfigs(
-    {
-      ...a.configVersion,
-      modelEntryVersionId: a.configVersion.modelEntryVersionId ?? a.modelEntryVersionId,
-    },
-    {
-      ...b.configVersion,
-      modelEntryVersionId: b.configVersion.modelEntryVersionId ?? b.modelEntryVersionId,
-    },
-  );
+  const compared = compareConfigs(a.configVersion, b.configVersion);
   const changes = configChanges(compared.differences);
   if (a.taskSetVersionId !== b.taskSetVersionId)
     changes.push({

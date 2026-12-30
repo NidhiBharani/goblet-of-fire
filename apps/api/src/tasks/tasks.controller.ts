@@ -85,7 +85,6 @@ function observed(draft: TaskDraft) {
 
 type VersionAddress = { projectId: string; versionId: string };
 const include = {
-  agent: true,
   taskSet: { select: { name: true } },
   versions: { include: { state: true }, orderBy: { number: 'desc' } },
 } satisfies Prisma.TaskInclude;
@@ -124,7 +123,6 @@ function summary(
     ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
     name: t.name,
-    agent: t.agent,
     tags: t,
     reviewMode: t.reviewMode,
     review: versionLabel(v?.source ?? '', t.reviewMode, v?.state),

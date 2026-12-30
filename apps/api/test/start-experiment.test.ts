@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
-import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import {
   newPassword,
   Platform,
@@ -102,7 +102,7 @@ test('an experiment is started once, also when it is asked for twice at once', a
 
 test('the lock keeps its time, and no part of the plan changes after it', async () => {
   const before = Date.now();
-  const plan = {
+  const plan: NamedPlan = {
     main: ['Recall 01, second model only', 'Recall 11, both models'],
     other: ['Report 12, neither model'],
     compared: ['Second model', 'Second build'],
@@ -212,7 +212,7 @@ async function readTrials(address: string) {
 }
 
 /** 3 configs on 2 main tasks x 3 trials and 1 other task x 2 trials: 8 rounds, 24 trials. */
-const mixed = {
+const mixed: NamedPlan = {
   main: ['Recall 01, second model only', 'Recall 11, both models'],
   other: ['Report 12, neither model'],
   compared: ['Second model', 'Second build'],
@@ -297,10 +297,13 @@ test('the same seed gives the same order, and another seed another', async () =>
     const address = await makeDraft(engineer, project, mixed);
     const { status } = await engineer.call('POST', `${address}/start`, body);
     expect(status).toBe(202);
+    const { plan, lock } = await readExperiment(engineer, address);
+    // Each draft has private versions of its configs, so name them by their place in the plan.
+    const planned = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
     const order = (await readTrials(address)).map(({ configVersionId, taskVersionId, index }) =>
-      [configVersionId, taskVersionId, index].join(),
+      [planned.indexOf(configVersionId), taskVersionId, index].join(),
     );
-    return { order, seed: (await readExperiment(engineer, address)).lock?.seed };
+    return { order, seed: lock?.seed };
   };
   const first = await orderWith({ seed: 2026 });
 
@@ -372,19 +375,10 @@ test('ten main tasks, three configs and five repetitions lock 150 trials and two
     trialsPerTask: { main: 5, other: 2 },
   });
   const { name, plan, review, estimate } = await readExperiment(engineer, address);
-  expect(plan).not.toHaveProperty('agentIds');
   expect(review).toMatchObject({ ready: true, mainTaskCount: 10, trialCount: 150 });
   expect(estimate?.configs.map((c) => c.trials)).toEqual([50, 50, 50]);
-  for (const change of [
-    { taskSetVersionId: null },
-    { agentIds: [project] },
-    { analysis: { groupBy: 'agent' } },
-    { compared: plan.compared.map((c) => ({ ...c, verdictAgentIds: [project] })) },
-  ]) {
-    expect(
-      (await engineer.call('PUT', address, { name, plan: { ...plan, ...change } })).status,
-    ).toBe(400);
-  }
+  const unset = { name, plan: { ...plan, taskSetVersionId: null } };
+  expect((await engineer.call('PUT', address, unset)).status).toBe(400);
   expect(await engineer.call('POST', address + '/start')).toMatchObject({
     status: 202,
     body: { plan, estimate, lock: { plannedComparisons: 2 } },
@@ -408,7 +402,9 @@ test('locked comparisons name what changed, what was held constant and when the 
     'memoryMode',
     'skills',
     'tools',
-    'profiles',
+    'instructions',
+    'skillVersionIds',
+    'seedMemoryVersionId',
   ];
   expect(review.comparisons).toMatchObject([
     {
@@ -533,18 +529,17 @@ test('the estimate prices each config and shows the arithmetic for the whole pla
       },
     },
   });
-  // Only the two builds, one task each, one trial each, back to four at once.
+  // One task each, one trial each, back to four at once.
   expect(
     await save({
       tasks: plan.tasks.slice(0, 1),
-      compared: plan.compared.slice(1),
       trialsPerTask: { main: 1, other: 1 },
       execution: { ...execution, concurrentTrials: 4 },
       prices: Object.fromEntries(models.map(({ id }) => [id, priceOf(2)])),
     }),
   ).toMatchObject({
     status: 200,
-    body: { estimate: { costUsd: 0.3, seconds: 35.625 } },
+    body: { estimate: { costUsd: 0.45, seconds: 53.4375 } },
   });
   expect(await save({ prices: {} })).toMatchObject({
     status: 200,

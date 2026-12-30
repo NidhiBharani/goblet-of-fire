@@ -5,13 +5,13 @@ import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
+import ChargedProject from '../models/ChargedProject.vue';
 import { showCost } from '../trials/trace-figures';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ShareBar from '../ui/charts/ShareBar.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import PageTabs from '../ui/PageTabs.vue';
@@ -23,7 +23,7 @@ import { cost, estimateSchema, pending, useJudges } from './judges';
 
 const MINIMUM = 80;
 const session = useSession();
-const projectId = ref(session.value?.projects.find((p) => !p.demo)?.id);
+const projectId = ref<string>();
 const { data: judges, failure, retry, readAgain } = useJudges();
 type Judge = NonNullable<typeof judges.value>[number];
 const { run, busy, failure: problem } = useAction();
@@ -175,17 +175,7 @@ function calibrate() {
           </tbody></DataTable
         >
         <template v-if="judge && mayCalibrate">
-          <FormField v-slot="{ field }" label="Project charged for calibration">
-            <select v-bind="field" v-model="projectId">
-              <option
-                v-for="p in session?.projects.filter((p) => !p.demo)"
-                :key="p.id"
-                :value="p.id"
-              >
-                {{ p.name }}
-              </option>
-            </select>
-          </FormField>
+          <ChargedProject v-model="projectId" label="Project charged for calibration" />
           <p v-if="estimate">Calibrating {{ judge.name }}: {{ cost(estimate) }}.</p>
           <button
             class="button"

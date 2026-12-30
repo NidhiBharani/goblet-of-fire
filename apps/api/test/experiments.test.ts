@@ -1,12 +1,24 @@
 import { readHarnesses } from '../src/setup/harness-folder.js';
-import { harnessesFolder } from './platform.js';
 import { modelSchema } from '../src/models/models.schema.js';
+import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { createConfig } from '../src/configs/create-config.js';
+import {
+  harnessBuildListSchema,
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+} from '../src/configs/config.schema.js';
 import { Database } from '../src/database/database.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
+import {
+  harnessesFolder,
+  newPassword,
+  Platform,
+  usePasswordLink,
+  Visitor,
+  type TestConfig,
+} from './platform.js';
 
 const testPassword = newPassword();
 const idSchema = z.object({ id: z.string() });
@@ -19,8 +31,7 @@ let engineer: Visitor;
 /** The address of the project the Engineer has a role in. */
 let project: string;
 let otherProject: string;
-/** The config versions of the project by name, and the published task versions by name. */
-let configs: Map<string, string>;
+/** The published task versions by name. */
 let tasks: Map<string, string>;
 let taskSetVersionId: string;
 
@@ -35,7 +46,6 @@ beforeAll(async () => {
   project = `/api/projects/${await projectNamed('Sample project')}`;
   otherProject = `/api/projects/${await projectNamed('Other project')}`;
   await addConfigs();
-  configs = await versionsOf(project, 'configs');
   const versions = await admin.call(
     'GET',
     project + '/task-sets/' + (project.split('/').at(-1) ?? '') + '/versions',
@@ -64,70 +74,51 @@ async function versionsOf(inProject: string, kind: string) {
   return new Map(versions.parse(body).map(({ name, versionId }) => [name, versionId]));
 }
 
-/** Configs beside those of setup, each different in a known way. No route makes a config yet. */
+const allSettings = ['All settings', 'All settings'] as const;
+const otherHarness = ['House model', 'Other harness'] as const;
+
+/** Configs beside those of setup, each different from them in a known way. */
 async function addConfigs(): Promise<void> {
-  const database = new Database(platform.settings());
-  try {
-    const seeded = await database.configVersion.findFirstOrThrow({
-      where: { config: { projectId: project.split('/').at(-1) ?? '' } },
-      include: { config: true, harnessBuild: true, modelEntry: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    const { harnessBuild, modelEntry } = seeded;
-    const newerBuild = await database.harnessBuild.findFirstOrThrow({
-      where: { name: harnessBuild.name, id: { not: harnessBuild.id }, status: { installed: true } },
-    });
-    const otherHarness = await database.harnessBuild.findFirstOrThrow({
-      where: { name: { not: harnessBuild.name }, status: { installed: true } },
-    });
-    const otherModel = await database.modelEntry.findUniqueOrThrow({
-      where: { name: 'mistral-5-nano' },
-    });
-    const settings = {
-      memoryMode: 'on' as const,
-      temperature: null,
-      thinkingEffort: null,
-      maxOutputTokens: null,
-      stepBudget: 30,
-      tokenBudget: 200_000,
-    };
-    const same = {
-      projectId: seeded.config.projectId,
-      createdById: seeded.config.createdById,
-      note: 'Made for a test',
-      harnessBuild,
-      modelEntry,
-      settings,
-    };
-    for (const config of [
-      { ...same, name: 'Same again' },
-      { ...same, name: 'Earlier build', harnessBuild: newerBuild },
-      {
-        ...same,
-        name: 'Other harness',
-        harnessBuild: otherHarness,
-        settings: { ...settings, memoryMode: 'off' as const },
-      },
-      { ...same, name: 'Other model', modelEntry: otherModel },
-      {
-        ...same,
-        name: 'All settings',
-        modelEntry: otherModel,
-        settings: {
-          memoryMode: 'on' as const,
-          temperature: 0,
-          thinkingEffort: 'low',
-          maxOutputTokens: 1_000,
-          stepBudget: 10,
-          tokenBudget: 1_000,
-        },
-      },
-    ]) {
-      await createConfig(database, config);
-    }
-  } finally {
-    await database.$disconnect();
-  }
+  const read = async (path: string) => (await admin.call('GET', path)).body;
+  const make = async (kind: string, body: object) => {
+    const path = `${project}/${kind}-configs`;
+    const { status } = await admin.call('POST', path, { ...body, reason: 'Made for a test' });
+    expect(status).toBe(201);
+  };
+  const model = await houseModel();
+  const harness = harnessConfigVersionSchema
+    .array()
+    .parse(await read(project + '/harness-configs'))
+    .find(({ name }) => name === 'House harness');
+  const other = harnessBuildListSchema
+    .parse(await read('/api/harness-builds'))
+    .find(({ name }) => name !== harness?.harness.name);
+  if (!harness || !other) throw new Error('Missing two harnesses');
+  await make('model', {
+    name: 'All settings',
+    modelEntryVersionId: model.modelEntryVersionId,
+    settings: { temperature: 0.6, thinkingEffort: 'none', maxOutputTokens: 1_000 },
+  });
+  await make('harness', {
+    name: 'All settings',
+    harnessBuildId: harness.harnessBuildId,
+    settings: { memoryMode: 'on', stepBudget: 10, tokenBudget: 1_000 },
+  });
+  await make('harness', {
+    name: 'Other harness',
+    harnessBuildId: other.id,
+    settings: { memoryMode: 'off' },
+  });
+}
+
+async function houseModel() {
+  const { body } = await admin.call('GET', project + '/model-configs');
+  const model = modelConfigVersionSchema
+    .array()
+    .parse(body)
+    .find(({ name }) => name === 'House model');
+  if (!model) throw new Error('Missing House model');
+  return model;
 }
 
 function idOf(found: Map<string, string>, name: string): string {
@@ -136,14 +127,13 @@ function idOf(found: Map<string, string>, name: string): string {
   return id;
 }
 
-const config = (name: string) => idOf(configs, name);
 const task = (name: string) => idOf(tasks, name);
 
-/** A plan of two configs on one main task and one other, with what a test changes. */
+/** A plan of one main task and one other, before its matrix, with what a test changes. */
 function planWith(changes: object = {}) {
   return {
-    baselineId: config('House config'),
-    compared: [{ configVersionId: config('Fewer steps'), label: '20 steps' }],
+    baselineId: null,
+    compared: [],
     hypothesis: 'Twenty steps are enough.',
     taskSetVersionId,
     tasks: [
@@ -153,6 +143,22 @@ function planWith(changes: object = {}) {
     trialsPerTask: { main: 5, other: 2 },
     ...changes,
   };
+}
+
+/** Makes the same draft with a matrix, against House config. */
+function comparing(compared: TestConfig[], name: string, changes: Partial<NamedPlan> = {}) {
+  return makeDraft(
+    engineer,
+    project.split('/').at(-1) ?? '',
+    {
+      compared,
+      main: ['Order total'],
+      other: ['Wrong answer'],
+      trialsPerTask: { main: 5, other: 2 },
+      ...changes,
+    },
+    name,
+  );
 }
 
 /** Makes a draft and returns its address. */
@@ -209,19 +215,11 @@ test('name or variable search combines with owner and status, and clearing retur
 });
 test('manual comparisons name a single setting or several on the searchable list', async () => {
   const name = 'Manual steps';
-  const address = await newDraft(engineer, name);
   for (const [other, variable] of [
     ['Fewer steps', 'Step budget'],
-    ['All settings', 'Several'],
+    ['Second model and build', 'Several'],
   ] as const) {
-    expect(
-      (
-        await engineer.call('PUT', address, {
-          name,
-          plan: planWith({ compared: [{ configVersionId: config(other), label: other }] }),
-        })
-      ).status,
-    ).toBe(200);
+    await comparing([other], name);
     const found = await engineer.call(
       'GET',
       project + '/experiments?search=' + encodeURIComponent(variable),
@@ -303,47 +301,70 @@ async function refusalOf(changes: object): Promise<string> {
   return [z.object({ message: messages }).parse(body).message].flat().join('\n');
 }
 
-test('the same config version twice is refused, as the baseline or among the others', async () => {
-  const again = (name: string) => ({ configVersionId: config(name), label: 'Again' });
-
-  expect(await refusalOf({ compared: [again('House config')] })).toBe(
-    'House config v1 is in the plan twice.',
-  );
-  expect(await refusalOf({ compared: [again('Other model'), again('Other model')] })).toBe(
-    'Other model v1 is in the plan twice.',
-  );
-  const shouted = { configVersionId: config('House config').toUpperCase(), label: 'Again' };
-  expect(await refusalOf({ compared: [shouted] })).toBe('House config v1 is in the plan twice.');
+test('a draft keeps the configs and comparisons of its matrix', async () => {
+  const address = await comparing(['Fewer steps', 'Second model'], 'Settled');
+  const { name, plan } = await readExperiment(engineer, address);
+  const [first, second] = plan.compared;
+  if (!first || !second || !plan.baselineId) throw new Error('Missing planned configs');
+  const pair = { referenceId: first.configVersionId, configVersionId: second.configVersionId };
+  for (const changes of [
+    { baselineId: null },
+    { baselineId: first.configVersionId },
+    { compared: [first] },
+    { compared: [second, first] },
+    { compared: [first, first] },
+    { comparisons: [pair] },
+  ]) {
+    expect(
+      await engineer.call('PUT', address, { name, plan: { ...plan, ...changes } }),
+    ).toMatchObject({
+      status: 400,
+      body: {
+        message: 'Use the experiment matrix to change selected cells or comparisons.',
+      },
+    });
+  }
+  const compared = [first, { ...second, label: 'Mistral' }];
+  expect(
+    (await engineer.call('PUT', address, { name, plan: { ...plan, compared } })).body,
+  ).toMatchObject({ plan: { baselineId: plan.baselineId, compared } });
 });
 
-test('a config, task or publication of another project is refused', async () => {
-  const [theirConfigs, theirTasks] = [
-    await versionsOf(otherProject, 'configs'),
-    await versionsOf(otherProject, 'tasks'),
-  ];
-  const theirs = idOf(theirConfigs, 'House config');
+test('a task or publication of another project is refused', async () => {
+  const theirTasks = await versionsOf(otherProject, 'tasks');
 
-  expect(
-    await refusalOf({
-      comparisons: [{ referenceId: theirs, configVersionId: config('Fewer steps') }],
-    }),
-  ).toBe('Choose both sides of each comparison from the selected configs.');
-  expect(await refusalOf({ baselineId: theirs })).toBe(
-    'The plan names a config version that this project does not have.',
-  );
-  expect(await refusalOf({ compared: [{ configVersionId: theirs, label: 'Theirs' }] })).toBe(
-    'The plan names a config version that this project does not have.',
-  );
   expect(
     await refusalOf({ tasks: [{ taskVersionId: idOf(theirTasks, 'Order total'), main: true }] }),
   ).toBe('The plan names a task version that this project does not have.');
   const other = await newDraft(admin, 'Their plan', otherProject);
-  const { plan } = z
-    .object({ plan: z.object({ taskSetVersionId: z.string() }) })
-    .parse((await admin.call('GET', other)).body);
+  const { plan } = await readExperiment(admin, other);
   expect(await refusalOf({ taskSetVersionId: plan.taskSetVersionId, tasks: [] })).toBe(
     'Choose tasks from the named task set version.',
   );
+});
+
+test('an archived publication stays readable but cannot supply a new plan', async () => {
+  const id = z.object({ id: z.guid() });
+  const { body } = await admin.call('POST', project + '/task-sets', { name: 'Retired' });
+  const set = id.parse(body).id;
+  const taskVersionId = idOf(tasks, 'Order total');
+  // Publishing needs a reviewed task, so this goes past the API: see Test seams in docs/agents/workflow.md.
+  const database = new Database(platform.settings());
+  const published = await database.taskSetVersion.create({
+    data: { setId: set, number: 1, note: 'First', taskVersionIds: [taskVersionId] },
+  });
+  await database.$disconnect();
+  const archived = await admin.call('POST', project + '/items/task_set/' + set + '/archive');
+  expect(archived.status).toBe(201);
+
+  const address = await newDraft(engineer, 'Active sets only');
+  const { name, plan, taskSetChoices } = await readExperiment(engineer, address);
+  expect(taskSetChoices.map((choice) => choice.id)).not.toContain(published.id);
+  const chosen = { ...plan, taskSetVersionId: published.id };
+  expect((await engineer.call('PUT', address, { name, plan: chosen })).status).toBe(400);
+  expect(
+    (await engineer.call('GET', project + '/task-sets/' + set + '/versions')).body,
+  ).toMatchObject([{ id: published.id }]);
 });
 
 test('a task can only appear once in a plan', async () => {
@@ -355,7 +376,7 @@ test('a task can only appear once in a plan', async () => {
 });
 
 test('a plan that is not whole or not of the right kind is refused with the reason', async () => {
-  const steps = config('Fewer steps');
+  const steps = randomUUID();
 
   expect(await refusalOf({ trialsPerTask: { main: 0, other: 1 } })).toContain(
     'Use at least 1 trial per task',
@@ -376,25 +397,13 @@ test('a plan that is not whole or not of the right kind is refused with the reas
   }
 });
 
-const reviewSchema = z.object({
-  review: z.object({
-    trialCount: z.number(),
-    ready: z.boolean(),
-    comparisons: z.array(z.unknown()),
-    readiness: z.array(z.object({ state: z.string(), text: z.string() })),
-  }),
-});
-
 /** What the platform says of a plan once it is saved. */
-async function reviewOf(changes: object) {
-  const draft = await newDraft(engineer, 'Reviewed');
-  const plan = planWith({
-    execution: { spendingCap: { unit: 'tokens', amount: 1000 } },
-    ...changes,
-  });
-  const { status, body } = await engineer.call('PUT', draft, { name: 'Reviewed', plan });
+async function reviewOf(changes: object, compared: TestConfig[] = ['Fewer steps']) {
+  const address = await comparing(compared, 'Reviewed');
+  const { name, plan } = await readExperiment(engineer, address);
+  const { status } = await engineer.call('PUT', address, { name, plan: { ...plan, ...changes } });
   expect(status).toBe(200);
-  const { review } = reviewSchema.parse(body);
+  const { review } = await readExperiment(engineer, address);
   const named = (state: string) =>
     review.readiness.filter((item) => item.state === state).map(({ text }) => text);
   return { ...review, missing: named('missing'), warnings: named('warning') };
@@ -408,20 +417,16 @@ function someTasks(count: number, mainCount: number) {
 }
 
 test('the total is tasks x configs x trials, with main and other tasks at their own number', async () => {
-  const compared = ['Fewer steps', 'Other model'].map((name) => ({
-    configVersionId: config(name),
-    label: name,
-  }));
+  const compared: TestConfig[] = ['Fewer steps', 'Second model'];
 
   // 3 configs x (2 main tasks x 5 trials + 1 other task x 2 trials) = 36.
-  expect(await reviewOf({ compared, tasks: someTasks(3, 2) })).toMatchObject({ trialCount: 36 });
+  expect(await reviewOf({ tasks: someTasks(3, 2) }, compared)).toMatchObject({ trialCount: 36 });
   // The storyboard's plan: 12 main tasks and 12 others, 4 configs, 5 trials each, is 480.
   expect(
-    await reviewOf({
-      compared: [...compared, { configVersionId: config('Earlier build'), label: 'Newer' }],
-      tasks: someTasks(24, 12),
-      trialsPerTask: { main: 5, other: 5 },
-    }),
+    await reviewOf({ tasks: someTasks(24, 12), trialsPerTask: { main: 5, other: 5 } }, [
+      ...compared,
+      'Second build',
+    ]),
   ).toMatchObject({ trialCount: 480 });
   expect(await reviewOf({ tasks: [] })).toMatchObject({ trialCount: 0 });
 });
@@ -430,20 +435,22 @@ test('what is missing before a start is named, one by one', async () => {
   const whole = await reviewOf({ tasks: someTasks(12, 10) });
   expect(whole).toMatchObject({ ready: true, missing: [], warnings: [] });
 
-  const lacking: [object, string][] = [
+  const lacking: [object, string, TestConfig[]?][] = [
     [{ hypothesis: ' ' }, 'No hypothesis'],
-    [{ baselineId: null }, 'No baseline'],
-    [{ compared: [] }, 'No config to compare with the baseline'],
+    [{}, 'No config to compare with the baseline', []],
     [{ tasks: someTasks(12, 0) }, 'No main task'],
   ];
-  for (const [changes, text] of lacking) {
-    const review = await reviewOf({ tasks: someTasks(12, 10), ...changes });
+  for (const [changes, text, compared] of lacking) {
+    const review = await reviewOf({ tasks: someTasks(12, 10), ...changes }, compared);
     expect(review).toMatchObject({ ready: false, missing: [text], warnings: [] });
   }
   expect(await reviewOf({ tasks: [] })).toMatchObject({
     ready: false,
     missing: ['No task', 'No main task'],
   });
+  const { review } = await readExperiment(engineer, await newDraft(engineer, 'Before its matrix'));
+  expect(review).toMatchObject({ ready: false, comparisons: [] });
+  expect(review.readiness).toContainEqual({ state: 'missing', text: 'No baseline' });
 });
 
 test('fewer than 10 main tasks is a warning that there will be no verdict, and no obstacle', async () => {
@@ -455,307 +462,30 @@ test('fewer than 10 main tasks is a warning that there will be no verdict, and n
 });
 
 test('each compared config is shown with what it changes from the baseline', async () => {
-  const expected = {
-    'Same again': { finding: 'matches', differences: [] },
-    'Fewer steps': { finding: 'one difference', differences: ['stepBudget'] },
-    'Earlier build': { finding: 'one difference', differences: ['harnessVersion'] },
-    'Other harness': { finding: 'several differences', differences: ['harness', 'memoryMode'] },
-    'Other model': { finding: 'one difference', differences: ['model'] },
-    'All settings': {
-      finding: 'several differences',
-      differences: [
-        'model',
-        'temperature',
-        'thinkingEffort',
-        'maxOutputTokens',
-        'stepBudget',
-        'tokenBudget',
-      ],
-    },
-  };
-  const compared = Object.keys(expected).map((name) => ({
-    configVersionId: config(name),
-    label: name,
-  }));
-
-  expect((await reviewOf({ compared })).comparisons).toMatchObject(
-    Object.entries(expected).map(([name, change]) => ({
-      configVersionId: config(name),
-      ...change,
-    })),
-  );
-  // With no baseline there is nothing to differ from.
-  expect((await reviewOf({ compared, baselineId: null })).comparisons).toEqual([]);
-});
-
-test('every version of every config can be read at once, to choose from', async () => {
-  const { status, body } = await engineer.call('GET', `${project}/config-versions`);
-  const list = z.array(z.looseObject({ versionId: z.string() })).parse(body);
-
-  expect(status).toBe(200);
-  expect(list.map(({ versionId }) => versionId)).toEqual([...configs.values()]);
-  for (const version of list) {
-    const address = `${project}/config-versions/${version.versionId}`;
-    expect((await engineer.call('GET', address)).body).toEqual(version);
-  }
-});
-
-const versionSchema = z.looseObject({
-  versionId: z.string(),
-  name: z.string(),
-  number: z.number(),
-  note: z.string(),
-  contentHash: z.string(),
-  harnessBuildId: z.string(),
-  modelEntryId: z.string(),
-  settings: z.record(z.string(), z.unknown()),
-});
-
-async function configVersion(id: string) {
-  const { status, body } = await engineer.call('GET', `${project}/config-versions/${id}`);
-  expect(status).toBe(200);
-  return versionSchema.parse(body);
-}
-
-/** Every version of a config, newest first. */
-async function versionsOfConfig(name: string) {
-  const { body } = await engineer.call('GET', `${project}/config-versions`);
-  return z
-    .array(versionSchema)
-    .parse(body)
-    .filter((version) => version.name === name);
-}
-
-/** A change to a config version in the plan: all it holds, with what differs. */
-async function changeTo(
-  versionId: string,
-  { settings, ...rest }: { settings?: object; [part: string]: unknown },
-) {
-  const { harnessBuildId, modelEntryId, settings: stored } = await configVersion(versionId);
-  return {
-    configVersionId: versionId,
-    harnessBuildId,
-    modelEntryId,
-    settings: { ...stored, ...settings },
-    reason: 'To try it',
-    ...rest,
-  };
-}
-
-const plannedSchema = z.object({
-  plan: z.object({
-    baselineId: z.string(),
-    compared: z.array(z.object({ configVersionId: z.string() })),
-  }),
-  review: z.object({ comparisons: z.array(z.unknown()) }),
-});
-
-/** Saves a plan with changes to its configs, and returns what it then names. */
-async function saveChanges(configChanges: object[], changes: object = {}, draft?: string) {
-  const address = draft ?? (await newDraft(engineer, 'Tuned'));
-  const plan = planWith(changes);
-  const { status, body } = await engineer.call('PUT', address, {
-    name: 'Tuned',
-    plan,
-    configChanges,
-  });
-  expect(body).toHaveProperty('plan');
-  expect(status).toBe(200);
-  const saved = plannedSchema.parse(body);
-  return {
-    address,
-    baselineId: saved.plan.baselineId,
-    comparedIds: saved.plan.compared.map(({ configVersionId }) => configVersionId),
-    comparisons: saved.review.comparisons,
-  };
-}
-
-test('a changed config is saved with the plan as its next version, with the reason', async () => {
-  const startedFrom = await configVersion(config('Fewer steps'));
-
-  const saved = await saveChanges([
-    await changeTo(startedFrom.versionId, {
-      settings: { stepBudget: 12, temperature: 0.3, thinkingEffort: 'none' },
-      reason: 'Steps past 12 were never used',
-    }),
-  ]);
-
-  const [newest, ...earlier] = await versionsOfConfig('Fewer steps');
-  expect(newest).toMatchObject({
-    number: 2,
-    startedFromId: startedFrom.versionId,
-    savedById: anyId,
-    note: 'Steps past 12 were never used',
-    harnessBuildId: startedFrom.harnessBuildId,
-    modelEntryId: startedFrom.modelEntryId,
-    settings: { stepBudget: 12, temperature: 0.3, thinkingEffort: 'none', tokenBudget: 200_000 },
-  });
-  expect(newest?.contentHash).not.toBe(startedFrom.contentHash);
-  // The version it started from is as it was, and the plan names the new one in its place.
-  expect(earlier).toEqual([startedFrom]);
-  expect(saved.comparedIds).toEqual([newest?.versionId]);
-  expect((await engineer.call('GET', saved.address)).body).toMatchObject({
-    plan: { baselineId: config('House config'), compared: [{ label: '20 steps' }] },
-    review: { comparisons: [{ differences: ['temperature', 'thinkingEffort', 'stepBudget'] }] },
-  });
-});
-
-test('a label that names the version goes to the version a change makes, and one that was written stays', async () => {
-  const changed = await changeTo(config('Same again'), { settings: { stepBudget: 9 } });
-  for (const [label, after] of [
-    ['Same again v1', 'Same again v2'],
-    ['Mine', 'Mine'],
-  ]) {
-    const compared = [{ configVersionId: config('Same again'), label }];
-    const { address } = await saveChanges([changed], { compared });
-    expect((await engineer.call('GET', address)).body).toMatchObject({
-      plan: { compared: [{ label: after }] },
-    });
-  }
-});
-
-test('a save with no change to a config makes no version', async () => {
-  const before = await versionsOfConfig('Fewer steps');
-  const steps = config('Fewer steps');
-
-  const plain = await saveChanges([]);
-  // The same content once more is no change either.
-  const same = await saveChanges([await changeTo(steps, {})]);
-
-  expect([plain.comparedIds, same.comparedIds]).toEqual([[steps], [steps]]);
-  expect(await versionsOfConfig('Fewer steps')).toEqual(before);
-});
-
-test('two configs changed in one save make one version each, after the last of each', async () => {
-  // Fewer steps has a second version by now, and the change starts from its first.
-  expect(await versionsOfConfig('Fewer steps')).toHaveLength(2);
-
-  const saved = await saveChanges([
-    await changeTo(config('Fewer steps'), { settings: { stepBudget: 8 } }),
-    await changeTo(config('House config'), { settings: { stepBudget: 8 } }),
-  ]);
-
-  const house = await versionsOfConfig('House config');
-  const steps = await versionsOfConfig('Fewer steps');
-  expect(house.map(({ number }) => number)).toEqual([2, 1]);
-  expect(steps.map(({ number }) => number)).toEqual([3, 2, 1]);
-  expect(saved.baselineId).toBe(house[0]?.versionId);
-  expect(saved.comparedIds).toEqual([steps[0]?.versionId]);
-  // They now hold the same, which the plan says.
-  expect(saved.comparisons).toMatchObject([
-    { configVersionId: steps[0]?.versionId, finding: 'matches', differences: [] },
-  ]);
-});
-
-test('changes to one config saved at the same moment get a number each', async () => {
-  const change = await changeTo(config('Earlier build'), { settings: { stepBudget: 9 } });
-  const compared = [{ configVersionId: change.configVersionId, label: 'Newer' }];
-  const drafts = await Promise.all(
-    Array.from({ length: 6 }, (_, index) => newDraft(engineer, `Draft ${String(index)}`)),
-  );
-
-  await Promise.all(drafts.map((draft) => saveChanges([change], { compared }, draft)));
-
-  const numbers = (await versionsOfConfig('Earlier build')).map(({ number }) => number);
-  expect(numbers).toEqual([7, 6, 5, 4, 3, 2, 1]);
-});
-
-/** What saving changes to configs is refused with, after which no version was made. */
-async function refusalOfChanges(changes: object[], who = engineer): Promise<string> {
-  const draft = await newDraft(who, 'Refused');
-  const readAll = async () => [
-    await who.call('GET', draft),
-    await who.call('GET', `${project}/config-versions`),
+  const settings = [
+    'temperature',
+    'thinkingEffort',
+    'maxOutputTokens',
+    'stepBudget',
+    'tokenBudget',
   ];
-  const before = await readAll();
-  const { status, body } = await who.call('PUT', draft, {
-    name: 'Refused',
-    plan: planWith(),
-    configChanges: changes,
-  });
-  expect(status).toBe(400);
-  expect(await readAll()).toEqual(before);
-  const messages = z.union([z.string(), z.array(z.string())]);
-  return [z.object({ message: messages }).parse(body).message].flat().join('\n');
-}
-
-test('a harness build or a model entry that does not exist is refused, and so is the whole save', async () => {
-  const nowhere = '00000000-0000-7000-8000-000000000000';
-  const steps = config('Fewer steps');
-  // Alone it would be saved.
-  const sound = await changeTo(config('House config'), { settings: { stepBudget: 3 } });
-
-  expect(await refusalOfChanges([sound, await changeTo(steps, { harnessBuildId: nowhere })])).toBe(
-    'The change to Fewer steps names a harness build that is not installed.',
-  );
-  expect(await refusalOfChanges([sound, await changeTo(steps, { modelEntryId: nowhere })])).toBe(
-    'The change to Fewer steps names a model entry that does not exist.',
-  );
-});
-
-test('a change to a config that the plan does not name, or two to one, are refused', async () => {
-  const elsewhere = await changeTo(config('Other model'), { settings: { stepBudget: 3 } });
-  const steps = await changeTo(config('Fewer steps'), { settings: { stepBudget: 3 } });
-
-  expect(await refusalOfChanges([elsewhere])).toBe(
-    'There is a change to a config version that the plan does not name.',
-  );
-  expect(await refusalOfChanges([steps, { ...steps, reason: 'Again' }])).toBe(
-    'There are two changes to Fewer steps v1.',
-  );
-});
-
-test('a setting of the wrong kind, or a change without a reason, is refused with why', async () => {
-  const wrong: [object, string][] = [
-    [{ temperature: 'warm' }, 'Temperature must be a number'],
-    [{ temperature: -1 }, 'Temperature must be zero or more'],
-    [{ thinkingEffort: 'enormous' }, 'Choose none or low or medium or high or xhigh or max'],
-    [{ maxOutputTokens: 0 }, 'Max output tokens must be above zero'],
-    [{ stepBudget: null }, 'Step budget must be a whole number'],
-    [{ stepBudget: 2.5 }, 'Step budget must be a whole number'],
-    [{ tokenBudget: '9' }, 'Token budget must be a whole number'],
-    [{ topP: 1 }, 'topP'],
+  const expected: [TestConfig, { finding: string; differences: string[] }][] = [
+    ['Fewer steps', { finding: 'one difference', differences: ['stepBudget'] }],
+    ['Second build', { finding: 'one difference', differences: ['harnessVersion'] }],
+    [otherHarness, { finding: 'several differences', differences: ['harness', 'memoryMode'] }],
+    ['Second model', { finding: 'one difference', differences: ['model'] }],
+    [allSettings, { finding: 'several differences', differences: settings }],
   ];
-  for (const [settings, reason] of wrong) {
-    const change = await changeTo(config('Fewer steps'), { settings });
-    expect(await refusalOfChanges([change])).toContain(reason);
-  }
-  const silent = { settings: { stepBudget: 3 }, reason: ' ' };
-  expect(await refusalOfChanges([await changeTo(config('Fewer steps'), silent)])).toContain(
-    'Give a reason for each config change',
-  );
-});
-
-test("a token budget over the admin's limit is refused with the limit and who set it", async () => {
-  const over = await changeTo(config('Fewer steps'), { settings: { tokenBudget: 500_001 } });
-  expect(await refusalOfChanges([over])).toBe(
-    'The change to Fewer steps is over a limit. Tokens per trial: 500,001 asked for, at most 500,000, set by the platform.',
-  );
-
-  const { limits } = z
-    .object({ limits: z.record(z.string(), z.unknown()) })
-    .parse((await admin.call('GET', '/api/experiment-limits')).body);
-  const lower = { ...limits, tokensPerTrial: 300_000 };
-  expect((await admin.call('POST', '/api/experiment-limits', lower)).status).toBeLessThan(300);
-
-  const { settings } = over;
-  const above = { ...over, settings: { ...settings, tokenBudget: 300_001 } };
-  expect(await refusalOfChanges([above])).toContain('at most 300,000, set by Mara.');
-  await saveChanges([{ ...over, settings: { ...settings, tokenBudget: 300_000 } }]);
+  for (const [compared, change] of expected)
+    expect((await reviewOf({}, [compared])).comparisons).toMatchObject([change]);
 });
 
 const choices = z.array(z.looseObject({ id: z.string(), name: z.string() }));
 
-test('the harness builds and model entries that exist can be read, and a change adds none', async () => {
-  const readAll = async () => {
-    const builds = await engineer.call('GET', '/api/harness-builds');
-    const entries = await engineer.call('GET', '/api/model-entries');
-    return { builds: choices.parse(builds.body), entries: choices.parse(entries.body) };
-  };
-  const before = await readAll();
-  const { harness } = z
-    .object({ harness: z.object({ name: z.string(), version: z.string() }) })
-    .parse(await configVersion(config('House config')));
+test('the harness builds and model entries that exist can be read', async () => {
+  const builds = harnessBuildListSchema.parse(
+    (await engineer.call('GET', '/api/harness-builds')).body,
+  );
   const expected = readHarnesses(harnessesFolder)
     .flatMap(({ manifest: { name, version, other_versions } }) =>
       [version, ...(other_versions ?? [])].map((release) => ({ name, version: release })),
@@ -764,47 +494,9 @@ test('the harness builds and model entries that exist can be read, and a change 
       (a, b) =>
         a.name.localeCompare(b.name) || a.version.localeCompare(b.version, 'en', { numeric: true }),
     );
-  expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual(expected);
-  const older = expected.find(
-    (b) => b.name === harness.name && b.version !== harness.version,
-  )?.version;
-  expect(before.entries.map(({ name }) => name)).toEqual(['gpt-6-luna', 'mistral-5-nano']);
-
-  const newer = before.builds.find(({ version }) => version === older)?.id;
-  const other = before.entries.find(({ name }) => name === 'mistral-5-nano')?.id;
-  const saved = await saveChanges([
-    await changeTo(config('House config'), { harnessBuildId: newer }),
-    await changeTo(config('Fewer steps'), {
-      harnessBuildId: newer,
-      modelEntryId: other,
-      settings: { stepBudget: 30 },
-    }),
-  ]);
-
-  expect(saved.comparisons).toMatchObject([
-    { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
-  ]);
-  expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
-    harness: { name: harness.name, version: older },
-    model: 'mistral-5-nano',
-  });
-  expect(await readAll()).toEqual(before);
-});
-
-test("a change to a config is refused in another person's draft, and makes no version", async () => {
-  const admins = await newDraft(admin, 'Of the admin');
-  const before = await versionsOfConfig('Fewer steps');
-  const configChanges = [await changeTo(config('Fewer steps'), { settings: { stepBudget: 2 } })];
-  const change = { name: 'Changed', plan: planWith(), configChanges };
-
-  expect(await engineer.call('PUT', admins, change)).toMatchObject({
-    status: 403,
-    body: { message: 'Only the owner or an admin can do this.' },
-  });
-  expect(await versionsOfConfig('Fewer steps')).toEqual(before);
-
-  expect((await admin.call('PUT', admins, change)).status).toBe(200);
-  expect(await versionsOfConfig('Fewer steps')).toHaveLength(before.length + 1);
+  expect(builds.map(({ name, version }) => ({ name, version }))).toEqual(expected);
+  const entries = choices.parse((await engineer.call('GET', '/api/model-entries')).body);
+  expect(entries.map(({ name }) => name)).toEqual(['gpt-6-luna', 'mistral-5-nano']);
 });
 
 const settingsAnswer = z.object({
@@ -1025,20 +717,23 @@ test('the plan lists its spending cap as an override until it is reset', async (
   });
 });
 
-test('a plan refuses every unsupported setting together, including temperature with the model’s default thinking', async () => {
-  const message = await refusalOfChanges([
-    await changeTo(config('House config'), {
-      settings: { temperature: 0.3, maxOutputTokens: 400000 },
-    }),
-  ]);
+test('a model config refuses every unsupported setting together, including temperature with the model’s default thinking', async () => {
+  const { modelEntryVersionId } = await houseModel();
+  const { status, body } = await engineer.call('POST', project + '/model-configs', {
+    name: 'Unsupported',
+    modelEntryVersionId,
+    settings: { temperature: 0.3, maxOutputTokens: 400000 },
+    reason: 'To try it',
+  });
+  expect(status).toBe(400);
+  const { message } = z.object({ message: z.string() }).parse(body);
   expect(message).toContain('Temperature');
   expect(message).toContain('thinkingEffort to none');
   expect(message).toContain('Max output tokens — Above the maximum. Use at most 128,000.');
 });
 
-test('a new thinking effort in the capability map is usable when saving a config version', async () => {
-  const id = config('House config');
-  const { modelEntryId } = await configVersion(id);
+test('a new thinking effort in the capability map is usable when saving a model config', async () => {
+  const { modelEntryId } = await houseModel();
   const path = '/api/model-entries/' + modelEntryId;
   const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
   const content = currentVersion.content;
@@ -1051,10 +746,15 @@ test('a new thinking effort in the capability map is usable when saving a config
     reason: 'New effort level',
   });
   expect(saved.status).toBe(201);
-  const { baselineId } = await saveChanges([
-    await changeTo(id, { settings: { thinkingEffort: 'extended' } }),
-  ]);
-  expect((await configVersion(baselineId)).settings.thinkingEffort).toBe('extended');
+  const after = modelSchema.parse((await admin.call('GET', path)).body);
+  expect(
+    await engineer.call('POST', project + '/model-configs', {
+      name: 'Extended thinking',
+      modelEntryVersionId: after.currentVersion.id,
+      settings: { thinkingEffort: 'extended' },
+      reason: 'To try it',
+    }),
+  ).toMatchObject({ status: 201, body: { settings: { thinkingEffort: 'extended' } } });
 });
 
 test('search includes older matches beyond a full batch of newer drafts', async () => {
@@ -1069,48 +769,37 @@ test('search includes older matches beyond a full batch of newer drafts', async 
 });
 
 test('three runs support three distinct pairs with differences measured from each reference', async () => {
-  const address = await newDraft(engineer, 'Three pairs');
-  const a = config('House config');
-  const b = config('Other model');
-  const c = config('All settings');
-  const extra = { referenceId: b, configVersionId: c };
-  const compared = [
-    { configVersionId: b, label: 'New model' },
-    { configVersionId: c, label: 'New settings' },
-  ];
-  const plan = planWith({
-    compared,
+  const model = 'Second model';
+  const address = await comparing([model, allSettings], 'Three pairs', {
     comparisons: [
-      extra,
-      extra,
-      { referenceId: c, configVersionId: b },
-      { referenceId: a, configVersionId: b },
-      { referenceId: c, configVersionId: c },
+      [model, allSettings],
+      [model, allSettings],
+      [allSettings, model],
+      ['House config', model],
+      [allSettings, allSettings],
     ],
   });
-  const result = await engineer.call('PUT', address, { name: 'Three pairs', plan });
-  expect(result).toMatchObject({
-    status: 200,
-    body: {
-      plan: { comparisons: [extra] },
-      review: {
-        configCount: 3,
-        trialCount: 21,
-        comparisons: [
-          { referenceId: a, configVersionId: b, differences: ['model'] },
-          { referenceId: a, configVersionId: c },
-          {
-            ...extra,
-            differences: [
-              'temperature',
-              'thinkingEffort',
-              'maxOutputTokens',
-              'stepBudget',
-              'tokenBudget',
-            ],
-          },
+  const { plan, review } = await readExperiment(engineer, address);
+  const [b, c] = plan.compared.map(({ configVersionId }) => configVersionId);
+  const extra = { referenceId: b, configVersionId: c };
+  expect(plan.comparisons).toEqual([extra]);
+  expect(review).toMatchObject({
+    configCount: 3,
+    trialCount: 21,
+    comparisons: [
+      { referenceId: plan.baselineId, configVersionId: b, differences: ['model'] },
+      { referenceId: plan.baselineId, configVersionId: c },
+      {
+        ...extra,
+        differences: [
+          'model',
+          'temperature',
+          'thinkingEffort',
+          'maxOutputTokens',
+          'stepBudget',
+          'tokenBudget',
         ],
       },
-    },
+    ],
   });
 });

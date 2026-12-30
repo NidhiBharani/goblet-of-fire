@@ -29,8 +29,6 @@ const monthly = computed(() => props.budget?.byPurpose.filter((p) => p.purpose i
 function limit(d: Deployment) {
   if (d.spentTodayUsd >= d.dailySpendUsd) return 'Daily limit reached';
   if (d.callsLastMinute >= d.callsPerMinute) return 'Rate limit reached';
-  const shared = d.sharedAllowance;
-  if (shared && shared.spentTodayUsd >= shared.dailySpendUsd) return 'Shared daily limit reached';
   return null;
 }
 </script>
@@ -83,7 +81,7 @@ function limit(d: Deployment) {
               <StateBadge tone="warn">{{ limit(d) }}</StateBadge>
             </p>
           </td>
-          <td>{{ d.version?.name ?? 'No versions selected' }}</td>
+          <td>{{ d.configName }}</td>
           <td class="number">
             {{ counted(d.calls, 'call') }}
             <p v-if="d.channel === 'chat'" class="muted">{{ counted(d.chats, 'chat') }}</p>
@@ -95,21 +93,10 @@ function limit(d: Deployment) {
             <p v-if="d.unknownReplies" class="muted">
               {{ counted(d.unknownReplies, 'reply', 'replies') }} with unknown cost
             </p>
-            <p v-if="d.sharedAllowance" class="muted">
-              Shared known spend {{ showCost(d.sharedAllowance.spentTodayUsd) }} of
-              {{ showCost(d.sharedAllowance.dailySpendUsd) }}
-              <template v-if="d.sharedAllowance.unknownReplies">
-                · {{ counted(d.sharedAllowance.unknownReplies, 'reply', 'replies') }} with unknown
-                cost
-              </template>
-            </p>
           </td>
         </tr>
       </tbody>
     </DataTable>
-    <p v-if="deployments.some((d) => d.sharedAllowance)" class="muted">
-      A shared daily spend limit covers both channels. Each charge counts once.
-    </p>
     <p v-if="budget" class="muted">
       {{ showMonth(budget.month) }} project spend includes
       <span v-for="(p, index) in monthly" :key="p.purpose"
