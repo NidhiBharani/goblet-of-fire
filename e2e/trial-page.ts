@@ -29,6 +29,7 @@ export async function readPassedOrderTotal(page: Page): Promise<void> {
 
   const kinds = [
     'Session 1 started',
+    'Task step 1 started',
     // The two files of its memory, which are new and so empty.
     'Memory loaded\\s*MEMORY\\.md',
     'Memory loaded\\s*USER\\.md',
@@ -37,12 +38,13 @@ export async function readPassedOrderTotal(page: Page): Promise<void> {
     'Message\\s*From the task',
     'Model call',
     'Message\\s*From the agent',
+    'Task step 1 ended',
     'Session 1 ended',
   ];
   const rows = rowsOf(page);
   await expect(rows).toHaveText(kinds.map((kind) => new RegExp(`^\\s*\\d+:\\d\\d\\s*${kind}`)));
-  await expect(rows.nth(5)).toContainText('Reply with the total of its amount column.');
-  await expect(rows.nth(7)).toContainText('The total is 42.');
+  await expect(rows.nth(6)).toContainText('Reply with the total of its amount column.');
+  await expect(rows.nth(8)).toContainText('The total is 42.');
 
   const checks = page.getByRole('region', { name: 'Check results' }).getByRole('listitem');
   await expect(checks).toHaveCount(1);
