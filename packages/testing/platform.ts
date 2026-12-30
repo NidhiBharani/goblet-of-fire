@@ -230,6 +230,18 @@ export function reusablePlatform(
     const networks = docker('network', 'ls', ...filter)
       .split('\n')
       .filter(Boolean);
+    // An interrupted trial leaves the gateway in its network, which cannot be removed until it has left.
+    for (const network of networks) {
+      const members = docker(
+        'network',
+        'inspect',
+        '-f',
+        '{{range .Containers}}{{.Name}} {{end}}',
+        network,
+      );
+      for (const name of members.split(' ').filter(Boolean))
+        docker('network', 'disconnect', '--force', network, name);
+    }
     if (networks.length) docker('network', 'rm', ...networks);
   }
   if (action === 'down') {
