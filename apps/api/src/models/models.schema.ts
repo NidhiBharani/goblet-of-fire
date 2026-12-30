@@ -10,6 +10,8 @@ export const modelContentSchema = z.strictObject({
   contextWindow: limit,
   maxOutputTokens: limit,
   inputPricePerMillion: price,
+  cachedInputPricePerMillion: price.optional(),
+  priceUnpricedPins: z.boolean().optional(),
   outputPricePerMillion: price,
   priceDate: z.iso.date().nullable(),
   capabilities: familySchema,

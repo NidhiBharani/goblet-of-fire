@@ -149,7 +149,18 @@ export function costAndLatency(results: ResultsWorkedOut, form: 'countedAsFailur
   }));
 }
 
+const traceTotals = z.record(
+  z.guid(),
+  z.object({
+    trials: z.int(),
+    passed: z.int(),
+    calls: z.int(),
+    priced: z.int(),
+    usd: z.number(),
+  }),
+);
 export const spendReportSchema = z.object({
+  traceEstimates: z.object({ countedAsFailures: traceTotals, leftOut: traceTotals }).optional(),
   estimate: estimateSchema.nullable(),
   failureSuggestions: z.object({ actualUsd: z.number().nullable() }),
   agentCostOnly: z.boolean(),

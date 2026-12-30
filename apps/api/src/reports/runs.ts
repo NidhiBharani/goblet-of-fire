@@ -1,3 +1,4 @@
+import { runUsage, usagePerTrial } from './trace-cost.js';
 import { rubrics } from '../judge/assessments.js';
 import { inUseStates } from '../reviews/labels.js';
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -187,7 +188,7 @@ export async function listRuns(
   const tasksById = new Map(versions.map((v) => [v.taskId, v.task]));
   const trials = new Map<string, ComparedTrial>();
   const gradedFirstTry = new Set<string>();
-  const prepared = [];
+  const candidates = [];
   const loaded = new Set<string>();
   for (const r of rows) {
     const { experiment: e } = r;
@@ -244,7 +245,7 @@ export async function listRuns(
         return v ? [[v.taskId, v] as const] : [];
       }),
     );
-    prepared.push({
+    candidates.push({
       r,
       e,
       plan,
@@ -259,137 +260,157 @@ export async function listRuns(
       outcome,
     });
   }
-  const leftOutTasks: { taskId: string; name: string; why: string; rescore: boolean }[] = [];
+  // Only the overview partitions its task intersection. An explicit pair always
+  // uses the same questions on both sides, even across experiments.
+  const grouped = q.scope === 'experiment' && !ids;
+  const scopes = Map.groupBy(candidates, ({ e }) => (grouped ? e.id : undefined));
+  const leftOutTasks: {
+    experimentId?: string;
+    taskId: string;
+    name: string;
+    why: string;
+    rescore: boolean;
+  }[] = [];
   const sharedTasks = [];
-  for (const [taskId, { name, agent }] of tasksById) {
-    const newest = inUse.get(taskId);
-    const first = prepared[0]?.tasks.get(taskId);
-    let why = '',
-      rescore = false;
-    const pending = [];
-    for (const { r, ended, number, tasks, plan, selected } of prepared) {
-      const used = tasks.get(taskId);
-      if (!used || !first) {
-        why = 'Not in every run.';
-        break;
-      }
-      if (official?.get(r.experimentId)?.excluded.has(used.id)) {
-        why = 'Excluded from the official score version.';
-        break;
-      }
-      const target = current ? newest : used;
-      if (!target) {
-        why = 'No ready version is in use.';
-        break;
-      }
-      if (
-        used.hash.question !== first.hash.question ||
-        used.hash.question !== target.hash.question
-      ) {
-        why = 'The question changed. Rerun this task.';
-        break;
-      }
-      if (!current || !ended) continue;
-      const judged = rubrics(readContent(target));
-      const rubric = judged.length > 0;
-      for (const t of r.trials) {
-        if (t.taskVersionId !== used.id) continue;
-        const trial = trials.get(t.id);
-        if (!trial) continue;
-        const score = t.scores.find((s) => s.number === number);
+  for (const [experimentId, prepared] of scopes) {
+    const scope = experimentId ? { experimentId } : {};
+    const members = new Set(prepared.flatMap(({ tasks }) => [...tasks.keys()]));
+    for (const [taskId, { name, agent }] of tasksById) {
+      if (!members.has(taskId)) continue;
+      const newest = inUse.get(taskId);
+      const first = prepared[0]?.tasks.get(taskId);
+      let why = '',
+        rescore = false;
+      const pending = [];
+      for (const { r, ended, number, tasks, plan, selected } of prepared) {
+        const used = tasks.get(taskId);
+        if (!used || !first) {
+          why = 'Not in every run.';
+          break;
+        }
+        if (official?.get(r.experimentId)?.excluded.has(used.id)) {
+          why = 'Excluded from the official score version.';
+          break;
+        }
+        const target = current ? newest : used;
+        if (!target) {
+          why = 'No ready version is in use.';
+          break;
+        }
         if (
-          !score ||
-          trial.result !== countsAs(score.ending) ||
-          ![
-            'passed',
-            'failed_wrong_result',
-            'failed_awaiting_diagnosis',
-            'not_scored_judge_fault',
-          ].includes(score.ending)
-        )
-          continue;
-        const marked = byId.get(score.taskVersionId);
-        const changed =
-          marked?.hash.criteria !== target.hash.criteria ||
-          marked?.hash.reasoning !== target.hash.reasoning ||
-          marked?.hash.answer !== target.hash.answer;
-        const choice = judge ?? selected;
-        const model = choice?.realModel;
-        const differentJudge =
-          !selected?.oracle &&
-          (score.judgeModelEntryId !== (judge?.modelEntryId ?? selected?.judgeModelEntryId) ||
-            !model ||
-            !sameRealModel(score.realModel, model));
-        if (
-          rubric &&
-          (changed ||
-            differentJudge ||
-            score.ending === 'not_scored_judge_fault' ||
-            judged.some((r) => (plan.analysis.rubricPassMark ?? r.passMark) !== r.passMark))
+          used.hash.question !== first.hash.question ||
+          used.hash.question !== target.hash.question
         ) {
-          why = 'The current judge has not marked every reply with this rubric.';
-          rescore = true;
+          why = 'The question changed. Rerun this task.';
           break;
         }
-        if (marked?.hash.checks !== target.hash.checks || (changed && !rubric))
-          pending.push({ trial, id: t.id, score: score.number });
-      }
-      if (why) break;
-    }
-    if (why) {
-      leftOutTasks.push({ taskId, name, why, rescore });
-      continue;
-    }
-    if (newest) {
-      for (const p of pending) {
-        const result = await checks.grade(p.id, newest.id, p.score);
-        if (result === 'rerun') {
-          why = 'A required step or its evidence is missing. Rerun this task.';
-          break;
+        if (!current || !ended) continue;
+        const judged = rubrics(readContent(target));
+        const rubric = judged.length > 0;
+        for (const t of r.trials) {
+          if (t.taskVersionId !== used.id) continue;
+          const trial = trials.get(t.id);
+          if (!trial) continue;
+          const score = t.scores.find((s) => s.number === number);
+          if (
+            !score ||
+            trial.result !== countsAs(score.ending) ||
+            ![
+              'passed',
+              'failed_wrong_result',
+              'failed_awaiting_diagnosis',
+              'not_scored_judge_fault',
+            ].includes(score.ending)
+          )
+            continue;
+          const marked = byId.get(score.taskVersionId);
+          const changed =
+            marked?.hash.criteria !== target.hash.criteria ||
+            marked?.hash.reasoning !== target.hash.reasoning ||
+            marked?.hash.answer !== target.hash.answer;
+          const choice = judge ?? selected;
+          const model = choice?.realModel;
+          const differentJudge =
+            !selected?.oracle &&
+            (score.judgeModelEntryId !== (judge?.modelEntryId ?? selected?.judgeModelEntryId) ||
+              !model ||
+              !sameRealModel(score.realModel, model));
+          if (
+            rubric &&
+            (changed ||
+              differentJudge ||
+              score.ending === 'not_scored_judge_fault' ||
+              judged.some((r) => (plan.analysis.rubricPassMark ?? r.passMark) !== r.passMark))
+          ) {
+            why = 'The current judge has not marked every reply with this rubric.';
+            rescore = true;
+            break;
+          }
+          if (marked?.hash.checks !== target.hash.checks || (changed && !rubric))
+            pending.push({ trial, id: t.id, score: score.number });
         }
-        if (result === 'rescore') {
-          why = 'The current judge has not marked the revised sequence of steps.';
-          rescore = true;
-          break;
-        }
-        p.trial.result = countsAs(result);
+        if (why) break;
       }
       if (why) {
-        leftOutTasks.push({ taskId, name, why, rescore });
+        leftOutTasks.push({ ...scope, taskId, name, why, rescore });
         continue;
       }
+      if (newest) {
+        for (const p of pending) {
+          const result = await checks.grade(p.id, newest.id, p.score);
+          if (result === 'rerun') {
+            why = 'A required step or its evidence is missing. Rerun this task.';
+            break;
+          }
+          if (result === 'rescore') {
+            why = 'The current judge has not marked the revised sequence of steps.';
+            rescore = true;
+            break;
+          }
+          p.trial.result = countsAs(result);
+        }
+        if (why) {
+          leftOutTasks.push({ ...scope, taskId, name, why, rescore });
+          continue;
+        }
+      }
+      // A task with no score on one side cannot contribute to either total.
+      if (
+        prepared.length > 1 &&
+        prepared.some(
+          ({ r, ended, tasks }) =>
+            ended &&
+            !r.trials.some((t) => {
+              if (t.taskVersionId !== tasks.get(taskId)?.id) return false;
+              const result = trials.get(t.id)?.result;
+              return (
+                result === 'passed' ||
+                result === 'failed' ||
+                (result === 'awaiting_diagnosis' && q['awaiting-diagnosis'] !== 'left-out')
+              );
+            }),
+        )
+      ) {
+        leftOutTasks.push({
+          ...scope,
+          taskId,
+          name,
+          why: 'No scored trial in one or more runs.',
+          rescore: false,
+        });
+        continue;
+      }
+      sharedTasks.push({ ...scope, taskId, name, agent, rescored: pending.length > 0 });
     }
-    // A task with no score on one side cannot contribute to either total.
-    if (
-      prepared.length > 1 &&
-      prepared.some(
-        ({ r, ended, tasks }) =>
-          ended &&
-          !r.trials.some((t) => {
-            if (t.taskVersionId !== tasks.get(taskId)?.id) return false;
-            const result = trials.get(t.id)?.result;
-            return (
-              result === 'passed' ||
-              result === 'failed' ||
-              (result === 'awaiting_diagnosis' && q['awaiting-diagnosis'] !== 'left-out')
-            );
-          }),
-      )
-    ) {
-      leftOutTasks.push({
-        taskId,
-        name,
-        why: 'No scored trial in one or more runs.',
-        rescore: false,
-      });
-      continue;
-    }
-    sharedTasks.push({ taskId, name, agent, rescored: pending.length > 0 });
   }
   const sets = await taskSets(
     db,
     projectId,
-    prepared.flatMap(({ plan }) => plan.taskSetVersionId ?? []),
+    candidates.flatMap(({ plan }) => plan.taskSetVersionId ?? []),
+  );
+  const usage = await runUsage(
+    db,
+    rows.map((r) => r.id),
   );
   const runs = [];
   for (const {
@@ -405,7 +426,28 @@ export async function listRuns(
     verdict,
     revised,
     outcome,
-  } of prepared) {
+  } of candidates) {
+    const included = sharedTasks.filter((t) => !grouped || t.experimentId === e.id);
+    const scored = included.flatMap(({ taskId, agent }) =>
+      r.trials.flatMap((t) => {
+        if (t.taskVersionId !== tasks.get(taskId)?.id) return [];
+        const result = trials.get(t.id)?.result;
+        if (
+          !result ||
+          result === 'not_scored' ||
+          (result === 'awaiting_diagnosis' && q['awaiting-diagnosis'] === 'left-out')
+        )
+          return [];
+        return [{ taskId, agentId: agent?.id, usage: usage.get(t.id) }];
+      }),
+    );
+    const metrics = (m: RunMeasures | undefined, subset: typeof scored) => {
+      const trace =
+        m && subset.length === m.figures.trials
+          ? usagePerTrial(subset.map((t) => t.usage))
+          : undefined;
+      return { ...measures(m), ...(trace && { trace }) };
+    };
     // Reliability includes tasks lost to a fault on either side of the comparison.
     const clean = new Map<string, boolean>();
     if (e.state === 'completed') {
@@ -415,14 +457,14 @@ export async function listRuns(
       }
     }
     const result =
-      ended && (sharedTasks.length || clean.size)
+      ended && (included.length || clean.size)
         ? await figures(url, {
             clean_tasks: [...clean.values()],
             level: plan.analysis.confidenceLevel / 100,
             seed: e.seed ?? 0,
             awaiting_diagnosis:
               q['awaiting-diagnosis'] === 'left-out' ? 'leave_out' : 'count_as_failures',
-            tasks: sharedTasks.map(({ taskId, agent }) => ({
+            tasks: included.map(({ taskId, agent }) => ({
               task: taskId,
               // Older grading servers still require a group on every row.
               agent: agent?.id ?? 'unknown',
@@ -438,13 +480,14 @@ export async function listRuns(
     runs.push({
       id: r.id,
       number: r.number,
+      configPlace: 1 + plan.compared.findIndex((c) => c.configVersionId === r.configVersionId),
       configVersion,
       experiment: { id: e.id, name: e.name },
       role,
       state: e.state,
       endedAt: e.runEvents[0]?.at.toISOString() ?? null,
       verdict,
-      ...measures(result?.overall),
+      ...metrics(result?.overall, scored),
       reliability: result?.reliability ?? null,
       totalTrials: r.trials.length,
       scoredTrials: result?.overall.figures.trials ?? 0,
@@ -452,8 +495,21 @@ export async function listRuns(
         ? []
         : (result?.by_agent
             .filter((m) => m.id !== 'unknown')
-            .map((m) => ({ agentId: m.id, ...measures(m) })) ?? []),
-      byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
+            .map((m) => ({
+              agentId: m.id,
+              ...metrics(
+                m,
+                scored.filter((t) => t.agentId === m.id),
+              ),
+            })) ?? []),
+      byTask:
+        result?.by_task.map((m) => ({
+          taskId: m.id,
+          ...metrics(
+            m,
+            scored.filter((t) => t.taskId === m.id),
+          ),
+        })) ?? [],
       scoreVersion: number,
       revised: revised ?? null,
       recorded: outcome ?? null,

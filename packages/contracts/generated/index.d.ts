@@ -393,6 +393,10 @@ export interface ModelCall {
    */
   real_model: string | null;
   input_tokens: number | null;
+  /**
+   * Provider-reported subset of input_tokens served from cache. Absent or null when unreported.
+   */
+  cached_input_tokens?: number | null;
   output_tokens: number | null;
   cost_usd: number | null;
   /**

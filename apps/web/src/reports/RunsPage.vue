@@ -14,7 +14,7 @@ import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { showDayOf } from '../experiments/show-moment';
 import { counted, harnessName } from '../ui/words';
 import RunComparison from './RunComparison.vue';
-import { runsAnswer, type Run } from './runs';
+import { groupExperiments, runsAnswer, type Run } from './runs';
 import RunMatrix from './RunMatrix.vue';
 import RunVersions from './RunVersions.vue';
 import EvaluationTabs from './EvaluationTabs.vue';
@@ -43,6 +43,7 @@ const { data, failure, retry } = useAnswer(() => {
     scoring: scoring.value,
     'awaiting-diagnosis': choice.value,
   });
+  if (list.value) params.set('scope', 'experiment');
   for (const key of pair.value ? ['a', 'b'] : props.runId ? [] : filters) {
     const value = route.query[key];
     if (typeof value === 'string' && value) params.set(key, value);
@@ -59,8 +60,7 @@ const runs = computed(() =>
   !data.value
     ? []
     : 'runs' in data.value
-      ? // As time went, so that the chart of pass rates reads forward.
-        data.value.runs.toSorted((a, b) => a.number - b.number)
+      ? groupExperiments(data.value.runs).flatMap((group) => group.runs)
       : 'a' in data.value
         ? [data.value.a, data.value.b]
         : [data.value],
@@ -124,8 +124,12 @@ const period = computed(() => {
 /** The tasks left out of the totals, together where the reason is one. */
 const leftOut = computed(() => {
   const reasons = new Map<string, string[]>();
-  for (const { why, name } of data.value?.leftOutTasks ?? [])
-    reasons.set(why, [...(reasons.get(why) ?? []), name]);
+  const names = new Map(experiments.value);
+  for (const { why, name, experimentId } of data.value?.leftOutTasks ?? []) {
+    const experiment = experimentId && names.get(experimentId);
+    const key = experiment ? experiment + ' · ' + why : why;
+    reasons.set(key, [...(reasons.get(key) ?? []), name]);
+  }
   return [...reasons];
 });
 /** Only what a rescoring could bring back into the totals. */
@@ -203,7 +207,11 @@ function setFilter(key: string, event: Event) {
     />
     <AppCard v-if="data.leftOutTasks.length || 'runs' in data" title="Scoring">
       <template v-if="'runs' in data">
-        <p>
+        <p v-if="experiments.length > 1">
+          Each experiment uses the tasks shared by its visible runs. Select two runs to compare only
+          their common tasks.
+        </p>
+        <p v-else>
           Totals cover {{ counted(data.sharedTasks.length, 'shared task') }}. Recorded verdicts stay
           as given.
         </p>

@@ -23,6 +23,9 @@ const replyPart = z.object({
   usage: z
     .object({
       prompt_tokens: count,
+      prompt_tokens_details: z.object({ cached_tokens: count }).nullish().catch(null),
+      cached_tokens: count,
+      cache_read_input_tokens: count,
       completion_tokens: count,
       cost: z.number().nonnegative().nullish().catch(null),
     })
@@ -50,6 +53,7 @@ export async function* readStream(
   headers: Headers,
   chunks: AsyncIterable<string>,
   callerWantsUsage: boolean,
+  onUsage?: (result: CallResult) => void,
 ): AsyncGenerator<string, Finished | Failure> {
   const summary = new Summary(headers);
   let begun = false;
@@ -59,6 +63,7 @@ export async function* readStream(
     const part = parsePart(data);
     if (part?.error) return classifyErrorPart(part.error);
     if (part) summary.add(part);
+    if (part?.usage) onUsage?.(summary.finish('').result);
 
     const isOnlyUsage = part?.usage && part.choices?.length === 0;
     if (isOnlyUsage && !callerWantsUsage) continue;
@@ -88,7 +93,12 @@ class Summary {
 
   add({ model, usage, choices }: ReplyPart): void {
     this.model ??= model ?? null;
-    this.usage = usage ?? this.usage;
+    // Some streams report prompt and completion usage in separate frames.
+    if (usage)
+      this.usage = {
+        ...this.usage,
+        ...Object.fromEntries(Object.entries(usage).filter(([, value]) => value != null)),
+      };
     this.finishReason ??=
       choices?.find(({ finish_reason }) => finish_reason)?.finish_reason ?? undefined;
   }
@@ -99,7 +109,13 @@ class Summary {
 
   finish(rest: string): Finished {
     const refused = this.finishReason === 'content_filter' || this.finishReason === 'refusal';
+    const input = this.usage?.prompt_tokens;
+    const cached =
+      this.usage?.prompt_tokens_details?.cached_tokens ??
+      this.usage?.cached_tokens ??
+      this.usage?.cache_read_input_tokens;
     const result: CallResult = {
+      ...(cached != null && input != null && cached <= input && { cached_input_tokens: cached }),
       ending: refused ? 'refused_by_model' : 'answered',
       real_model: this.headerModel ?? this.model,
       input_tokens: this.usage?.prompt_tokens ?? null,

@@ -26,6 +26,32 @@ const measures = z.object({
   tokensPerTrial: figure,
 });
 type Measures = z.infer<typeof measures>;
+const usage = z
+  .object({
+    calls: z.number(),
+    recorded: z.number(),
+    priced: z.number(),
+    usd: z.number().nullable(),
+    tokens: z.number(),
+  })
+  .optional();
+const detailed = measures.extend({ trace: usage });
+export function traceFigure(row: z.infer<typeof detailed>, key: keyof Measures) {
+  const trace = row.trace;
+  if (!trace || row[key]) return;
+  const cost = key === 'costPerTrial';
+  if (!cost && key !== 'tokensPerTrial') return;
+  const value = cost ? trace.usd : trace.tokens;
+  if (value === null) return;
+  const used = cost ? trace.priced : trace.recorded;
+  return {
+    value,
+    text: cost ? '≈ ' + dollars(value) : showCount(Math.round(value)),
+    partial:
+      used < trace.calls ? `Partial · ${String(used)}/${String(trace.calls)} calls` : undefined,
+  };
+}
+
 export const measuresInOrder: {
   key: keyof Measures;
   label: string;
@@ -56,19 +82,20 @@ const task = z.object({
   agent: named.nullable(),
   main: z.boolean(),
 });
-const row = measures.extend({
+const row = detailed.extend({
   ...runEvidence.shape,
   demo: z.boolean().optional(),
   id,
   number: z.number(),
   configVersion: configVersionSchema,
+  configPlace: z.int().nonnegative().optional(),
   experiment: named,
   role: z.enum(['baseline', 'reference', 'compared']),
   state: experimentStateSchema,
   endedAt: z.string().nullable(),
   verdict: verdict.nullable(),
-  byAgent: z.array(measures.extend({ agentId: id })),
-  byTask: z.array(measures.extend({ taskId: id })),
+  byAgent: z.array(detailed.extend({ agentId: id })),
+  byTask: z.array(detailed.extend({ taskId: id })),
   taskVersions: z.array(task),
   taskSet: named.extend({ number: z.number() }).nullable().optional(),
   scoreVersion: z.number(),
@@ -80,12 +107,20 @@ const row = measures.extend({
 });
 export type Run = z.infer<typeof row>;
 const leftOutTasks = z.array(
-  z.object({ taskId: id, name: z.string(), why: z.string(), rescore: z.boolean() }),
+  z.object({
+    experimentId: id.optional(),
+    taskId: id,
+    name: z.string(),
+    why: z.string(),
+    rescore: z.boolean(),
+  }),
 );
 export const runsAnswer = z.union([
   z.object({
     runs: row.array(),
-    sharedTasks: z.array(z.object({ name: z.string(), rescored: z.boolean() })),
+    sharedTasks: z.array(
+      z.object({ experimentId: id.optional(), name: z.string(), rescored: z.boolean() }),
+    ),
     leftOutTasks,
   }),
   z.object({
@@ -122,17 +157,51 @@ export const runsAnswer = z.union([
   }),
 ]);
 export type Detail = Extract<z.infer<typeof runsAnswer>, { id: string }>;
-/** Whether a task is in each of these runs. One that is not has no figure beside another. */
+/** Keep each experiment together and its baseline first, as in the dashboard legend. */
+export function groupExperiments<T extends Pick<Run, 'experiment' | 'role' | 'endedAt' | 'number'>>(
+  runs: T[],
+) {
+  const groups = new Map<string, T[]>();
+  for (const run of runs) {
+    const group = groups.get(run.experiment.id);
+    if (group) group.push(run);
+    else groups.set(run.experiment.id, [run]);
+  }
+  return [...groups.values()]
+    .map((group) =>
+      group.sort(
+        (a, b) =>
+          Number(b.role === 'baseline') - Number(a.role === 'baseline') || a.number - b.number,
+      ),
+    )
+    .flatMap((runs) => (runs[0] ? [{ first: runs[0], runs }] : []))
+    .sort(
+      ({ first: a }, { first: b }) =>
+        (b.endedAt ?? '').localeCompare(a.endedAt ?? '') || b.number - a.number,
+    );
+}
+
+/** Pairs display only shared tasks. The overview includes every task. */
 const isShared = (runs: Run[], taskId: string) =>
   runs.every((r) => r.taskVersions.some((t) => t.taskId === taskId));
 /**
  * The agents and tasks of these runs with their figures in each. A task that is in every run and is
  * still left out of the totals stands last, with the reason.
  */
-export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
+export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks'], overview = false) {
   const reasons = new Map(leftOutTasks.map((t) => [t.taskId, t.why]));
   const all = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
-  const tasks = [...all.values()].filter((t) => isShared(runs, t.taskId));
+  const tasks = [...all.values()].filter((t) => overview || isShared(runs, t.taskId));
+  // A task can be excluded in one experiment but scored in another.
+  const firstColumn = new Map<string, number>();
+  if (overview) {
+    for (const [column, run] of runs.entries()) {
+      for (const { taskId } of run.taskVersions) {
+        if (!firstColumn.has(taskId)) firstColumn.set(taskId, column);
+      }
+      for (const t of run.byTask) reasons.delete(t.taskId);
+    }
+  }
   const counted = tasks.filter((t) => !reasons.has(t.taskId));
   const agents = new Map(
     counted.flatMap(({ agent }) => (agent ? [[agent.id, agent.name] as const] : [])),
@@ -157,6 +226,7 @@ export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
         rows: tasks
           .sort(
             (a, b) =>
+              (firstColumn.get(a.taskId) ?? 0) - (firstColumn.get(b.taskId) ?? 0) ||
               Number(reasons.has(a.taskId)) - Number(reasons.has(b.taskId)) ||
               Number(b.main) - Number(a.main) ||
               a.name.localeCompare(b.name),

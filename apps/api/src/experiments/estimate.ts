@@ -11,6 +11,7 @@ export const DEFAULT_TRIAL_AVERAGES = {
 
 export const averagesSchema = z.object({
   inputTokens: z.number(),
+  cachedInputTokens: z.number().optional(),
   outputTokens: z.number(),
   seconds: z.number(),
 });
@@ -118,16 +119,21 @@ export function estimatePlan(
     if (!version) continue;
     const { modelEntryId, modelEntryVersionId } = version;
     const price = priceFor(plan.prices, version);
-    const averages = earlier[configVersionId] ?? DEFAULT_TRIAL_AVERAGES;
+    const averages: TrialAverages = earlier[configVersionId] ?? DEFAULT_TRIAL_AVERAGES;
     const { inputTokens, outputTokens, seconds } = averages;
+    const cached = price?.cachedInputUsdPerMillion == null ? 0 : (averages.cachedInputTokens ?? 0);
     const tokens = trials * (inputTokens + outputTokens);
     const costUsd = price
       ? (trials *
-          (inputTokens * price.inputUsdPerMillion + outputTokens * price.outputUsdPerMillion)) /
+          ((inputTokens - cached) * price.inputUsdPerMillion +
+            cached * (price.cachedInputUsdPerMillion ?? 0) +
+            outputTokens * price.outputUsdPerMillion)) /
         1_000_000
       : null;
     const dollars = (value?: number) => (value === undefined ? 'unknown' : '$' + String(value));
-    const input = `${String(inputTokens)} × ${dollars(price?.inputUsdPerMillion)}`;
+    const input =
+      `${String(inputTokens - cached)} × ${dollars(price?.inputUsdPerMillion)}` +
+      (cached ? ` + ${String(cached)} × ${dollars(price?.cachedInputUsdPerMillion)}` : '');
     const output = `${String(outputTokens)} × ${dollars(price?.outputUsdPerMillion)}`;
     configs.push({
       configVersionId,

@@ -3,6 +3,7 @@ import { runQuery } from '../trail/trail.schema.js';
 import type { listRuns, compareRuns, runDetail } from './runs.js';
 const id = z.guid().toLowerCase();
 export const filters = runQuery.extend({
+  scope: z.literal('experiment').optional(),
   experiment: id.optional(),
   config: id.optional(),
   'config-version': id.optional(),

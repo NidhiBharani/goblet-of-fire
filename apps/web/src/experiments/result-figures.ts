@@ -1,3 +1,4 @@
+import type { SpendReport } from '@goblet/api/results';
 import type { ChangesFromBaseline, GroupFigures } from '@goblet/contracts';
 import { showCost, showCount, showDuration } from '../trials/trace-figures';
 import { showPercent, showPoints } from './verdict-words';
@@ -62,5 +63,31 @@ export function displayFigure(row: Figures, key: Measure) {
     change,
     interval: showPercent(level) + ' interval',
     range: format(low) + ' to ' + (high === null ? 'no upper limit' : format(high)),
+  };
+}
+
+export function displayCostFigure(
+  row: Figures,
+  key: Measure,
+  estimate?: NonNullable<SpendReport['traceEstimates']>['leftOut'][string],
+): { text: string; range?: string | undefined; interval?: string } {
+  const original = displayFigure(row, key);
+  if (key !== 'cost_per_trial_usd' && key !== 'cost_per_passed_task_usd') return original;
+  const figure = row.figures[key];
+  if (
+    figure.state !== 'missing' ||
+    figure.reason !== 'unknown' ||
+    !estimate?.priced ||
+    estimate.trials !== row.figures.trials
+  )
+    return original;
+  const divisor = key === 'cost_per_trial_usd' ? estimate.trials : estimate.passed;
+  if (!divisor) return original;
+  return {
+    text: '≈ ' + dollars(estimate.usd / divisor),
+    range:
+      estimate.priced < estimate.calls
+        ? `Partial · ${String(estimate.priced)}/${String(estimate.calls)} calls`
+        : undefined,
   };
 }

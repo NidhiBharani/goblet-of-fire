@@ -4,7 +4,7 @@ import { draftFromPages } from './web-draft.js';
 import { webDraftSchema, newModelSchema, type ModelDetail } from './models.schema.js';
 import { reported } from './proxy-link.js';
 import { initialContent, families } from './versions.js';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { templateFor, syncModels } from './discovery.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import {
@@ -128,11 +128,20 @@ export class ModelsController {
     @Param('id') id: string,
     @Query('inputTokens', { schema: z.coerce.number().int().nonnegative() }) input: number,
     @Query('outputTokens', { schema: z.coerce.number().int().nonnegative() }) output: number,
+    @Query('cachedInputTokens', { schema: z.coerce.number().int().nonnegative().default(0) })
+    cached: number,
   ) {
-    const { inputPricePerMillion: a, outputPricePerMillion: b } = (await this.read(id))
-      .currentVersion.content;
+    if (cached > input) throw new BadRequestException('Cached input exceeds total input.');
+    const {
+      inputPricePerMillion: a,
+      cachedInputPricePerMillion: cache,
+      outputPricePerMillion: b,
+    } = (await this.read(id)).currentVersion.content;
     if ((input && a === null) || (output && b === null)) return { estimate: 'unknown' };
-    return { estimate: ((a ?? 0) * input + (b ?? 0) * output) / 1_000_000 };
+    return {
+      estimate:
+        ((a ?? 0) * (input - cached) + (cache ?? a ?? 0) * cached + (b ?? 0) * output) / 1_000_000,
+    };
   }
 
   @Post(':id/disable')

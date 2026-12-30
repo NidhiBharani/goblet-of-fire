@@ -28,9 +28,15 @@ const sums = computed(() =>
   props.estimate.configs.map((one) => {
     const price = priceFor(props.plan.prices, one);
     const { inputTokens, outputTokens } = one.averages;
+    const cached =
+      price?.cachedInputUsdPerMillion == null ? 0 : (one.averages.cachedInputTokens ?? 0);
+    const discount =
+      cached && price?.cachedInputUsdPerMillion != null
+        ? ` + ${rounded(cached)} cached × ${sayUsd(price.cachedInputUsdPerMillion)}`
+        : '';
     const use =
       price && one.costUsd !== null
-        ? `(${rounded(inputTokens)} input tokens × ${sayUsd(price.inputUsdPerMillion)} + ${rounded(outputTokens)} output tokens × ${sayUsd(price.outputUsdPerMillion)}) per million = ${sayUsd(one.costUsd)}`
+        ? `(${rounded(inputTokens - cached)} input tokens × ${sayUsd(price.inputUsdPerMillion)}${discount} + ${rounded(outputTokens)} output tokens × ${sayUsd(price.outputUsdPerMillion)}) per million = ${sayUsd(one.costUsd)}`
         : `${sayTokens(inputTokens + outputTokens)} = ${sayTokens(one.tokens)}`;
     return {
       id: one.configVersionId,

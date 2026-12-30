@@ -129,6 +129,9 @@ export function timeline(events: TraceEvent[], ended: boolean) {
             step: ++step,
             time: event.time,
             inputTokens: event.input_tokens,
+            ...(event.cached_input_tokens != null && {
+              cachedInputTokens: event.cached_input_tokens,
+            }),
             outputTokens: event.output_tokens,
           },
         ]

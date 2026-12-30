@@ -1,3 +1,4 @@
+import { traceCost } from './trace-cost.js';
 import { covers } from '../access/access.guard.js';
 import { customRoles } from '../platform/roles.js';
 import { budget } from '../experiments/project-budget.js';
@@ -167,6 +168,11 @@ export async function dashboard(
   const latest = completed[0]?.experiment.id;
   const latestRuns = completed.filter((r) => r.experiment.id === latest);
   const baseline = latestRuns.find((r) => r.role === 'baseline');
+  const trace = baseline ? await traceCost(db, baseline.experiment.id, baseline.id) : undefined;
+  const estimate =
+    trace?.baselineUsd != null && baseline?.totalTrials
+      ? trace.baselineUsd / baseline.totalTrials
+      : null;
   const period = baseline?.endedAt ?? baseline?.experiment.name ?? 'Latest completed experiment';
   const latestVerdicts = completed
     .filter((r) => r.role === 'compared')
@@ -208,7 +214,12 @@ export async function dashboard(
       ? { decisionRequired: null, pendingActions: [] }
       : await pending(db, projectId, caller, new Map(experiments.map((e) => [e.id, e.ownerId])))),
     baselinePassRate: { value: baseline?.passRate?.value ?? null, period },
-    costPerTrial: { value: baseline?.costPerTrial?.value ?? null, period },
+    traceCost: trace,
+    costPerTrial: {
+      value: baseline?.costPerTrial?.value ?? estimate,
+      period,
+      ...(baseline?.costPerTrial == null && estimate !== null ? { estimated: true } : {}),
+    },
     budgetUsed: {
       value: monthly?.spentUsd ?? null,
       period: monthly?.month ?? new Date().toISOString().slice(0, 7),

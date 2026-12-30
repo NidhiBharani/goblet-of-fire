@@ -106,6 +106,7 @@ const callTotalsSchema = z.object({
   modelCalls: z.number(),
   /** This and the two below are null when a call that reached for the model did not report it. */
   inputTokens: z.number().nullable(),
+  cachedInputTokens: z.number().nullable().optional(),
   outputTokens: z.number().nullable(),
   costUsd: z.number().nullable(),
 });
@@ -168,6 +169,7 @@ const attemptSchema = z.object({
       step: z.number(),
       time: z.string(),
       inputTokens: z.number().nullable(),
+      cachedInputTokens: z.number().optional(),
       outputTokens: z.number().nullable(),
     }),
   ),

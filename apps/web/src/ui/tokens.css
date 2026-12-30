@@ -66,6 +66,8 @@
   --config-1: light-dark(#ff7a2f, #ff965c);
   --config-2: light-dark(#0ea5e9, #48bdfa);
   --config-3: light-dark(#ec4899, #ff77b4);
+  --config-4: light-dark(#0d9488, #2dd4bf);
+  --config-5: light-dark(#a855f7, #c084fc);
   --config-rest: #a3acb9;
 
   /* Kinds of step in a trace */

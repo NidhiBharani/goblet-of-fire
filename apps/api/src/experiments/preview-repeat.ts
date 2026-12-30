@@ -1,3 +1,4 @@
+import { registryPrices } from './registry-prices.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { sameRealModel } from '../models/versions.js';
 import { checkConfig, explainRefusal } from '../capabilities/check-config.js';
@@ -84,7 +85,13 @@ export async function previewRepeat(
   };
   for (const [setting, limit] of held)
     execution[setting] = Math.min(execution[setting], limits[limit]);
-  const plan = { ...original, execution };
+  // Keep agreed prices on repeats and fill missing pins from the registry.
+  const prices = await registryPrices(
+    database,
+    {},
+    selected.flatMap((v) => v.modelEntryVersionId ?? []),
+  );
+  const plan = { ...original, execution, prices: { ...prices, ...original.prices } };
   const warnings = new Set<string>();
   if (plan.matrix) {
     blockers.push(...(await repeatMatrix(database, source.projectId, plan.matrix, tokenLimit)));

@@ -39,6 +39,7 @@ export function describeVersion(row: Version): ModelVersion {
     content: modelContentSchema.parse({
       ...fields,
       inputPricePerMillion: row.inputPricePerMillion?.toNumber() ?? null,
+      cachedInputPricePerMillion: row.cachedInputPricePerMillion?.toNumber() ?? null,
       outputPricePerMillion: row.outputPricePerMillion?.toNumber() ?? null,
       priceDate: row.priceDate?.toISOString().slice(0, 10) ?? null,
     }),
@@ -53,9 +54,13 @@ export function checkedContent(
     throw new BadRequestException('capabilities.kind must be model_family.');
   if (
     !content.priceDate &&
-    (content.inputPricePerMillion !== null || content.outputPricePerMillion !== null)
+    (content.inputPricePerMillion !== null ||
+      content.outputPricePerMillion !== null ||
+      content.cachedInputPricePerMillion != null)
   )
     throw new BadRequestException('Give a priceDate for these prices.');
+  if (content.cachedInputPricePerMillion != null && content.inputPricePerMillion === null)
+    throw new BadRequestException('Give an input price alongside the cached input price.');
   return { ...content, capabilities };
 }
 
@@ -86,6 +91,8 @@ export async function addVersion(
     include: withSaver,
     data: {
       ...content,
+      priceUnpricedPins: content.priceUnpricedPins ?? false,
+      cachedInputPricePerMillion: content.cachedInputPricePerMillion ?? null,
       capabilities: toJson(content.capabilities),
       priceDate: content.priceDate ? new Date(content.priceDate) : null,
       modelEntryId: model.id,
@@ -97,7 +104,16 @@ export async function addVersion(
     },
   });
   await tx.modelEntry.update({ where: { id: model.id }, data: { currentVersionId: row.id } });
-  if (last)
+  // A rate-only edit cannot change a locked experiment's results.
+  if (
+    last &&
+    (last.family !== row.family ||
+      last.realModel !== row.realModel ||
+      last.contextWindow !== row.contextWindow ||
+      last.maxOutputTokens !== row.maxOutputTokens ||
+      contentHash({ capabilities: last.capabilities }) !==
+        contentHash({ capabilities: row.capabilities }))
+  )
     await resultsAffected(
       tx,
       {
@@ -201,6 +217,8 @@ export async function observeRealModel(
         ...previous,
         realModel,
         priceDate: null,
+        cachedInputPricePerMillion: null,
+        priceUnpricedPins: false,
         inputPricePerMillion: null,
         outputPricePerMillion: null,
       })

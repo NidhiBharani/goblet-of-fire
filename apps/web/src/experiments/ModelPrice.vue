@@ -12,12 +12,18 @@ function update(key: keyof Price, event: Event) {
   if (!(input instanceof HTMLInputElement)) return;
   if (input.value && input.validity.valid) pair.value[key] = input.valueAsNumber;
   else if (key === 'inputUsdPerMillion') delete pair.value.inputUsdPerMillion;
+  else if (key === 'cachedInputUsdPerMillion') delete pair.value.cachedInputUsdPerMillion;
   else delete pair.value.outputUsdPerMillion;
-  const { inputUsdPerMillion, outputUsdPerMillion } = pair.value;
+  const { inputUsdPerMillion, cachedInputUsdPerMillion, outputUsdPerMillion } = pair.value;
   if (inputUsdPerMillion === undefined || outputUsdPerMillion === undefined) {
     const { [props.id]: previous, ...others } = prices.value;
     if (previous) prices.value = others;
-  } else prices.value[props.id] = { inputUsdPerMillion, outputUsdPerMillion };
+  } else
+    prices.value[props.id] = {
+      inputUsdPerMillion,
+      ...(cachedInputUsdPerMillion != null && { cachedInputUsdPerMillion }),
+      outputUsdPerMillion,
+    };
 }
 </script>
 <template>
@@ -36,6 +42,17 @@ function update(key: keyof Price, event: Event) {
         @input="update('inputUsdPerMillion', $event)"
       />
     </FormField>
+    <FormField v-slot="{ field }" label="Cached input, $ per million">
+      <input
+        v-bind="field"
+        type="number"
+        min="0"
+        step="any"
+        placeholder="Input rate"
+        :value="pair.cachedInputUsdPerMillion"
+        @input="update('cachedInputUsdPerMillion', $event)"
+      />
+    </FormField>
     <FormField v-slot="{ field }" label="Output, $ per million">
       <input
         v-bind="field"
@@ -52,7 +69,7 @@ function update(key: keyof Price, event: Event) {
 <style scoped>
 .price {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 4px 14px;
 }
 

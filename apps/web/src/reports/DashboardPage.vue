@@ -165,8 +165,11 @@ const figures = computed(() => {
           },
           {
             name: 'Baseline cost per trial',
-            value: dollars(cost.value),
-            note: since((r) => (r.costPerTrial && dollars(r.costPerTrial.value)) || undefined),
+            value: (cost.estimated ? '≈ ' : '') + dollars(cost.value),
+            note:
+              cost.estimated && d.traceCost
+                ? `Average across all ${String(latest.value[0]?.totalTrials)} baseline trials using recorded usage. Experiment total ≈ ${dollars(d.traceCost.usd)} for ${String(d.traceCost.priced)} of ${String(d.traceCost.calls)} calls.`
+                : since((r) => (r.costPerTrial && dollars(r.costPerTrial.value)) || undefined),
             trend: trend((r) => r.costPerTrial?.value, configColour(1)),
           },
         ]

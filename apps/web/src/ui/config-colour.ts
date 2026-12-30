@@ -1,4 +1,4 @@
-const COLOURS = 4;
+const COLOURS = 6;
 
 /** The colour of a config in one experiment: 0 is the baseline, the rest are in the plan's order. */
 export function configColour(place: number): string {

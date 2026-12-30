@@ -420,7 +420,12 @@ const scored = computed(() => {
         :leaves-out="leavesOut"
       />
       <LowSignalTasks v-if="!experiment.demo" :project-id :experiment-id />
-      <CostAndSpend :address="address()" :configs="shown.configs" :labels="labels" />
+      <CostAndSpend
+        :leaves-out="leavesOut"
+        :address="address()"
+        :configs="shown.configs"
+        :labels="labels"
+      />
       <AppCard
         v-if="experiment.state === 'completed' && choices.references.length"
         title="Compare other configs"

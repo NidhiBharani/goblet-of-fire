@@ -365,6 +365,9 @@ export function registerAnalysis(server: McpServer, call: Call) {
             causes: frequencies(details.map((t) => t.diagnosis?.cause)),
             usage: {
               inputTokens: usage(details.map((t) => t.totals.inputTokens)),
+              ...(details.some((t) => t.totals.cachedInputTokens != null) && {
+                cachedInputTokens: usage(details.map((t) => t.totals.cachedInputTokens ?? null)),
+              }),
               outputTokens: usage(details.map((t) => t.totals.outputTokens)),
               costUsd: usage(details.map((t) => t.totals.costUsd)),
             },

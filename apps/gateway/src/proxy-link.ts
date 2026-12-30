@@ -18,6 +18,7 @@ export interface ChatCall {
   session: string;
   /** Whether the caller of a stream asked for its token usage. */
   wantsUsage: boolean;
+  onUsage?: (result: Finished['result'] | undefined) => void;
   signal: AbortSignal;
 }
 
@@ -65,6 +66,7 @@ export class ProxyLink {
           headers,
           direct ? responseStream(chunks) : chunks,
           call.wantsUsage,
+          call.onUsage,
         );
       }
       const text = this.hideKey(await silence.during(response.text()));

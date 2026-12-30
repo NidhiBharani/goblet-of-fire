@@ -489,7 +489,22 @@ enum ExperimentState {
   cancelled
 }
 
+/// Retrospective USD estimates only. Locked plans and provider costs stay unchanged.
+model TracePrice {
+  experimentId String @db.Uuid
+  experiment Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  modelEntryVersionId String @db.Uuid
+  modelEntryVersion ModelEntryVersion @relation(fields: [modelEntryVersionId], references: [id], onDelete: Restrict)
+  inputPerMillion Decimal
+  cachedPerMillion Decimal
+  outputPerMillion Decimal
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([experimentId, modelEntryVersionId])
+}
+
 model Experiment {
+  tracePrices TracePrice[]
   archivedAt DateTime? @db.Timestamptz(3)
   archivedById String? @db.Uuid
   followsId String? @db.Uuid
@@ -830,9 +845,10 @@ model ModelCall {
   traceEvent      TraceEvent       @relation(fields: [attemptId, position], references: [attemptId, position])
   purpose         ModelCallPurpose
   modelAskedFor   String
-  /// The model the proxy link says answered. This and the three below are empty when not known.
+  /// The model the proxy link says answered. Unknown usage and charges remain null.
   realModel       String?
   inputTokens     Int?
+  cachedInputTokens Int?
   outputTokens    Int?
   costUsd         Decimal?
   /// The whole call, with its retries and its rate-limit wait.
@@ -976,6 +992,7 @@ model CapabilityEntry {
 }
 
 model ModelEntryVersion {
+  tracePrices TracePrice[]
   configSnapshots ConfigVersion[]
   modelConfigVersions ModelConfigVersion[]
   capabilityTests CapabilityTest[]
@@ -990,6 +1007,8 @@ model ModelEntryVersion {
   contextWindow         Int?
   maxOutputTokens       Int?
   inputPricePerMillion  Decimal?
+  cachedInputPricePerMillion Decimal?
+  priceUnpricedPins Boolean @default(false)
   outputPricePerMillion Decimal?
   priceDate             DateTime?   @db.Date
   capabilities          Json
@@ -1050,6 +1069,7 @@ model PlatformModelCall {
   modelAskedFor   String
   realModel       String?
   inputTokens     Int?
+  cachedInputTokens Int?
   outputTokens    Int?
   costUsd         Decimal?
   durationMs      Int
@@ -1395,6 +1415,7 @@ model ChatModelCall {
   modelAskedFor   String
   realModel       String?
   inputTokens     Int?
+  cachedInputTokens Int?
   outputTokens    Int?
   costUsd         Decimal?
   durationMs      Int

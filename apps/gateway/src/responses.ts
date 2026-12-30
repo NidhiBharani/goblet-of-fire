@@ -84,7 +84,16 @@ const payload = z.object({
   status: z.enum(['completed', 'incomplete']),
   output: z.array(z.looseObject({ type: z.string() })),
   usage: z
-    .object({ input_tokens: z.number(), output_tokens: z.number(), total_tokens: z.number() })
+    .object({
+      input_tokens: z.number(),
+      input_tokens_details: z
+        .object({ cached_tokens: z.int().nonnegative() })
+        .nullish()
+        .catch(null),
+      cost: z.number().nonnegative().nullish().catch(null),
+      output_tokens: z.number(),
+      total_tokens: z.number(),
+    })
     .nullish(),
 });
 const callItem = fn.extend({ call_id: z.string() });
@@ -136,6 +145,10 @@ function completion(value: unknown) {
     usage: r.usage
       ? {
           prompt_tokens: r.usage.input_tokens,
+          ...(r.usage.input_tokens_details && {
+            prompt_tokens_details: r.usage.input_tokens_details,
+          }),
+          ...(r.usage.cost != null && { cost: r.usage.cost }),
           completion_tokens: r.usage.output_tokens,
           total_tokens: r.usage.total_tokens,
         }

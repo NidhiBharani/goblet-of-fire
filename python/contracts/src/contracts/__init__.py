@@ -171,6 +171,10 @@ class ModelCall(Contract):
     The model the proxy link says answered.
     """
     input_tokens: Annotated[int | None, Field(ge=0)]
+    cached_input_tokens: Annotated[int | None, Field(ge=0)] = None
+    """
+    Provider-reported subset of input_tokens served from cache. Absent or null when unreported.
+    """
     output_tokens: Annotated[int | None, Field(ge=0)]
     cost_usd: Annotated[float | None, Field(ge=0.0)]
     duration_ms: Annotated[int, Field(ge=0)]

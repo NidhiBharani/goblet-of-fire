@@ -33,6 +33,7 @@ async function groupCalls(database: Prisma.TransactionClient, attempt: Prisma.At
       attemptId: true,
       ending: true,
       inputTokens: true,
+      cachedInputTokens: true,
       outputTokens: true,
       costUsd: true,
       attempt: {
@@ -40,7 +41,11 @@ async function groupCalls(database: Prisma.TransactionClient, attempt: Prisma.At
           trial: {
             select: {
               modelEntryVersion: {
-                select: { inputPricePerMillion: true, outputPricePerMillion: true },
+                select: {
+                  inputPricePerMillion: true,
+                  cachedInputPricePerMillion: true,
+                  outputPricePerMillion: true,
+                },
               },
             },
           },
@@ -48,33 +53,43 @@ async function groupCalls(database: Prisma.TransactionClient, attempt: Prisma.At
       },
     },
   });
-  return calls.map(({ attemptId, ending, inputTokens, outputTokens, costUsd, attempt }) => {
-    const price = attempt.trial.modelEntryVersion;
-    const cost =
-      costUsd ??
-      (price?.inputPricePerMillion &&
-      price.outputPricePerMillion &&
-      inputTokens !== null &&
-      outputTokens !== null
-        ? price.inputPricePerMillion
-            .times(inputTokens)
-            .plus(price.outputPricePerMillion.times(outputTokens))
-            .div(1000000)
-        : null);
-    return { attemptId, ending, inputTokens, outputTokens, costUsd: cost };
-  });
+  return calls.map(
+    ({ attemptId, ending, inputTokens, cachedInputTokens, outputTokens, costUsd, attempt }) => {
+      const price = attempt.trial.modelEntryVersion;
+      const cost =
+        costUsd ??
+        (price?.inputPricePerMillion &&
+        price.outputPricePerMillion &&
+        inputTokens !== null &&
+        outputTokens !== null
+          ? price.inputPricePerMillion
+              .times(inputTokens - (cachedInputTokens ?? 0))
+              .plus(
+                (price.cachedInputPricePerMillion ?? price.inputPricePerMillion).times(
+                  cachedInputTokens ?? 0,
+                ),
+              )
+              .plus(price.outputPricePerMillion.times(outputTokens))
+              .div(1000000)
+          : null);
+      return { attemptId, ending, inputTokens, cachedInputTokens, outputTokens, costUsd: cost };
+    },
+  );
 }
 
 function addUp(of: Awaited<ReturnType<typeof groupCalls>>): CallTotals {
   // A call refused over a budget never reached the model, so it is known to have used nothing.
   const reached = of.filter(({ ending }) => ending !== 'refused_over_budget');
-  const total = (figure: 'inputTokens' | 'outputTokens' | 'costUsd') =>
+  const total = (figure: 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'costUsd') =>
     reached.some((call) => call[figure] === null)
       ? null
       : Prisma.Decimal.sum(0, ...reached.map((call) => call[figure] ?? 0)).toNumber();
   return {
     modelCalls: of.length,
     inputTokens: total('inputTokens'),
+    ...(reached.some((c) => c.cachedInputTokens !== null) && {
+      cachedInputTokens: total('cachedInputTokens'),
+    }),
     outputTokens: total('outputTokens'),
     costUsd: total('costUsd'),
   };

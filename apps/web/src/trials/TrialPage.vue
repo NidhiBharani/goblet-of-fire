@@ -90,12 +90,13 @@ const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTrac
 const figures = computed(() => {
   if (!shown.value || !trace.value.length) return '';
   const { ownMs, waitMs } = measureTime(trace.value);
-  const { inputTokens, outputTokens, costUsd } = shown.value.totals;
+  const { inputTokens, cachedInputTokens, outputTokens, costUsd } = shown.value.totals;
   return [
     showDuration(ownMs),
     ...(inputTokens === null || outputTokens === null
       ? []
       : [`${showCount(inputTokens + outputTokens)} tokens`]),
+    ...(cachedInputTokens == null ? [] : [`${showCount(cachedInputTokens)} cached input`]),
     ...(costUsd === null ? [] : [showCost(costUsd)]),
     ...(waitMs === 0 ? [] : [`and ${showDuration(waitMs)} waiting on a rate limit`]),
   ].join(', ');

@@ -75,11 +75,21 @@ function action(m: ModelAnswer) {
 }
 const twoOrMore = { minimumFractionDigits: 2, maximumFractionDigits: 10 };
 /** What a million tokens cost, going in and coming out. */
-function price({ inputPricePerMillion: input, outputPricePerMillion: output }: ModelContent) {
+function price({
+  inputPricePerMillion: input,
+  cachedInputPricePerMillion: cached,
+  outputPricePerMillion: output,
+}: ModelContent) {
   if (input === null && output === null) return 'Unknown';
   const side = (value: number | null) =>
     value === null ? 'unknown' : '$' + value.toLocaleString('en', twoOrMore);
-  return 'Input ' + side(input) + ', output ' + side(output);
+  return (
+    'Input ' +
+    side(input) +
+    (cached == null ? '' : ', cached ' + side(cached)) +
+    ', output ' +
+    side(output)
+  );
 }
 function family(m: ModelAnswer) {
   const { capabilities } = m.currentVersion.content;

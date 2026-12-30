@@ -1,3 +1,4 @@
+import { traceEstimates } from './trace-estimates.js';
 import { availableTask } from '../tasks/versions.js';
 import { checkTarget } from '../access/access.guard.js';
 import type { Caller } from '../access/caller.js';
@@ -778,9 +779,14 @@ export class Experiments {
   }
 
   async spend(projectId: string, id: string) {
-    const { estimate, lockedAt } = await this.findExperiment(projectId, id);
-    if (!lockedAt) throw new ConflictException('The plan is not locked.');
-    return spendReport(this.database, id, estimateSchema.nullable().parse(estimate));
+    const experiment = await this.findExperiment(projectId, id);
+    if (!experiment.lockedAt) throw new ConflictException('The plan is not locked.');
+    const report = await spendReport(
+      this.database,
+      id,
+      estimateSchema.nullable().parse(experiment.estimate),
+    );
+    return { ...report, traceEstimates: await traceEstimates(this.database, experiment) };
   }
 
   private async completedPlan(projectId: string, id: string): Promise<Plan> {

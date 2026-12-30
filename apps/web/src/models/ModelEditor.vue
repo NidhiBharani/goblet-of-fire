@@ -34,10 +34,12 @@ const labels = {
   contextWindow: 'Context window',
   maxOutputTokens: 'Max output tokens',
   inputPricePerMillion: 'Input price per million tokens, $',
+  cachedInputPricePerMillion: 'Cached input price per million tokens, $',
   outputPricePerMillion: 'Output price per million tokens, $',
   priceDate: 'Price date',
 };
 const initial = props.initial;
+const priceUnpricedPins = ref(initial.priceUnpricedPins ?? false);
 const fields = ref<Record<string, string>>({});
 for (const key of Object.keys(labels)) {
   const value: unknown = Reflect.get(initial, key);
@@ -49,7 +51,7 @@ const jsonId = useId();
 const errors = ref<Record<string, string>>({});
 const { busy: pending, failure: error, run } = useAction();
 watch(
-  [fields, json],
+  [fields, json, priceUnpricedPins],
   () => {
     emit('dirty', true);
   },
@@ -93,6 +95,8 @@ function save() {
     contextWindow: number('contextWindow'),
     maxOutputTokens: number('maxOutputTokens'),
     inputPricePerMillion: number('inputPricePerMillion'),
+    cachedInputPricePerMillion: number('cachedInputPricePerMillion'),
+    priceUnpricedPins: priceUnpricedPins.value,
     outputPricePerMillion: number('outputPricePerMillion'),
     priceDate: fields.value.priceDate || null,
     capabilities: json.value,
@@ -115,7 +119,9 @@ function save() {
   }
   if (
     !content.priceDate &&
-    (content.inputPricePerMillion !== null || content.outputPricePerMillion !== null)
+    (content.inputPricePerMillion !== null ||
+      content.outputPricePerMillion !== null ||
+      content.cachedInputPricePerMillion !== null)
   )
     errors.value.priceDate = 'Give a date for these prices.';
   if (!parsed.success || Object.keys(errors.value).length) return;
@@ -190,6 +196,10 @@ function save() {
             />
           </FormField>
         </div>
+        <label
+          ><input v-model="priceUnpricedPins" type="checkbox" :disabled="!editable || pending" />
+          Apply these rates to new experiments using older unpriced versions of this same real model
+        </label>
       </AppCard>
     </div>
     <div class="column">

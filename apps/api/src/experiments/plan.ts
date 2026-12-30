@@ -31,6 +31,7 @@ export type SpendingCap = z.infer<typeof spendingCapSchema>;
 
 export const priceSchema = z.strictObject({
   inputUsdPerMillion: z.number().nonnegative(),
+  cachedInputUsdPerMillion: z.number().nonnegative().optional(),
   outputUsdPerMillion: z.number().nonnegative(),
 });
 export type Price = z.infer<typeof priceSchema>;

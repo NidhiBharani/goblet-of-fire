@@ -9,7 +9,7 @@ type Ending = ModelCall['ending'];
 /** What is known about a model call once it is over. */
 export type CallResult = Pick<
   ModelCall,
-  'ending' | 'real_model' | 'input_tokens' | 'output_tokens' | 'cost_usd'
+  'ending' | 'real_model' | 'input_tokens' | 'cached_input_tokens' | 'output_tokens' | 'cost_usd'
 >;
 
 /** The result of a call that brought back no reply. */

@@ -63,7 +63,12 @@ export class ModelCalls {
     }
 
     const signal = AbortSignal.any([attempt.revoked, whenClosed(response)]);
+    // Preserve usage already reported before a disconnect or a broken terminal frame.
+    let metered: CallResult | undefined;
     const chatCall = {
+      onUsage: (result: CallResult | undefined) => {
+        metered = result;
+      },
       body: prepareBody(request, attempt, call),
       session: attempt.terms.attempt,
       wantsUsage: request.stream_options?.include_usage ?? false,
@@ -81,14 +86,21 @@ export class ModelCalls {
         response,
       );
     } catch (error) {
-      end(noReply(signal.aborted ? 'cancelled' : 'provider_fault'));
+      end({
+        ...(metered ?? noReply('provider_fault')),
+        ending: signal.aborted ? 'cancelled' : 'provider_fault',
+      });
       if (!signal.aborted) throw error;
       // The caller is gone, or its token was revoked while it waited.
       if (response.headersSent) response.destroy();
       else sendError(response, invalidToken);
       return;
     }
-    end(outcome.kind === 'finished' ? outcome.result : noReply(endingOf(outcome)));
+    end(
+      outcome.kind === 'finished'
+        ? outcome.result
+        : { ...(metered ?? noReply('provider_fault')), ending: endingOf(outcome) },
+    );
     if (outcome.kind === 'fault') {
       this.logger.warn(`${attempt.terms.attempt}: no reply from the proxy link, ${outcome.reason}`);
     }
@@ -108,6 +120,7 @@ export class ModelCalls {
     let faults = 0;
     let rateLimits = 0;
     for (;;) {
+      chatCall.onUsage?.(undefined);
       const reply = proxyLink.try(chatCall);
       try {
         let part = await reply.next();

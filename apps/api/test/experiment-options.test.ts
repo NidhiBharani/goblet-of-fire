@@ -1,3 +1,13 @@
+import { Database } from '../src/database/database.js';
+import { modelSchema } from '../src/models/models.schema.js';
+import { readCallTotals } from '../src/trials/call-totals.js';
+import { runUsage, traceCost } from '../src/reports/trace-cost.js';
+import { registryPrices } from '../src/experiments/registry-prices.js';
+import { readSpend } from '../src/experiments/spend.js';
+import { describeCall } from '../src/orchestrator/attempt-trace.js';
+import { parseTraceEvent } from '@goblet/contracts';
+import { toJson } from '../src/database/to-json.js';
+
 import { containsRow } from './contains-row.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
@@ -431,4 +441,108 @@ test('archiving one of two tasks blocks the draft until restored', async () => {
     expect((await admin.call('POST', target + '/restore')).status).toBe(201);
   }
   expect((await readExperiment(engineer, address)).review.ready).toBe(true);
+});
+
+test('new experiments lock cache rates, preserve full token counts and prefer reported charges', async () => {
+  const db = app.get(Database);
+  const base = (await versions()).find((v) => v.name === 'House config');
+  if (!base) throw new Error('Missing test config');
+  const path = '/api/model-entries/' + base.modelEntryId;
+  const version = async () =>
+    modelSchema.parse((await admin.call('GET', path)).body).currentVersion;
+  const original = await version();
+  const save = async (content: typeof original.content) => {
+    const answer = await admin.call('POST', path + '/versions', {
+      baseVersionId: (await version()).id,
+      content,
+      reason: 'Cache pricing test',
+    });
+    expect(answer.status).toBe(201);
+  };
+  try {
+    const unpriced = {
+      ...original.content,
+      realModel: 'sample',
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
+      cachedInputPricePerMillion: null,
+    };
+    await save(unpriced);
+    const pin = (await version()).id;
+    const rates = {
+      ...unpriced,
+      priceUnpricedPins: true,
+      priceDate: '2026-12-30',
+      inputPricePerMillion: 0.105,
+      cachedInputPricePerMillion: 0.0125,
+      outputPricePerMillion: 0.3,
+    };
+    await save(rates);
+    const estimate = path + '/estimate?inputTokens=1000&outputTokens=100&cachedInputTokens=';
+    expect((await admin.call('GET', estimate + '600')).body).toEqual({ estimate: 0.0000795 });
+    expect((await admin.call('GET', estimate + '1001')).status).toBe(400);
+    expect((await registryPrices(db, {}, [pin]))[pin]).toEqual({
+      catalog: true,
+      inputUsdPerMillion: 0.105,
+      cachedInputUsdPerMillion: 0.0125,
+      outputUsdPerMillion: 0.3,
+    });
+    const address = await makeDraft(engineer, project, small);
+    const experimentId = address.split('/').at(-1) ?? '';
+    expect((await engineer.call('POST', address + '/start', {})).status).toBe(202);
+    const trial = await db.trial.findFirstOrThrow({
+      where: { run: { experimentId, configVersionId: base.versionId } },
+    });
+    const attempt = await db.attempt.create({
+      data: { trialId: trial.id, number: 1, state: 'completed', ending: 'passed' },
+    });
+    const event = parseTraceEvent({
+      type: 'model_call',
+      time: new Date().toISOString(),
+      real_model: 'sample',
+      settings_sent: {
+        model: 'sample',
+        temperature: 0.2,
+        thinking_effort: 'low',
+        max_output_tokens: 1024,
+      },
+      input_tokens: 1000,
+      cached_input_tokens: 600,
+      output_tokens: 100,
+      cost_usd: null,
+      duration_ms: 10,
+      rate_limit_wait_ms: 0,
+      retries: 0,
+      ending: 'answered',
+    });
+    if (event.type !== 'model_call' || !trial.runId) throw new Error('Missing trace or run');
+    const key = { attemptId: attempt.id, position: 1 };
+    await db.traceEvent.create({ data: { ...key, event: toJson(event) } });
+    await db.modelCall.create({ data: { ...key, ...describeCall(event) } });
+    await save({ ...rates, cachedInputPricePerMillion: 1 });
+    const usage = async () => (await readCallTotals(db, trial.id, experimentId)).ofTrial;
+    const expected = (400 * 0.105 + 600 * 0.0125 + 100 * 0.3) / 1e6;
+    expect(await usage()).toMatchObject({
+      inputTokens: 1000,
+      cachedInputTokens: 600,
+      outputTokens: 100,
+      costUsd: expected,
+    });
+    expect((await readSpend(db, experimentId)).budget(null)).toMatchObject({
+      tokens: 1100,
+      costUsd: expected,
+    });
+    expect((await traceCost(db, experimentId, trial.runId))?.baselineUsd).toBe(expected);
+    expect((await runUsage(db, [trial.runId])).get(trial.id)).toMatchObject({
+      tokens: 1100,
+      usd: expected,
+    });
+    const where = { attemptId_position: key };
+    await db.modelCall.update({ where, data: { cachedInputTokens: null } });
+    expect((await usage()).costUsd).toBe(0.000135);
+    await db.modelCall.update({ where, data: { costUsd: 0.05 } });
+    expect((await usage()).costUsd).toBe(0.05);
+  } finally {
+    await save(original.content);
+  }
 });

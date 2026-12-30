@@ -9,11 +9,18 @@ import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import type { PlanLabels } from './plan-labels';
-import { displayFigure, dollars, measureLabels, sayFormula, type Measure } from './result-figures';
+import {
+  displayCostFigure,
+  dollars,
+  measureLabels,
+  sayFormula,
+  type Measure,
+} from './result-figures';
 import TrialsLink from './TrialsLink.vue';
 
 const props = defineProps<{
   address: string;
+  leavesOut: boolean;
   configs: ConfigFigures[];
   labels: PlanLabels;
 }>();
@@ -31,6 +38,9 @@ const columns: Measure[] = [
 ];
 /** The judge has a row of its own. */
 const unused = computed(() => spend.value?.none.filter((purpose) => purpose !== 'Judge') ?? []);
+const estimates = computed(
+  () => spend.value?.traceEstimates?.[props.leavesOut ? 'leftOut' : 'countedAsFailures'],
+);
 const list = new Intl.ListFormat('en-GB');
 </script>
 <template>
@@ -50,7 +60,9 @@ const list = new Intl.ListFormat('en-GB');
             <ConfigName :name="labels.name(row.config)" :place="labels.place(row.config)" />
           </th>
           <td
-            v-for="(figure, i) in columns.map((key) => displayFigure(row, key))"
+            v-for="(figure, i) in columns.map((key) =>
+              displayCostFigure(row, key, estimates?.[row.config]),
+            )"
             :key="i"
             class="number"
           >
@@ -63,8 +75,12 @@ const list = new Intl.ListFormat('en-GB');
       </tbody>
     </DataTable>
     <p class="muted">
-      Second line: the interval. Cost per trial is agent cost only. Median time excludes queue and
-      rate-limit waits.
+      <template v-if="estimates">
+        ≈ uses recorded agent calls. Cache discounts apply when reported and priced. Partial
+        estimates exclude calls with missing usage. Both costs include spending on failed trials.
+      </template>
+      Intervals appear below measured values. Cost per trial is agent cost only. Median time
+      excludes queue and rate-limit waits.
     </p>
   </AppCard>
   <AppCard title="Estimated and actual spend">

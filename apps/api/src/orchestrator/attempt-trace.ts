@@ -279,6 +279,7 @@ export function describeCall(call: ModelCall) {
     modelAskedFor: call.settings_sent.model,
     realModel: call.real_model,
     inputTokens: call.input_tokens,
+    cachedInputTokens: call.cached_input_tokens ?? null,
     outputTokens: call.output_tokens,
     costUsd: call.cost_usd,
     durationMs: call.duration_ms,

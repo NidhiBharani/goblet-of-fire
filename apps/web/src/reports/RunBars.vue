@@ -7,10 +7,10 @@ import VerdictBadge from '../experiments/VerdictBadge.vue';
 import DataTable from '../ui/DataTable.vue';
 import RateRange from '../ui/charts/RateRange.vue';
 import { percent } from '../ui/charts/scale';
-import { endOf, isOver, missingFigure } from './runs';
+import { groupExperiments, endOf, isOver, missingFigure } from './runs';
 
 type Run = Dashboard['runs'][number];
-/** The pass rate of every run, oldest first, under each experiment what it tried and its verdicts. */
+/** The pass rate of every run, latest experiment first, under each experiment what it tried and its verdicts. */
 const props = defineProps<{
   runs: Run[];
   /** The colour of a config, by its version. */
@@ -22,15 +22,7 @@ const props = defineProps<{
 const COLUMN = 92;
 /** A few runs do not spread over the card. */
 const WIDEST = 160;
-const experiments = computed(() => {
-  const groups = new Map<string, Run[]>();
-  for (const run of props.runs) {
-    const group = groups.get(run.experiment.id);
-    if (group) group.push(run);
-    else groups.set(run.experiment.id, [run]);
-  }
-  return [...groups.values()].flatMap((runs) => (runs[0] ? [{ first: runs[0], runs }] : []));
-});
+const experiments = computed(() => groupExperiments(props.runs));
 /** Runs of one experiment stand together, even when two experiments ran at once. */
 const hasVerdicts = computed(() =>
   props.runs.some(

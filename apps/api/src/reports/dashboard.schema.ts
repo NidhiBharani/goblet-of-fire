@@ -61,7 +61,15 @@ const allowance = z.object({
 export const dashboardSchema = z.object({
   decisionRequired: decision.nullable(),
   baselinePassRate: figure,
-  costPerTrial: figure,
+  costPerTrial: figure.extend({ estimated: z.boolean().optional() }),
+  traceCost: z
+    .object({
+      calls: z.number(),
+      priced: z.number(),
+      tokens: z.number(),
+      usd: z.number(),
+    })
+    .optional(),
   budgetUsed: figure.extend({
     comparedWith: z.union([z.number(), z.literal('No budget set')]),
     unknownPriceCalls: z.number(),

@@ -402,6 +402,12 @@
           "type": ["integer", "null"],
           "minimum": 0
         },
+        "cached_input_tokens": {
+          "description": "Provider-reported subset of input_tokens served from cache. Absent or null when unreported.",
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "default": null
+        },
         "output_tokens": {
           "type": ["integer", "null"],
           "minimum": 0

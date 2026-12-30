@@ -6,7 +6,8 @@ import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import { counted, configVersionName } from '../ui/words';
+import { configColour } from '../ui/config-colour';
+import { harnessName, inWords, counted, configVersionName } from '../ui/words';
 import RateRange from '../ui/charts/RateRange.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
 import {
@@ -15,6 +16,7 @@ import {
   measuresInOrder,
   missingFigure,
   splits,
+  traceFigure,
   type Detail,
   type Run,
 } from './runs';
@@ -50,6 +52,12 @@ const sources = computed(() => {
       return [
         {
           name: configVersionName(pin),
+          short:
+            'model' in pin
+              ? pin.name.split(' | ')[0]
+              : harnessName(v.harness.name) +
+                ' · ' +
+                inWords(v.settings.thinkingEffort ?? 'default'),
           path:
             '/projects/' + props.projectId + '/' + kind + '/' + pin.configId + '/' + pin.versionId,
         },
@@ -62,23 +70,40 @@ const { query } = useAwaitingDiagnosis();
 const selected = ref<string[]>([]);
 /** The earlier run first, so that a change reads forward. */
 const pair = computed(() => {
-  const [a, b] = props.runs.filter(({ id }) => selected.value.includes(id)).map(({ id }) => id);
+  const [a, b] = props.runs
+    .filter(({ id }) => selected.value.includes(id))
+    .sort((a, b) => a.number - b.number)
+    .map(({ id }) => id);
   return a && b ? { a, b } : undefined;
 });
 /** One heading over the runs of one experiment. */
 const experiments = computed(() => {
-  const groups: { id: string; name: string; when: string; runs: number }[] = [];
+  const groups: {
+    id: string;
+    name: string;
+    when: string;
+    runs: number;
+    taskSet: string;
+    tasks: number;
+  }[] = [];
   for (const run of props.runs) {
     const { experiment } = run;
     const last = groups.at(-1);
     if (last?.id === experiment.id) last.runs += 1;
-    else groups.push({ ...experiment, when: endOf(run), runs: 1 });
+    else
+      groups.push({
+        ...experiment,
+        when: endOf(run),
+        runs: 1,
+        taskSet: run.taskSet ? configVersionName(run.taskSet) : 'Individual tasks',
+        tasks: run.byTask.length,
+      });
   }
   return groups;
 });
 const split = ref<(typeof measuresInOrder)[number]['key']>('passRate');
 const measure = computed(() => measuresInOrder.find(({ key }) => key === split.value));
-const parts = computed(() => splits(props.runs, props.leftOutTasks));
+const parts = computed(() => splits(props.runs, props.leftOutTasks, props.selectable));
 const groups = computed(() =>
   parts.value.groups.map((group) => {
     const rows = group.rows.map((row) => ({
@@ -86,14 +111,27 @@ const groups = computed(() =>
       cells: row.values.map((value, i) => {
         const run = props.runs[i];
         const figure = value?.[split.value];
+        const trace = value && traceFigure(value, split.value);
+        const missing = row.versions && !row.versions[i];
+        const excluded =
+          run &&
+          props.leftOutTasks.some(
+            (t) => t.taskId === row.id && t.experimentId === run.experiment.id,
+          );
+
         return {
           version: row.versions?.[i],
-          value: figure?.value,
+          value: figure?.value ?? trace?.value,
+          partial: trace?.partial,
           words: figure
             ? (measure.value?.format(figure.value) ?? '')
-            : row.reason
-              ? 'Left out'
-              : missingFigure(run?.state ?? '', split.value),
+            : trace
+              ? trace.text
+              : missing
+                ? '—'
+                : row.reason || excluded
+                  ? 'Left out'
+                  : missingFigure(run?.state ?? '', split.value),
         };
       }),
     }));
@@ -122,16 +160,14 @@ async function fit() {
     Number.parseFloat(style.getPropertyValue(name)),
   );
   if (!side || !least) return;
-  const room = box.value.clientWidth - side;
+  const room = Math.max(least, box.value.clientWidth - side);
   const before = column.value;
   column.value = room / Math.max(1, Math.floor(room / least));
   await nextTick();
   const table = box.value.querySelector('.scroll');
   if (!table) return;
-  // The newest runs stand last, and are what a person comes for.
-  table.scrollLeft = before
-    ? Math.round(table.scrollLeft / before) * column.value
-    : table.scrollWidth;
+  // Open at the latest experiment and keep the same column on resize.
+  table.scrollLeft = before ? Math.round(table.scrollLeft / before) * column.value : 0;
 }
 const resized = new ResizeObserver(() => {
   // In the next frame, as this changes the height of what is observed.
@@ -222,9 +258,13 @@ onBeforeUnmount(() => {
               <template v-if="sources[index]?.length === 2">
                 <template v-for="(source, i) in sources[index]" :key="source.path">
                   <span v-if="i" class="hidden-text"> / </span>
-                  <RouterLink class="name table-preview" :title="source.name" :to="source.path">{{
-                    source.name
-                  }}</RouterLink>
+                  <RouterLink
+                    class="name table-preview"
+                    :title="source.name"
+                    :aria-label="source.name"
+                    :to="source.path"
+                    >{{ source.name.length > 28 ? source.short : source.name }}</RouterLink
+                  >
                 </template>
               </template>
               <RouterLink
@@ -244,16 +284,18 @@ onBeforeUnmount(() => {
         <tbody>
           <tr v-if="runs.some((r) => r.taskSet)">
             <th class="side" scope="row">Task set</th>
-            <td v-for="r in runs" :key="r.id">
-              {{ r.taskSet ? configVersionName(r.taskSet) : 'Individual tasks' }}
+            <td v-for="e in experiments" :key="e.id" :colspan="e.runs" class="task-set">
+              {{ e.taskSet }}
+              <p v-if="selectable" class="muted">{{ counted(e.tasks, 'shared task') }}</p>
             </td>
           </tr>
           <tr class="chart">
             <td class="side muted" aria-hidden="true">
               <div class="scale"><span>100%</span><span>50%</span><span>0%</span></div>
             </td>
-            <td v-for="r in runs" :key="r.id" :class="{ chosen: selected.includes(r.id) }">
+            <td v-for="(r, i) in runs" :key="r.id" :class="{ chosen: selected.includes(r.id) }">
               <RateRange
+                :bar="configColour(r.configPlace ?? i)"
                 :rate="
                   r.passRate
                     ? {
@@ -272,7 +314,7 @@ onBeforeUnmount(() => {
               <td v-for="r in runs" :key="r.id" :class="{ chosen: selected.includes(r.id) }">
                 <template v-if="r[m.key]">
                   <b>{{ m.format(r[m.key]!.value) }}</b>
-                  <p class="muted">
+                  <p class="muted interval">
                     {{ m.format(r[m.key]!.interval.low) }} to
                     {{
                       r[m.key]!.interval.high === null
@@ -280,6 +322,10 @@ onBeforeUnmount(() => {
                         : m.format(r[m.key]!.interval.high!)
                     }}
                   </p>
+                </template>
+                <template v-else-if="traceFigure(r, m.key)">
+                  <b>{{ traceFigure(r, m.key)?.text }}</b>
+                  <p class="muted">{{ traceFigure(r, m.key)?.partial }}</p>
                 </template>
                 <span v-else class="muted">{{ missingFigure(r.state, m.key) }}</span>
               </td>
@@ -341,6 +387,7 @@ onBeforeUnmount(() => {
                 >{{ cell.words }}</ShadeCell
               >
               <span v-else class="muted">{{ cell.words }}</span>
+              <p v-if="cell.partial" class="muted">{{ cell.partial }}</p>
               <p v-if="cell.version" class="muted">
                 <RouterLink
                   v-if="runs[i]"
@@ -362,6 +409,10 @@ onBeforeUnmount(() => {
         </tbody>
       </DataTable>
     </div>
+    <p v-if="runs.some((r) => r.trace)" class="muted">
+      ≈ uses recorded usage and available rates, including reported cache discounts. Partial figures
+      include only calls with recorded usage.
+    </p>
     <p v-if="parts.unshared" class="muted">
       {{ counted(parts.unshared, 'task') }}
       {{ parts.unshared === 1 ? 'is' : 'are' }} not in every run and not in these figures. Scoring,
@@ -374,7 +425,7 @@ onBeforeUnmount(() => {
 /* A few runs do not spread over the card, and many scroll. */
 .runs {
   --side: 240px;
-  --least: 124px;
+  --least: 144px;
 
   max-width: calc(var(--side) + var(--runs) * 260px);
 }
@@ -384,9 +435,9 @@ onBeforeUnmount(() => {
 }
 
 .many {
-  --preview-lines: 1;
+  --preview-lines: 2;
   --side: 156px;
-  --least: 83px;
+  --least: 144px;
 }
 
 .measure {
@@ -397,8 +448,9 @@ onBeforeUnmount(() => {
 
 th:not(.side),
 td:not(.side) {
-  padding-right: 4px;
-  padding-left: 4px;
+  padding-right: 8px;
+  padding-left: 8px;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
@@ -437,6 +489,22 @@ thead tr:first-child > * {
   left: calc(var(--side) + 4px);
   width: fit-content;
   margin: 0 auto;
+}
+
+.interval {
+  text-wrap: balance;
+}
+
+.task-set {
+  border-bottom: 1px solid var(--border);
+}
+
+.task-set + .interval {
+  text-wrap: balance;
+}
+
+.task-set {
+  border-left: 1px solid var(--border);
 }
 
 .experiment p {
@@ -495,7 +563,7 @@ thead tr:last-child > * {
 @media (max-width: 860px) {
   .runs {
     --side: 104px;
-    --least: 83px;
+    --least: 144px;
   }
 
   td:not(.side) {

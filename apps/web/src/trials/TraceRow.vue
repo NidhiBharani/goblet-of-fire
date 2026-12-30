@@ -87,8 +87,14 @@ const usage = computed(() => {
   if (event.type !== 'model_call') return '';
   const { input_tokens, output_tokens, cost_usd, duration_ms, rate_limit_wait_ms } = event;
   return [
-    ...(hasReply(event)
-      ? [`${count(input_tokens)} tokens in`, `${count(output_tokens)} out`]
+    ...(hasReply(event) || input_tokens !== null || output_tokens !== null
+      ? [
+          `${count(input_tokens)} tokens in`,
+          ...(event.cached_input_tokens == null
+            ? []
+            : [`${count(event.cached_input_tokens)} cached`]),
+          `${count(output_tokens)} out`,
+        ]
       : ['No reply']),
     ...(cost_usd === null ? [] : [showCost(cost_usd)]),
     showDuration(Math.max(duration_ms - rate_limit_wait_ms, 0)),
@@ -166,9 +172,19 @@ const INSTRUCTION_LINES = 3;
               <dt>{{ name }}</dt>
               <dd>{{ value }}</dd>
             </template>
-            <template v-if="hasReply(event)">
+            <template
+              v-if="hasReply(event) || event.input_tokens !== null || event.output_tokens !== null"
+            >
               <dt>Tokens</dt>
               <dd>{{ count(event.input_tokens) }} in, {{ count(event.output_tokens) }} out</dd>
+              <dt>Cached input</dt>
+              <dd>
+                {{
+                  event.cached_input_tokens == null
+                    ? 'Not reported'
+                    : count(event.cached_input_tokens)
+                }}
+              </dd>
             </template>
             <template v-if="event.cost_usd !== null">
               <dt>Cost</dt>
