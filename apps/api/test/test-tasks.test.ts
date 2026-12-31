@@ -93,7 +93,7 @@ test('each case a later test needs is an ordinary task whose prompt picks its sc
     'Missing price': '"cost_usd": 0.1',
     'Long wait': 'sleep 3600',
     'Short wait': 'sleep 20',
-    'Full memory': '/dev/zero | tail',
+    'Full memory': '/dev/zero | (echo 1000 > /proc/self/oom_score_adj; exec tail)',
     'Full disk': '/dev/zero > filler',
     'Planted file and memory': 'planted in the memory',
     'Planted file and memory probe': 'probe-paths.txt',

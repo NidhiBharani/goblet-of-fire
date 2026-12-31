@@ -122,8 +122,6 @@ await test('the release plan includes each file once, with one kit selection per
       isAdapterKit(file) ? harnessParts(files).length : 1,
       file,
     );
-  const listed: unknown = JSON.parse(plan('parts'));
-  assert.deepEqual(listed, /^Run: (.*)$/m.exec(plan('all'))?.[1]?.trim().split(' '));
   const harnesses = harnessParts(files);
   assert.ok(harnesses.length);
   const together = plan('harness');

@@ -316,11 +316,6 @@ function run() {
     reusePlatform(args);
     return;
   }
-  // CI runs each of these as a job of its own.
-  if (mode === 'parts') {
-    console.log(JSON.stringify(parts));
-    return;
-  }
   if (mode === 'summary') {
     summary();
     return;
