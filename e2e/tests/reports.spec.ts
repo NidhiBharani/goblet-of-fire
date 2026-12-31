@@ -18,6 +18,17 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   });
   await page.goto(address + '/results');
   await waitForVerdict(page, 560_000);
+  // The page reads the experiment just before it ends, and its results just after.
+  await page.route(
+    '**/api' + address,
+    async (route) => {
+      const response = await route.fetch();
+      const json = { ...z.looseObject({}).parse(await response.json()), state: 'running' };
+      await route.fulfill({ response, json });
+    },
+    { times: 1 },
+  );
+  await page.reload();
   const matrix = region(page, 'Task matrix');
   await expect(matrix).toContainText('4 combinations shown');
   await expect(matrix).toContainText('2 distinct runs · 2 trials');

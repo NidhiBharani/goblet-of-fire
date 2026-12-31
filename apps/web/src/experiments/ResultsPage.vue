@@ -55,12 +55,17 @@ const { data: taskVersions } = useAnswer(
 const session = useSession();
 const { choice, query } = useAwaitingDiagnosis();
 
-// The state of the experiment above and its results change together.
+// Results are worked out once the experiment has ended, so one still going was read too early.
 watch(
-  () => results.value?.state,
-  (_, before) => {
-    if (before) void readAgain();
+  () =>
+    results.value !== undefined &&
+    results.value.state !== 'trials not ended' &&
+    experiment.value !== undefined &&
+    !['completed', 'cancelled'].includes(experiment.value.state),
+  (outdated) => {
+    if (outdated) void readAgain();
   },
+  { immediate: true },
 );
 
 const workedOut = computed(() =>
