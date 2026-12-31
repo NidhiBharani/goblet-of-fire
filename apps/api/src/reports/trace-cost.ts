@@ -20,6 +20,9 @@ export async function traceCost(db: Db, experiment: string, baseline: string) {
       priced: number;
       tokens: number;
       usd: number;
+      baselineCalls: number;
+      baselinePriced: number;
+      /** Of the priced calls alone, so with any other call the run may have cost more. */
       baselineUsd: number | null;
     }[]
   >`
@@ -29,8 +32,9 @@ export async function traceCost(db: Db, experiment: string, baseline: string) {
     )
     SELECT count(*)::int AS calls, count(usd)::int AS priced,
            coalesce(sum(tokens),0)::float8 AS tokens, sum(usd)::float8 AS usd,
-           CASE WHEN count(*) FILTER (WHERE base AND usd IS NULL) = 0
-                THEN sum(usd) FILTER (WHERE base)::float8 END AS "baselineUsd"
+           count(*) FILTER (WHERE base)::int AS "baselineCalls",
+           count(usd) FILTER (WHERE base)::int AS "baselinePriced",
+           sum(usd) FILTER (WHERE base)::float8 AS "baselineUsd"
     FROM calls HAVING count(usd) > 0`;
   return row;
 }

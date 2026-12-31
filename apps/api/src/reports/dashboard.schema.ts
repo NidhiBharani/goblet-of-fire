@@ -55,7 +55,10 @@ const run = z.object({
 export const dashboardSchema = z.object({
   decisionRequired: decision.nullable(),
   baselinePassRate: figure,
-  costPerTrial: figure.extend({ estimated: z.boolean().optional() }),
+  costPerTrial: figure.extend({
+    /** The calls an estimate covers. A call that was cut off has no usage, so no known cost. */
+    estimatedFrom: z.object({ calls: z.number(), priced: z.number() }).optional(),
+  }),
   traceCost: z
     .object({
       calls: z.number(),

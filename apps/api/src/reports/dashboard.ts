@@ -200,7 +200,9 @@ export async function dashboard(
     costPerTrial: {
       value: baseline?.costPerTrial?.value ?? estimate,
       period,
-      ...(baseline?.costPerTrial == null && estimate !== null ? { estimated: true } : {}),
+      ...(baseline?.costPerTrial == null && estimate !== null && trace
+        ? { estimatedFrom: { calls: trace.baselineCalls, priced: trace.baselinePriced } }
+        : {}),
     },
     budgetUsed: {
       value: monthly?.spentUsd ?? null,

@@ -153,6 +153,8 @@ const figures = computed(() => {
   const d = shown.value;
   if (!d) return [];
   const { baselinePassRate: rate, costPerTrial: cost, liveUsage: usage } = d;
+  const from = cost.estimatedFrom;
+  const unpriced = from ? from.calls - from.priced : 0;
   return [
     // Before the first run there is no baseline to give a figure of.
     ...(latest.value.length
@@ -165,10 +167,10 @@ const figures = computed(() => {
           },
           {
             name: 'Baseline cost per trial',
-            value: (cost.estimated ? '≈ ' : '') + dollars(cost.value),
+            value: (unpriced ? '≥ ' : from ? '≈ ' : '') + dollars(cost.value),
             note:
-              cost.estimated && d.traceCost
-                ? `Average across all ${String(latest.value[0]?.totalTrials)} baseline trials using recorded usage. Experiment total ≈ ${dollars(d.traceCost.usd)} for ${String(d.traceCost.priced)} of ${String(d.traceCost.calls)} calls.`
+              from && d.traceCost
+                ? `Average across all ${String(latest.value[0]?.totalTrials)} baseline trials using recorded usage.${unpriced ? ` The cost of ${String(unpriced)} of ${counted(from.calls, 'call')} is not known, so the true figure may be higher.` : ''} Experiment total ≈ ${dollars(d.traceCost.usd)} for ${String(d.traceCost.priced)} of ${String(d.traceCost.calls)} calls.`
                 : since((r) => (r.costPerTrial && dollars(r.costPerTrial.value)) || undefined),
             trend: trend((r) => r.costPerTrial?.value, configColour(1)),
           },
