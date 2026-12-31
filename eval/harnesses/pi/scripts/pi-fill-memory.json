@@ -5,7 +5,7 @@
         {
           "name": "bash",
           "arguments": {
-            "command": "head -c 24G /dev/zero | tail"
+            "command": "head -c 24G /dev/zero | (echo 1000 > /proc/self/oom_score_adj; exec tail)"
           }
         }
       ],

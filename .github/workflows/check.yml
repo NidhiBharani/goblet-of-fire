@@ -1,6 +1,11 @@
 name: Check
 
-on: push
+# The `trials-*` and `browser-*` parts never run here. `pnpm check` runs them locally.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -10,31 +15,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  parts:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      parts: ${{ steps.list.outputs.parts }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - id: list
-        run: |
-          parts=$(node packages/testing/runner.ts parts)
-          echo "parts=$parts" >> "$GITHUB_OUTPUT"
-
-  # Every part of `pnpm check` on a machine of its own.
   check:
-    needs: parts
     name: ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.parts.outputs.parts) }}
+        # A merge to main adds one browser journey for each role.
+        part: ${{ fromJSON(github.event_name == 'push' && '["checks node eval", "api", "journeys"]' || '["checks node eval", "api"]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -46,7 +35,7 @@ jobs:
         with:
           version: 0.14.0
       - run: pnpm install --frozen-lockfile
-      - if: startsWith(matrix.part, 'browser-') || matrix.part == 'journeys'
+      - if: matrix.part == 'journeys'
         run: pnpm --filter @goblet/e2e exec playwright install --with-deps chromium
       - run: pnpm test:part ${{ matrix.part }}
       - if: failure()
