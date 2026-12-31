@@ -1,5 +1,5 @@
 import { setupLog } from './compose.js';
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // The admin journey exercises the one-time link in the browser. Other selections
 // consume it through HTTP once per worker, without changing the page's cookies.
@@ -38,6 +38,12 @@ export async function signIn(
     const response = await page.request.post('/api/session', { data: { email, password } });
     if (!response.ok())
       throw Error('Sign in failed for ' + who + ' (' + String(response.status()) + ')');
-    await page.goto('/');
+    // Each network that Docker adds makes Chromium on Linux drop its requests, also for the app itself.
+    await expect(async () => {
+      await page.goto('/');
+      await expect(page.getByText('Goblet of Fire has not started.')).toHaveCount(0, {
+        timeout: 5_000,
+      });
+    }).toPass({ timeout: 60_000 });
   });
 }

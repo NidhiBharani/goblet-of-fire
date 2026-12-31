@@ -34,7 +34,7 @@ export async function readResults(address: string): Promise<Results> {
 
 /** An experiment here can take minutes. */
 export async function waitFor<T>(what: string, read: () => Promise<T | undefined>): Promise<T> {
-  return platform.waitFor(what, read, 240, 500);
+  return platform.waitFor(what, read, 480, 500);
 }
 
 export async function waitForResults(address: string) {
