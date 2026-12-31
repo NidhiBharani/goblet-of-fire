@@ -54,7 +54,7 @@ pnpm --filter @goblet/e2e exec playwright install chromium
 | `pnpm test:journey reviewer` | One browser role from `admin`, `engineer`, `author`, `reviewer`, `decision-maker`. |
 | `pnpm test:part api browser-3` | Named parts, sequentially. |
 | `pnpm test:summary` · `pnpm test:failed` | Inspect results or retry failures. Only unchanged clean commits get records in `.scratch/results`. A focused pass leaves broader failures open. |
-| `pnpm check` | All parts on clean platforms, including static checks. `pnpm test` skips static checks. |
+| `pnpm check` | All parts on clean platforms, including static checks. CI runs each part as a job of its own. `pnpm test` skips static checks. |
 
 The [runner](../../packages/testing/runner.ts) and [Docker fixtures](../../packages/testing/platform.ts) live in `@goblet/testing`. Only test code imports that package. Runtime types and validators stay in [`@goblet/contracts`](../../packages/contracts).
 
