@@ -1,4 +1,5 @@
 import { startExperiment } from '../start-experiment.js';
+import { z } from 'zod';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { resultOf } from '../trial-page.js';
@@ -255,10 +256,26 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   });
   await page.goto(address + '/results');
   await waitForVerdict(page);
+  // As after a run where the time limit cut off some model calls.
+  await page.route(
+    '**/dashboard?*',
+    async (route) => {
+      const response = await route.fetch();
+      const json = {
+        ...z.looseObject({}).parse(await response.json()),
+        costPerTrial: { value: 0.0018, period: '', estimatedFrom: { calls: 104, priced: 102 } },
+        traceCost: { calls: 208, priced: 204, tokens: 1000, usd: 0.4 },
+      };
+      await route.fulfill({ response, json });
+    },
+    { times: 1 },
+  );
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Dashboard' })
     .click();
+  await expect(page.getByText('≥ $0.0018')).toBeVisible();
+  await expect(page.getByText('The cost of 2 of 104 calls is not known')).toBeVisible();
   const runs = region(page, 'Pass rate by run');
   await expect(runs.getByRole('group', { name: 'Run colours' })).toContainText('Baseline');
   await page.setViewportSize({ width: 390, height: 844 });

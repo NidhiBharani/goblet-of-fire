@@ -433,7 +433,32 @@ test('new experiments lock cache rates, preserve full token counts and prefer re
       tokens: 1100,
       costUsd: expected,
     });
-    expect((await traceCost(db, experimentId, trial.runId))?.baselineUsd).toBe(expected);
+    const cost = async () => traceCost(db, experimentId, trial.runId ?? '');
+    expect(await cost()).toMatchObject({
+      baselineCalls: 1,
+      baselinePriced: 1,
+      baselineUsd: expected,
+    });
+    // A call that the time limit cut off has no usage. The known cost of the others still shows.
+    const cut = { ...key, position: 2 };
+    const cancelled: typeof event = {
+      ...event,
+      real_model: null,
+      input_tokens: null,
+      cached_input_tokens: null,
+      output_tokens: null,
+      ending: 'cancelled',
+    };
+    await db.traceEvent.create({ data: { ...cut, event: toJson(cancelled) } });
+    await db.modelCall.create({
+      data: { ...cut, at: event.time, purpose: 'agent', ...describeCall(cancelled) },
+    });
+    expect(await cost()).toMatchObject({
+      baselineCalls: 2,
+      baselinePriced: 1,
+      baselineUsd: expected,
+    });
+    await db.modelCall.delete({ where: { attemptId_position: cut } });
     expect((await runUsage(db, [trial.runId])).get(trial.id)).toMatchObject({
       tokens: 1100,
       usd: expected,
